@@ -22,6 +22,12 @@ func main() {
 		},
 		cache: newMemCache(),
 	}
+	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
+		if err := app.resetAdminPassword(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "init-admin" {
 		if err := app.initAdmin(); err != nil {
 			log.Fatal(err)
@@ -167,7 +173,7 @@ func main() {
 			return
 		}
 	}
-	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates))
+	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates))
 
 	app.ensureSessionSecret()
 
@@ -185,6 +191,7 @@ func main() {
 	mux.HandleFunc("/files", app.requireAuth(app.files))
 	mux.HandleFunc("/file-edit", app.requireAuth(app.fileEdit))
 	mux.HandleFunc("/api/site-logs", app.requireAuth(app.apiSiteLogs))
+	mux.HandleFunc("/api/job", app.requireAuth(app.apiJob))
 	mux.HandleFunc("/api/metrics", app.requireAuth(app.apiMetrics))
 	mux.HandleFunc("/api/dirs", app.requireAuth(app.apiDirs))
 	mux.HandleFunc("/databases", app.requireAuth(app.databases))

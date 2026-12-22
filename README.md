@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.1` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.15.2` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -45,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.1 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.15.2 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -194,7 +194,7 @@ hostQ **never updates itself**. You decide when:
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.1    # a specific release
+sudo hostq-update v0.15.2    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -285,6 +285,7 @@ token it prints into hostQ.
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
+| `sudo hostq reset-password` | Print a new panel password if you forgot it |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
 | `sudo hostq-update [version]` | Update hostQ |
 
@@ -338,14 +339,14 @@ The panel is one flat Go package, with files grouped by feature:
 | Area | Files |
 |---|---|
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `audit.go` |
-| Websites | `sites.go`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `files.go`, `analytics.go` |
+| Websites | `sites.go`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `analytics.go` |
 | Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
 | Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
 | PHP and apps | `php.go`, `phpdefault.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
 | Backups | `backups.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
 | Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
-| Interface | `ui_templates.go`, `monitor_ui.go`, `types.go`, `gzip.go`, `cache.go` |
+| Interface | `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
 | Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh` |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).

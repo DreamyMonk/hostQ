@@ -382,11 +382,59 @@ tbody tr:hover{background:var(--surface-2)}
 .palette-empty{padding:18px;text-align:center;color:var(--ink-muted);font-size:13px}
 .palette-foot{display:flex;gap:14px;justify-content:flex-end;padding:8px 14px;border-top:1px solid var(--card-line);background:var(--surface-2);font-size:11px;color:var(--ink-muted)}
 
-/* login */
-.login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(1200px 600px at 20% 0%,#dbeafe,transparent),radial-gradient(900px 500px at 100% 100%,#cffafe,transparent),#f1f5f9}
-.login-card{width:100%;max-width:400px;background:#fff;padding:28px;border-radius:14px;box-shadow:0 12px 40px rgba(15,23,42,.10),0 2px 4px rgba(15,23,42,.04);border:1px solid var(--card-line)}
-.login-card h1{font-size:22px;margin:6px 0 2px;display:flex;align-items:center;gap:10px}
-.login-card .brand-pill{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#3b82f6,#06b6d4);color:#fff;display:grid;place-items:center}
+/* login: the sidebar's slate on the left, the form on the page colour */
+.lg-page{min-height:100vh;display:grid;grid-template-columns:minmax(300px,42%) 1fr}
+.lg-side{background:var(--bg);color:var(--text);display:flex;flex-direction:column;justify-content:space-between;gap:32px}
+.lg-side .brand{margin:0}
+.lg-rack{width:min(320px,70%);margin:0 auto;display:block}
+.lg-rack .unit{fill:none;stroke:#3a4e63;stroke-width:1.5;stroke-linecap:round}
+.lg-rack .unit rect{fill:var(--panel)}
+.lg-rack .unit.on rect{fill:var(--panel-2)}
+.lg-rack .unit .bar{stroke:var(--nav-bar);stroke-width:3}
+.lg-rack .led{stroke:none;fill:#35b56a;animation:lgLed 3.2s steps(1) infinite}
+.lg-rack .led.b{fill:var(--nav-bar);animation-duration:1.9s;animation-delay:.4s}
+.lg-rack .led.c{animation-duration:4.7s;animation-delay:1.1s}
+@keyframes lgLed{0%,62%,74%{opacity:1}56%,68%{opacity:.25}}
+.lg-host{margin:0;padding:18px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.lg-host b{display:block;margin-top:2px;font-size:13px;font-weight:400;color:#fff;overflow-wrap:anywhere}
+.lg-main{display:grid;place-items:center;padding:32px 24px}
+.lg-form{width:100%;max-width:340px}
+.lg-form h1{margin:0 0 20px;font-size:24px;font-weight:400;letter-spacing:-.01em}
+.lg-form .field{margin-bottom:14px}
+.lg-form .field label{font-size:13px;color:var(--ink)}
+.lg-form .input{height:40px;font-size:14px}
+.lg-form .btn.primary{width:100%;height:40px;justify-content:center;font-size:14px;margin-top:4px}
+.lg-pass{position:relative}
+.lg-pass .input{width:100%;padding-right:62px}
+.lg-pass button{position:absolute;right:4px;top:4px;height:32px;padding:0 10px;border:0;border-radius:3px;background:none;color:var(--link);font-size:12.5px;font-weight:600;cursor:pointer}
+.lg-pass button:hover{background:var(--surface-hover)}
+.lg-caps{font-size:12px;color:var(--warn)}
+.lg-form details{margin-top:18px;font-size:13px;color:var(--ink-muted)}
+.lg-form summary{cursor:pointer;color:var(--link)}
+.lg-form details p{margin:8px 0}
+.lg-form code{display:block;padding:9px 12px;border:1px solid var(--card-line);border-radius:3px;background:var(--card);color:var(--ink);user-select:all}
+@media (max-width:800px){.lg-page{grid-template-columns:1fr;grid-template-rows:auto 1fr}.lg-side{gap:0}.lg-rack{display:none}.lg-host{padding:12px 20px}.lg-main{place-items:start center;padding-top:36px}}
+
+/* loading buttons and running jobs */
+.btn.busy,.btn.busy[disabled]{opacity:1;cursor:progress}
+.btn.busy::before,.jobcard .ring{content:"";flex:none;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.jobdock{position:fixed;right:18px;bottom:18px;z-index:9998;display:flex;flex-direction:column;gap:8px;width:360px;max-width:calc(100vw - 36px)}
+.jobcard{display:flex;align-items:flex-start;gap:12px;padding:12px 14px;background:var(--card);color:var(--ink);border:1px solid var(--card-line-2);border-left:4px solid var(--brand-2);border-radius:4px;box-shadow:var(--shadow-lg);font-size:13px}
+.jobcard .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.jobcard .hint{color:var(--ink-muted);font-size:12px;margin-top:2px}
+.jobcard .ring{margin-top:3px;color:var(--brand-2)}
+.jobcard .time{font-variant-numeric:tabular-nums;color:var(--ink-muted);font-size:12px}
+.jobcard.ok{border-left-color:var(--ok)}.jobcard.bad{border-left-color:var(--bad)}
+.jobcard.ok .ring,.jobcard.bad .ring{animation:none;width:9px;height:9px;border:0;margin-top:5px;background:var(--ok)}
+.jobcard.bad .ring{background:var(--bad)}
+.jobcard .x{border:0;background:none;color:var(--ink-muted);font-size:16px;line-height:1;cursor:pointer;padding:2px}
+.pk-alert.ssl-result{align-items:flex-start}
+.ssl-result .when{opacity:.7;font-size:12px;margin-left:6px}
+.ssl-result ol{margin:8px 0 0;padding-left:20px}
+.ssl-result details{margin-top:8px}.ssl-result summary{cursor:pointer}
+.ssl-result .pk-log{margin-top:8px;border-radius:4px;max-height:260px}
+@media (prefers-reduced-motion:reduce){.lg-rack .led{animation:none}.btn.busy::before,.jobcard .ring{animation-duration:2.4s}}
 
 /* alerts — softer, less shouty */
 .alert{padding:8px 12px;border-radius:8px;border:1px solid;display:flex;align-items:center;gap:8px;font-weight:500;font-size:12.5px;margin-bottom:10px}
@@ -953,7 +1001,8 @@ function toast(msg, kind){
   el.appendChild(dot); el.appendChild(body); el.appendChild(x);
   c.appendChild(el);
   requestAnimationFrame(function(){ el.classList.add('show'); });
-  setTimeout(function(){ dismiss(el); }, 5000);
+  // Errors stay until they are closed, so the reason can be read.
+  if(kind!=='bad') setTimeout(function(){ dismiss(el); }, 6000);
 }
 function dismiss(el){ if(!el) return; el.classList.remove('show'); setTimeout(function(){ if(el.parentNode){ el.parentNode.removeChild(el); } }, 280); }
 (function(){
@@ -961,8 +1010,7 @@ function dismiss(el){ if(!el) return; el.classList.remove('show'); setTimeout(fu
     var p=new URLSearchParams(location.search);
     var out=p.get('output');
     if(out){
-      var l=out.toLowerCase();
-      var kind=(l.indexOf('fail')>=0 || l.indexOf('invalid')>=0 || l.indexOf('error')>=0 || l.indexOf('blocked')>=0 || l.indexOf('cannot')>=0) ? 'bad' : 'ok';
+      var kind=/fail|invalid|error|cannot|could not|unable|denied|kept:|unknown|incorrect|do not match|not (found|installed|changed|switched|blocked|on this server|managed)|at least \d|^enter |first\.$/i.test(out) ? 'bad' : 'ok';
       toast(out, kind);
       p.delete('output');
       var q=p.toString();
@@ -993,23 +1041,9 @@ document.addEventListener('keydown',function(e){
   }
 });
 </script>
+{{template "feedbackscript"}}
 {{end}}
 </body></html>
-{{end}}
-
-{{define "login"}}
-<div class="login-wrap">
-  <div class="login-card">
-    <h1><span class="brand-pill">{{icon "logo"}}</span> hostQ</h1>
-    <p class="muted">Sign in to your control panel.</p>
-    {{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
-    <form method="post">
-      <div class="field"><label>Username</label><input class="input" name="username" autocomplete="username" autofocus></div>
-      <div class="field"><label>Password</label><input class="input" type="password" name="password" autocomplete="current-password"></div>
-      <button class="btn primary" style="width:100%;justify-content:center" type="submit">{{icon "key"}} Sign in</button>
-    </form>
-  </div>
-</div>
 {{end}}
 
 {{define "domcard"}}
@@ -1871,34 +1905,7 @@ location / {
 {{end}}
 
 {{if eq .Tab "ssl"}}
-  <div class="card">
-    <h3>{{icon "shield"}} Issue / renew certificate</h3>
-    <form method="post" action="/ssl">
-      <div class="row">
-        <div class="field"><label>Domain</label><input class="input" name="domain" value="{{.Site.Domain}}" required></div>
-        <div class="field"><label>Admin email</label><input class="input" name="email" type="email" placeholder="admin@{{.Site.Domain}}"></div>
-      </div>
-      <div class="actions">
-        <button class="btn primary" name="action" value="issue">{{icon "shield"}} Install SSL</button>
-        <button class="btn" name="action" value="renew">{{icon "refresh"}} Renew</button>
-        <button class="btn danger" name="action" value="delete" data-confirm="Delete certificate?">{{icon "trash"}} Delete cert</button>
-      </div>
-      <p class="muted" style="margin-top:8px">If this domain sits behind Cloudflare proxy, switch the DNS record to <strong>grey-cloud (DNS only)</strong> before issuing, then flip back to orange once the cert is installed.</p>
-    </form>
-  </div>
-  <div class="card" style="padding:0">
-    <table>
-      <thead><tr><th>Certificate</th><th>Expiry</th><th>Status</th><th>Days left</th></tr></thead>
-      <tbody>
-        {{range .Certificates}}<tr>
-          <td class="mono"><strong>{{.Domain}}</strong></td>
-          <td>{{.Expiry}}</td>
-          <td>{{if eq .Status "valid"}}<span class="badge ok">{{icon "check"}} valid</span>{{else if eq .Status "expiring"}}<span class="badge warn">{{icon "alert"}} expiring</span>{{else}}<span class="badge bad">{{icon "alert"}} critical</span>{{end}}</td>
-          <td>{{.Days}}d</td>
-        </tr>{{else}}<tr><td class="muted" colspan="4">No certificates issued yet.</td></tr>{{end}}
-      </tbody>
-    </table>
-  </div>
+  {{template "sslpanel" (dict "Domain" .Site.Domain "From" .Site.Domain "Result" .SSLResult "NeedEmail" .NeedEmail "Certificates" .Certificates)}}
 {{end}}
 
 {{if eq .Tab "php"}}
@@ -1911,7 +1918,8 @@ location / {
   </div>
   <div class="card">
     <h3>Switch PHP for {{.Site.Domain}}</h3>
-    <form method="post" action="/php">
+    <form method="post" action="/php" data-busy="Switching PHP…">
+      <input type="hidden" name="from" value="site">
       <input type="hidden" name="domain" value="{{.Site.Domain}}">
       <div class="row">
         <select class="input" name="version">
@@ -2945,42 +2953,6 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     <select class="input" name="version"><option>8.4</option><option>8.3</option><option>8.2</option><option>8.5</option></select>
     <button class="btn primary">{{icon "refresh"}} Apply</button>
   </div></form>
-</div>
-{{end}}
-
-{{define "ssl"}}
-<div class="page-head">
-  <div><h1>{{icon "shield"}} SSL Certificates</h1><p>Powered by Let's Encrypt + Certbot.</p></div>
-  <span class="badge info">Let's Encrypt</span>
-</div>
-{{if .Output}}<pre class="mono">{{.Output}}</pre>{{end}}
-<div class="card">
-  <h3>Issue / renew certificate</h3>
-  <form method="post">
-    <div class="row">
-      <div class="field"><label>Domain</label><input class="input" name="domain" placeholder="example.com" value="{{.Site}}" required></div>
-      <div class="field"><label>Admin email</label><input class="input" name="email" placeholder="admin@example.com" type="email"></div>
-    </div>
-    <div class="actions">
-      <button class="btn primary" name="action" value="issue">{{icon "shield"}} Install SSL</button>
-      <button class="btn" name="action" value="renew">{{icon "refresh"}} Renew</button>
-      <button class="btn danger" name="action" value="delete" data-confirm="Permanently delete this certificate?">{{icon "trash"}} Delete</button>
-    </div>
-    <p class="muted" style="margin-top:8px">If Nginx still references a missing certificate, hostQ repairs the vhost automatically before running certbot.</p>
-  </form>
-</div>
-<div class="card" style="padding:0">
-  <table>
-    <thead><tr><th>Certificate</th><th>Expiry</th><th>Status</th><th>Days left</th></tr></thead>
-    <tbody>
-      {{range .Certificates}}<tr>
-        <td class="mono"><strong>{{.Domain}}</strong></td>
-        <td>{{.Expiry}}</td>
-        <td>{{if eq .Status "valid"}}<span class="badge ok">{{icon "check"}} valid</span>{{else if eq .Status "expiring"}}<span class="badge warn">{{icon "alert"}} expiring</span>{{else}}<span class="badge bad">{{icon "alert"}} critical</span>{{end}}</td>
-        <td>{{.Days}}d</td>
-      </tr>{{else}}<tr><td class="muted" colspan="4">No certificates found.</td></tr>{{end}}
-    </tbody>
-  </table>
 </div>
 {{end}}
 

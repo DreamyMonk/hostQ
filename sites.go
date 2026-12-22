@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -39,9 +40,13 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		if _, err := os.Stat(index); err != nil {
 			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
 		}
-		a.writeNginxSite(domain, root, false, defaultPHPVersion())
+		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+			a.audit("site.create", "failure", domain)
+			http.Redirect(w, r, "/sites?output="+queryEscape("Failed: Nginx did not accept the new site: "+err.Error()), http.StatusSeeOther)
+			return
+		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/sites", http.StatusSeeOther)
+		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."), http.StatusSeeOther)
 		return
 	}
 	a.render(w, "sites", map[string]any{"Title": "Sites", "Sites": a.listSites()})
@@ -104,16 +109,25 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		if _, err := os.Stat(index); err != nil {
 			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
 		}
-		a.writeNginxSite(domain, root, false, defaultPHPVersion())
+		msg := domain + " is ready. Point its DNS to this server, then install SSL."
+		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+			a.audit("site.create", "failure", domain)
+			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
+			return
+		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain, http.StatusSeeOther)
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg), http.StatusSeeOther)
 		return
 	}
 
 	// WordPress one-shot: create the site shell, then run wp-cli through the
 	// shared installer (DB + core + config) and surface its log on the WP
 	// page if anything fails.
-	a.writeNginxSite(domain, root, false, defaultPHPVersion())
+	if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+		a.audit("site.create", "failure", domain)
+		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
+		return
+	}
 	a.audit("site.create", "success", domain)
 	wpTitle := strings.TrimSpace(r.FormValue("wp_title"))
 	if wpTitle == "" {
@@ -222,6 +236,8 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		}
 	case "ssl":
 		data["Certificates"] = a.listCertificates()
+		data["SSLResult"] = sslResultFor(site.Domain)
+		data["NeedEmail"] = !letsEncryptAccount()
 	case "backups":
 		data["Backups"] = a.listBackups(site.Domain)
 		data["Policy"] = a.backupPolicy(site.Domain)
@@ -264,18 +280,43 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
 	}
+	// done sends the user back to where they clicked, with the outcome.
+	done := func(tab, ok string, err error) {
+		a.cache.invalidate("sites")
+		status := "success"
+		if err != nil {
+			status = "failure"
+			ok = "Failed: " + err.Error()
+			w.Header().Set(resultHeader, "failed")
+		}
+		a.audit("site."+action, status, domain)
+		http.Redirect(w, r, "/site?domain="+domain+"&tab="+tab+"&output="+queryEscape(ok), http.StatusSeeOther)
+	}
 	switch action {
 	case "enable":
-		_ = os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
-		_ = os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), filepath.Join("/etc/nginx/sites-enabled", domain))
-		_ = exec.Command("systemctl", "reload", "nginx").Run()
+		link := filepath.Join("/etc/nginx/sites-enabled", domain)
+		_ = os.Remove(link)
+		err := os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), link)
+		if err == nil {
+			if err = testAndReloadNginx(); err != nil {
+				_ = os.Remove(link) // a broken site must not stop the others
+			}
+		}
+		done("overview", domain+" is online.", err)
+		return
 	case "disable":
-		_ = os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
-		_ = exec.Command("systemctl", "reload", "nginx").Run()
+		err := os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
+		if err == nil {
+			err = testAndReloadNginx()
+		}
+		done("overview", domain+" is suspended. Its files are kept.", err)
+		return
 	case "cache-on":
-		a.writeNginxSite(site.Domain, site.Root, true, site.PHPVersion)
+		done("cache", "Page cache is on.", a.writeNginxSite(site.Domain, site.Root, true, site.PHPVersion))
+		return
 	case "cache-off":
-		a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
+		done("cache", "Page cache is off.", a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion))
+		return
 	case "refresh-vhost":
 		msg := "Nginx config refreshed. New errors will show up here."
 		if err := a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
@@ -322,9 +363,19 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Switched "+domain+" back to the Nginx backend."), http.StatusSeeOther)
 		return
 	case "permissions":
-		_ = exec.Command("chown", "-R", "www-data:www-data", filepath.Join(a.cfg.WebRoot, domain)).Run()
-		_ = exec.Command("find", filepath.Join(a.cfg.WebRoot, domain), "-type", "d", "-exec", "chmod", "755", "{}", ";").Run()
-		_ = exec.Command("find", filepath.Join(a.cfg.WebRoot, domain), "-type", "f", "-exec", "chmod", "644", "{}", ";").Run()
+		base := filepath.Join(a.cfg.WebRoot, domain)
+		var err error
+		for _, args := range [][]string{
+			{"chown", "-R", "www-data:www-data", base},
+			{"find", base, "-type", "d", "-exec", "chmod", "755", "{}", "+"},
+			{"find", base, "-type", "f", "-exec", "chmod", "644", "{}", "+"},
+		} {
+			if out, e := exec.Command(args[0], args[1:]...).CombinedOutput(); e != nil && err == nil {
+				err = commandError(out, e)
+			}
+		}
+		done("overview", "Permissions fixed: folders 755, files 644, owner www-data.", err)
+		return
 	case "php-save-managed":
 		_ = r.ParseForm()
 		form := map[string]string{}
@@ -332,39 +383,43 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 			form[m.Key] = r.FormValue("php_" + m.Key)
 		}
 		content := buildSitePHPIniFromForm(a.loadSitePHPIni(domain), form)
-		if err := a.saveSitePHPIni(domain, content); err == nil {
-			a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
-			a.audit("php.ini-managed", "success", domain)
+		err := a.saveSitePHPIni(domain, content)
+		if err == nil {
+			err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
 		}
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=php&output="+queryEscape("PHP overrides saved + Nginx reloaded."), http.StatusSeeOther)
+		done("php", "PHP settings saved.", err)
 		return
 	case "php-save-full":
 		content := r.FormValue("ini")
-		if err := a.saveSitePHPIni(domain, content); err != nil {
-			http.Redirect(w, r, "/site?domain="+domain+"&tab=php&output="+queryEscape("save failed: "+err.Error()), http.StatusSeeOther)
-			return
+		err := a.saveSitePHPIni(domain, content)
+		if err == nil {
+			err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
 		}
-		a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
-		a.audit("php.ini-full", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=php&output="+queryEscape("Raw PHP overrides saved + Nginx reloaded."), http.StatusSeeOther)
+		done("php", "PHP settings saved.", err)
 		return
 	case "alias-add":
 		alias := strings.ToLower(strings.TrimSpace(r.FormValue("alias")))
 		alias = strings.TrimPrefix(alias, "www.")
-		if err := a.addAlias(domain, alias); err == nil {
-			a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
+		err := a.addAlias(domain, alias)
+		if err == nil {
+			if err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion); err != nil {
+				_ = a.removeAlias(domain, alias) // or every later change would fail too
+			}
 		}
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=domains", http.StatusSeeOther)
+		done("domains", alias+" added.", err)
 		return
 	case "alias-remove":
 		alias := strings.ToLower(strings.TrimSpace(r.FormValue("alias")))
-		if err := a.removeAlias(domain, alias); err == nil {
-			a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
+		err := a.removeAlias(domain, alias)
+		if err == nil {
+			err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
 		}
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=domains", http.StatusSeeOther)
+		done("domains", alias+" removed.", err)
 		return
 	case "backup":
-		_, _ = a.createSiteBackup(site)
+		path, err := a.createSiteBackup(site)
+		done("backups", "Backup created: "+filepath.Base(path), err)
+		return
 	case "delete":
 		_ = os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
 		_ = os.Remove(filepath.Join(a.cfg.NginxSitesDir, domain))
@@ -375,15 +430,44 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		// Tear down the Apache backend + persisted backend choice, if any.
 		a.removeApacheSite(domain)
 		_ = a.setSiteBackend(domain, "nginx")
+		var err error
 		siteBase := filepath.Dir(site.Root)
 		if a.canMutateWebPath(siteBase) {
-			_ = os.RemoveAll(siteBase)
+			err = os.RemoveAll(siteBase)
 		}
-		_ = exec.Command("systemctl", "reload", "nginx").Run()
+		if e := testAndReloadNginx(); err == nil {
+			err = e
+		}
+		a.cache.invalidate("sites")
+		msg, status := domain+" was deleted.", "success"
+		if err != nil {
+			msg, status = domain+" was removed from hostQ, but the cleanup failed: "+err.Error(), "failure"
+			w.Header().Set(resultHeader, "failed")
+		}
+		a.audit("site.delete", status, domain)
+		http.Redirect(w, r, "/sites?output="+queryEscape(msg), http.StatusSeeOther)
+		return
 	}
-	a.cache.invalidate("sites")
-	a.audit("site."+action, "success", domain)
-	http.Redirect(w, r, "/sites", http.StatusSeeOther)
+	http.Redirect(w, r, "/site?domain="+domain, http.StatusSeeOther)
+}
+
+// testAndReloadNginx reloads Nginx only if the whole config is valid.
+func testAndReloadNginx() error {
+	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
+		return commandError(out, err)
+	}
+	if out, err := exec.Command("systemctl", "reload", "nginx").CombinedOutput(); err != nil {
+		return commandError(out, err)
+	}
+	return nil
+}
+
+// commandError prefers what a command printed over its bare exit status.
+func commandError(out []byte, err error) error {
+	if s := strings.TrimSpace(tail(string(out), 400)); s != "" {
+		return errors.New(s)
+	}
+	return err
 }
 
 // extraNginxPath is where per-site custom Nginx directives are persisted.

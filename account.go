@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -159,7 +160,9 @@ func (a *App) setupPanelHostname(hostname, email string, withSSL bool) (string, 
 		if err != nil {
 			_ = a.savePanelHostState(state)
 			a.audit("panel.host-ssl", "failure", hostname)
-			return "Vhost created (HTTP only). Certbot failed: " + tail(string(out), 240), err
+			ips, _ := net.LookupHost(hostname)
+			reason, steps := explainCertbot(hostname, string(out), describeDNS(hostname, ips, publicIPs()))
+			return "The panel hostname works over HTTP, but SSL failed. " + reason + " " + strings.Join(steps, " "), err
 		}
 		// Certbot's --nginx auto-edit creates a fresh server block on :443
 		// without our `include snippets/hostq-pma.conf;` line, so /phpmyadmin/

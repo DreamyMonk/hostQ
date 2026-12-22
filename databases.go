@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -141,9 +142,19 @@ func sqlString(value string) string {
 func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 	action := r.FormValue("action")
 	site := strings.TrimSpace(r.FormValue("site"))
-	redirectURL := "/databases"
+	redirectURL := "/databases?"
 	if site != "" {
-		redirectURL = "/site?domain=" + site + "&tab=database"
+		redirectURL = "/site?domain=" + queryEscape(site) + "&tab=database&"
+	}
+	msg := ""
+	var err error
+	// run executes SQL and reports what MariaDB said when it fails.
+	run := func(sql string) error {
+		out, err := exec.Command(mysqlBin(), "-e", sql).CombinedOutput()
+		if err != nil {
+			err = commandError(out, err)
+		}
+		return err
 	}
 
 	switch action {
@@ -163,16 +174,18 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 				sqlIdent(name), sqlString(user), sqlString(password), sqlString(user), sqlString(password), sqlIdent(name), sqlString(user))
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				a.rememberCred(user, password, site)
 				if site != "" {
 					_ = a.attachDBToSite(site, name)
 				}
 				a.audit("database.create", "success", name)
-				http.Redirect(w, r, redirectURL+"&created="+name+"&user="+user+"&password="+password, http.StatusSeeOther)
+				http.Redirect(w, r, redirectURL+"created="+name+"&user="+user+"&password="+queryEscape(password), http.StatusSeeOther)
 				return
 			}
 			a.audit("database.create", "failure", name)
+		} else {
+			err = errors.New("enter a database name using letters, numbers or underscores")
 		}
 	case "delete":
 		target := safeDBName(r.FormValue("target"))
@@ -183,9 +196,10 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s; DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(target), sqlString(user))
 			status := "failure"
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				status = "success"
 				a.forgetCred(user)
+				msg = "Database " + target + " deleted."
 			}
 			a.audit("database.delete", status, target)
 		}
@@ -200,13 +214,17 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			sql := fmt.Sprintf("CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 				sqlString(user), sqlString(pass), sqlString(user), sqlString(pass), sqlIdent(db), sqlString(user))
 			status := "failure"
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				status = "success"
 				a.rememberCred(user, pass, site)
 			}
 			a.audit("database.user-create", status, db+"/"+user)
-			http.Redirect(w, r, redirectURL+"&dbuser="+user+"&dbpass="+pass+"&db="+db, http.StatusSeeOther)
-			return
+			if err == nil {
+				http.Redirect(w, r, redirectURL+"dbuser="+user+"&dbpass="+queryEscape(pass)+"&db="+db, http.StatusSeeOther)
+				return
+			}
+		} else {
+			err = errors.New("enter a user name, and a password of at least 8 characters")
 		}
 	case "user-password":
 		user := safeDBUser(r.FormValue("user"))
@@ -214,13 +232,17 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if user != "" && len(pass) >= 8 {
 			sql := fmt.Sprintf("ALTER USER %s@'localhost' IDENTIFIED BY %s; FLUSH PRIVILEGES;", sqlString(user), sqlString(pass))
 			status := "failure"
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				status = "success"
 				a.rememberCred(user, pass, site)
 			}
 			a.audit("database.user-password", status, user)
-			http.Redirect(w, r, redirectURL+"&dbuser="+user+"&dbpass="+pass, http.StatusSeeOther)
-			return
+			if err == nil {
+				http.Redirect(w, r, redirectURL+"dbuser="+user+"&dbpass="+queryEscape(pass), http.StatusSeeOther)
+				return
+			}
+		} else {
+			err = errors.New("use a password of at least 8 characters")
 		}
 	case "user-delete":
 		user := safeDBUser(r.FormValue("user"))
@@ -232,9 +254,10 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql += fmt.Sprintf("DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlString(user))
 			status := "failure"
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				status = "success"
 				a.forgetCred(user)
+				msg = "User " + user + " deleted."
 			}
 			a.audit("database.user-delete", status, user)
 		}
@@ -243,7 +266,8 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if site == "" || db == "" {
 			break
 		}
-		if err := a.attachDBToSite(site, db); err == nil {
+		if err = a.attachDBToSite(site, db); err == nil {
+			msg = db + " linked to " + site + "."
 			a.audit("database.attach", "success", site+"/"+db)
 		} else {
 			a.audit("database.attach", "failure", site+"/"+db)
@@ -253,7 +277,8 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if site == "" || db == "" {
 			break
 		}
-		if err := a.detachDBFromSite(site, db); err == nil {
+		if err = a.detachDBFromSite(site, db); err == nil {
+			msg = db + " unlinked from " + site + "."
 			a.audit("database.detach", "success", site+"/"+db)
 		} else {
 			a.audit("database.detach", "failure", site+"/"+db)
@@ -264,11 +289,16 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if user != "" && db != "" {
 			sql := fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(db), sqlString(user))
 			status := "failure"
-			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
+			if err = run(sql); err == nil {
 				status = "success"
+				msg = user + " can now use " + db + "."
 			}
 			a.audit("database.user-grant", status, db+"/"+user)
 		}
 	}
-	http.Redirect(w, r, redirectURL, http.StatusSeeOther)
+	if err != nil {
+		msg = "Failed: " + err.Error()
+		w.Header().Set(resultHeader, "failed")
+	}
+	http.Redirect(w, r, redirectURL+"output="+queryEscape(msg), http.StatusSeeOther)
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"errors"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -41,13 +43,29 @@ func (a *App) phpAction(w http.ResponseWriter, r *http.Request) {
 	domain := strings.TrimSpace(r.FormValue("domain"))
 	version := strings.TrimSpace(r.FormValue("version"))
 	if !domainRe.MatchString(domain) || !phpVersionRe.MatchString(version) {
-		http.Redirect(w, r, "/php", http.StatusSeeOther)
+		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain or PHP version."), http.StatusSeeOther)
 		return
 	}
 	site, ok := a.findSite(domain)
-	if ok {
-		a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
-		a.audit("php.switch", "success", domain+"="+version)
+	if !ok {
+		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain: "+domain+" is not on this server."), http.StatusSeeOther)
+		return
 	}
-	http.Redirect(w, r, "/php", http.StatusSeeOther)
+	msg, status := domain+" now runs on PHP "+version+".", "success"
+	var err error
+	if _, statErr := os.Stat("/usr/sbin/php-fpm" + version); statErr != nil {
+		err = errors.New("PHP " + version + " is not installed. Install it on the Services & Packages page first")
+	} else {
+		err = a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
+	}
+	if err != nil {
+		msg, status = "PHP was not switched, so "+domain+" stays on "+site.PHPVersion+": "+err.Error(), "failure"
+		w.Header().Set(resultHeader, "failed")
+	}
+	a.audit("php.switch", status, domain+"="+version)
+	back := "/php?output="
+	if r.FormValue("from") == "site" {
+		back = "/site?domain=" + domain + "&tab=php&output="
+	}
+	http.Redirect(w, r, back+queryEscape(msg), http.StatusSeeOther)
 }

@@ -1,8 +1,9 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"html/template"
 	"net"
 	"net/http"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,69 +22,146 @@ func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
 		a.sslAction(w, r)
 		return
 	}
+	site := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("site")))
 	a.render(w, "ssl", map[string]any{
 		"Title":        "SSL",
 		"Certificates": a.listCertificates(),
 		"Sites":        a.listSites(),
-		"Created":      r.URL.Query().Get("created"),
-		"Output":       r.URL.Query().Get("output"),
-		"Site":         strings.TrimSpace(r.URL.Query().Get("site")),
+		"SSLResult":    sslResultFor(site),
+		"NeedEmail":    !letsEncryptAccount(),
+		"Prefill":      site,
 	})
+}
+
+// certbotMu keeps two certificate requests from running at once; Certbot
+// refuses the second one.
+var certbotMu sync.Mutex
+
+func runCertbot(args ...string) (string, error) {
+	certbotMu.Lock()
+	defer certbotMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "certbot", append(args, "--non-interactive")...).CombinedOutput()
+	if ctx.Err() != nil {
+		return string(out) + "\nCertbot was stopped after 10 minutes without an answer.", ctx.Err()
+	}
+	return string(out), err
 }
 
 func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
 	action := r.FormValue("action")
+	// Requests from a site's own SSL tab go back to that tab.
+	back := "/ssl?site=" + queryEscape(domain)
+	if site := r.FormValue("from"); site != "" && domainRe.MatchString(site) {
+		back = "/site?domain=" + site + "&tab=ssl"
+	}
 	if domain != "" && !domainRe.MatchString(domain) {
-		http.Redirect(w, r, "/ssl", http.StatusSeeOther)
+		w.Header().Set(resultHeader, "failed")
+		http.Redirect(w, r, "/ssl?output="+queryEscape("Invalid domain name: "+domain), http.StatusSeeOther)
 		return
 	}
-	var result []byte
-	var err error
-	switch action {
-	case "issue":
-		email := strings.TrimSpace(r.FormValue("email"))
-		if domain != "" && email != "" {
-			repair := a.removeBrokenNginxSSL(domain)
-			args := []string{"--nginx", "--cert-name", domain, "--renew-with-new-domains", "--email", email, "--agree-tos", "--non-interactive"}
-			for _, name := range certHostnames(domain, a.loadAliases(domain), net.LookupHost) {
-				args = append(args, "-d", name)
-			}
-			result, err = exec.Command("certbot", args...).CombinedOutput()
-			if err == nil {
-				a.audit("ssl.issue", "success", domain)
-			} else {
-				a.audit("ssl.issue", "failure", domain)
-			}
-			http.Redirect(w, r, "/ssl?created="+domain+"&output="+template.URLQueryEscaper(repair+string(result)), http.StatusSeeOther)
-			return
+	res := SSLResult{Domain: domain}
+	switch {
+	case action == "issue" && domain != "":
+		res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email")))
+	case action == "renew":
+		res = renewCert(domain)
+	case action == "delete" && domain != "":
+		out, err := runCertbot("delete", "--cert-name", domain)
+		res.OK, res.Log = err == nil, out
+		res.Title, res.Reason = "Certificate deleted", "The certificate for "+domain+" was removed from this server."
+		if err != nil {
+			res.Title = "The certificate was not deleted"
+			res.Reason, res.Steps = explainCertbot(domain, out, "")
 		}
-	case "renew":
-		if domain != "" {
-			result, err = exec.Command("certbot", "renew", "--cert-name", domain, "--non-interactive").CombinedOutput()
-		} else {
-			result, err = exec.Command("certbot", "renew", "--non-interactive").CombinedOutput()
-		}
-		status := "failure"
-		if err == nil {
-			status = "success"
-		}
-		a.audit("ssl.renew", status, domain)
-		http.Redirect(w, r, "/ssl?output="+template.URLQueryEscaper(string(result)), http.StatusSeeOther)
+	default:
+		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
-	case "delete":
-		if domain != "" {
-			result, err = exec.Command("certbot", "delete", "--cert-name", domain, "--non-interactive").CombinedOutput()
-			status := "failure"
-			if err == nil {
-				status = "success"
-			}
-			a.audit("ssl.delete", status, domain)
-			http.Redirect(w, r, "/ssl?output="+template.URLQueryEscaper(string(result)), http.StatusSeeOther)
-			return
-		}
 	}
-	http.Redirect(w, r, "/ssl", http.StatusSeeOther)
+	status := "success"
+	if !res.OK {
+		status = "failure"
+		w.Header().Set(resultHeader, "failed")
+	}
+	a.audit("ssl."+action, status, domain)
+	a.cache.invalidate("certs", "sites")
+	setSSLResult(res)
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// issueCert requests a certificate and installs it in Nginx. Problems that are
+// certain to make Let's Encrypt refuse are caught first, because every refusal
+// counts towards its limit of five an hour.
+func (a *App) issueCert(domain, email string) SSLResult {
+	res := SSLResult{Domain: domain, Title: "The certificate was not issued"}
+	if _, err := exec.LookPath("certbot"); err != nil {
+		res.Reason = "Certbot is not installed on this server."
+		res.Steps = []string{"Install Certbot on the Services & Packages page, then try again."}
+		return res
+	}
+	args := []string{"--nginx", "--cert-name", domain, "--renew-with-new-domains", "--agree-tos"}
+	if email != "" {
+		args = append(args, "--email", email)
+	} else if !letsEncryptAccount() {
+		res.Reason = "Let's Encrypt needs an email address the first time."
+		res.Steps = []string{"Fill in the email field and click Install SSL again. It is only used for certificate warnings."}
+		return res
+	}
+	ips, err := net.LookupHost(domain)
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		res.Reason, res.Steps = explainCertbot(domain, "NXDOMAIN", "")
+		return res
+	}
+	repair := a.removeBrokenNginxSSL(domain)
+	names := certHostnames(domain, a.loadAliases(domain), net.LookupHost)
+	for _, name := range names {
+		args = append(args, "-d", name)
+	}
+	out, err := runCertbot(args...)
+	res.Log = repair + out
+	if err != nil {
+		res.Reason, res.Steps = explainCertbot(domain, out, describeDNS(domain, ips, publicIPs()))
+		return res
+	}
+	res.OK = true
+	res.Title = "SSL is active"
+	res.Reason = "The certificate covers " + strings.Join(names, ", ") + " and renews itself."
+	return res
+}
+
+func renewCert(domain string) SSLResult {
+	res := SSLResult{Domain: domain, Title: "The certificate was not renewed"}
+	args := []string{"renew"}
+	if domain != "" {
+		args = append(args, "--cert-name", domain)
+	}
+	out, err := runCertbot(args...)
+	res.Log = out
+	if err != nil {
+		res.Reason, res.Steps = explainCertbot(domain, out, "")
+		return res
+	}
+	res.OK = true
+	low := strings.ToLower(out)
+	switch {
+	case strings.Contains(low, "no renewals were attempted"), strings.Contains(low, "not yet due"), strings.Contains(low, "not due for renewal"):
+		res.Title = "Nothing to renew yet"
+		res.Reason = "Certificates renew by themselves in their last 30 days."
+	default:
+		res.Title = "Certificate renewed"
+		res.Reason = "The new certificate is in use."
+	}
+	return res
+}
+
+// letsEncryptAccount reports whether Certbot has registered before, in which
+// case it no longer needs an email address.
+func letsEncryptAccount() bool {
+	found, _ := filepath.Glob("/etc/letsencrypt/accounts/acme-v02.api.letsencrypt.org/directory/*/regr.json")
+	return len(found) > 0
 }
 
 // certHostnames lists the names one certificate should cover: the domain, plus

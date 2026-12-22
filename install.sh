@@ -375,7 +375,7 @@ server {
     location / {
         proxy_pass http://__PANEL_UPSTREAM_ADDR__;
         proxy_http_version 1.1;
-        proxy_read_timeout 60s;
+        proxy_read_timeout 600s;
         proxy_buffering off;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -421,7 +421,7 @@ echo "Useful commands:"
 echo "  systemctl status hostq-panel --no-pager -l"
 echo "  journalctl -u hostq-panel -f"
 echo "  sudo hostq-update            # latest GitHub release (asks first)"
-echo "  sudo hostq-update v0.15.1    # a specific release"
+echo "  sudo hostq-update v0.15.2    # a specific release"
 echo "  hostq status        # health snapshot (nginx, php-fpm, panel, ssl, sites)"
 echo "  hostq validate      # nginx -t + php-fpm config test (read-only)"
 echo "  sudo hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"

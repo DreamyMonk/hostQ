@@ -18,7 +18,7 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestLayoutTemplateParses(t *testing.T) {
-	if _, err := template.New("hostq-test").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates); err != nil {
+	if _, err := template.New("hostq-test").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates); err != nil {
 		t.Fatalf("layout template must parse: %v", err)
 	}
 }

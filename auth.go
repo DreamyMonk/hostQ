@@ -54,6 +54,33 @@ func (a *App) initAdmin() error {
 	return nil
 }
 
+// resetAdminPassword gives the admin a new random password, for owners who
+// forgot it and have root on the server.
+func (a *App) resetAdminPassword() error {
+	acc, err := a.readAccount()
+	if err != nil {
+		return fmt.Errorf("cannot read the admin account (run this with sudo): %w", err)
+	}
+	password := randomToken()[:20]
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	if err != nil {
+		return err
+	}
+	data, _ := json.MarshalIndent(map[string]any{
+		"username":     acc.Username,
+		"passwordHash": string(hash),
+		"role":         acc.Role,
+		"updatedAt":    time.Now().Format(time.RFC3339),
+	}, "", "  ")
+	if err := writeFileAtomic(filepath.Join(a.cfg.DataDir, "admin.json"), data, 0600); err != nil {
+		return err
+	}
+	fmt.Println("New hostQ login:")
+	fmt.Println("  Username:", acc.Username)
+	fmt.Println("  Password:", password)
+	return nil
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "DENY")
@@ -137,25 +164,29 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
+		if r.Method == http.MethodPost && r.Header.Get(jobHeader) != "" {
+			runAsJob(w, r, next)
+			return
+		}
 		next(w, r)
 	}
 }
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
-		a.render(w, "login", map[string]any{"Title": "Sign in"})
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Host": r.Host})
 		return
 	}
 	account, err := a.readAccount()
 	if err != nil {
-		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Admin account is not initialized. Run install.sh first."})
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Admin account is not initialized. Run install.sh first.", "Host": r.Host})
 		return
 	}
 	username := r.FormValue("username")
 	password := r.FormValue("password")
 	if username != account.Username || bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(password)) != nil {
 		a.audit("auth.login", "failure", username)
-		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Invalid username or password"})
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Wrong username or password.", "Username": username, "Host": r.Host})
 		return
 	}
 	http.SetCookie(w, a.sessionCookie(username))
