@@ -391,5 +391,6 @@ func parseCPULine(line string) (busy, total float64) {
 }
 
 func (a *App) monitoring(w http.ResponseWriter, r *http.Request) {
-	a.render(w, "monitoring", map[string]any{"Title": "Monitoring", "Sites": a.listSites()})
+	machine, software := a.serverFacts()
+	a.render(w, "monitoring", map[string]any{"Title": "Monitoring", "Sites": a.listSites(), "Machine": machine, "Software": software})
 }

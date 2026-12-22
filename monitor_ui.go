@@ -132,6 +132,10 @@ const monitorTemplates = `
   <div><h1>{{icon "activity"}} Monitoring</h1><p>Processor, memory, load and disk for the whole server, recorded every minute.</p></div>
 </div>
 {{template "graphs" (dict "Domain" "")}}
+<div class="grid-2 srv">
+  <div class="pk-box"><div class="pk-box-h">Server details</div><div class="pk-box-b"><table class="kv"><tbody>{{range .Machine}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</tbody></table></div></div>
+  <div class="pk-box"><div class="pk-box-h">Software</div><div class="pk-box-b"><table class="kv"><tbody>{{range .Software}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</tbody></table></div></div>
+</div>
 <div class="card" style="padding:0">
   <table>
     <thead><tr><th>Website</th><th></th></tr></thead>

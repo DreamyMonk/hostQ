@@ -450,6 +450,8 @@ tbody tr:hover{background:var(--surface-2)}
 .up-notes .li{position:relative;padding-left:16px;margin:3px 0}
 .up-notes .li::before{content:"";position:absolute;left:3px;top:.65em;width:5px;height:5px;border-radius:50%;background:var(--card-line-2)}
 .up-notes code{display:block;padding:7px 12px;background:var(--surface-2);border:1px solid var(--card-line);border-radius:3px;overflow-x:auto}
+.srv{align-items:start}
+.srv .kv td{overflow-wrap:anywhere}
 .nav .cnt.up{background:var(--brand-2)}
 .up-lock{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg)}
 .up-card{width:100%;max-width:440px;padding:24px 26px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--nav-bar);border-radius:4px;color:var(--text)}

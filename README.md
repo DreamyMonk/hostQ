@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.3` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.15.4` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -45,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.3 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.15.4 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -208,7 +208,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.3    # a specific release
+sudo hostq-update v0.15.4    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -258,7 +258,8 @@ If your hosting provider has its own firewall, open the port there too.
 
 - **Site → Logs** follows the access and error logs live, with a filter.
 - **Site → Usage** graphs requests, traffic, failed requests and disk space.
-- **Monitoring** graphs processor, memory, load and disk for the whole server.
+- **Monitoring** graphs processor, memory, load and disk for the whole server, and
+  lists its details: system, processor, addresses and software versions.
 
 Graphs cover the last hour, 24 hours, 7 days or 30 days, and start recording
 when the panel starts. Sites share PHP workers, so processor and memory use are
