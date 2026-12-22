@@ -48,11 +48,11 @@ hostQ runs as one native service behind Nginx.
 - Site backups are written under `/var/backups/hostq/sites/<domain>`.
 - Automatic backups are controlled per site and run from `/etc/cron.d/hostq-backups`.
 - Restore supports full site, files only, or database only; archive paths are validated before extraction.
-- hostQ never updates itself. `hostq-update` downloads GitHub tag tarballs, creates a backup, rebuilds the panel, and restarts `hostq-panel`.
+- hostQ never updates itself. The **Updates** page and `hostq-update` do the same thing: download the GitHub tag tarball, create a backup, build the panel, restart `hostq-panel`, and put the previous version back if the new one does not start.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.15.2
+sudo hostq-update v0.15.3
 ```
 
 ## Validation

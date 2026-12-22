@@ -5,6 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY scripts ./scripts
+COPY assets ./assets
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/hostq-panel .
 
 FROM alpine:3.20

@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -16,6 +15,8 @@ import (
 )
 
 func (a *App) dashboard(w http.ResponseWriter, _ *http.Request) {
+	// Keeps the number next to Updates current. It only looks, never installs.
+	go releases.refresh(releasesKeep)
 	sites := a.listSites()
 	services := a.listServices()
 	a.render(w, "dashboard", map[string]any{
@@ -36,9 +37,8 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		}
 		root := filepath.Join(a.cfg.WebRoot, domain, "htdocs")
 		_ = os.MkdirAll(root, 0755)
-		index := filepath.Join(root, "index.html")
-		if _, err := os.Stat(index); err != nil {
-			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
+		if err := writeBlankSite(root, domain); err != nil {
+			log.Printf("starter page for %s: %v", domain, err)
 		}
 		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
 			a.audit("site.create", "failure", domain)
@@ -105,9 +105,8 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mode == "blank" {
-		index := filepath.Join(root, "index.html")
-		if _, err := os.Stat(index); err != nil {
-			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
+		if err := writeBlankSite(root, domain); err != nil {
+			log.Printf("starter page for %s: %v", domain, err)
 		}
 		msg := domain + " is ready. Point its DNS to this server, then install SSL."
 		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {

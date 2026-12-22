@@ -157,7 +157,7 @@ func TestResetAdminPassword(t *testing.T) {
 // Parsing alone does not catch markup that html/template refuses to escape;
 // such a mistake breaks every page, so render the real ones.
 func TestPagesRender(t *testing.T) {
-	tpl := template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates))
+	tpl := template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates))
 	a := &App{cfg: Config{NginxSitesDir: t.TempDir(), DataDir: t.TempDir(), WebRoot: t.TempDir()}, cache: newMemCache(), tpl: tpl}
 	failed := &SSLResult{Domain: "a.com", Title: "The certificate was not issued", Reason: "<b>why</b>", Steps: []string{"do this"}, Log: "raw", When: time.Now()}
 	site := map[string]any{"Site": Site{Domain: "a.com"}, "Tab": "ssl", "SSLResult": failed, "NeedEmail": true, "Certificates": []CertInfo{{Domain: "a.com", Status: "valid"}}}

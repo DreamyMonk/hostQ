@@ -22,6 +22,10 @@ func main() {
 		},
 		cache: newMemCache(),
 	}
+	if len(os.Args) > 1 && os.Args[1] == "version" {
+		fmt.Println(panelVersion)
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "reset-password" {
 		if err := app.resetAdminPassword(); err != nil {
 			log.Fatal(err)
@@ -173,7 +177,7 @@ func main() {
 			return
 		}
 	}
-	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates))
+	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates))
 
 	app.ensureSessionSecret()
 
@@ -211,6 +215,8 @@ func main() {
 	mux.HandleFunc("/firewall", app.requireAuth(app.requireAdminAllow(app.firewall)))
 	mux.HandleFunc("/backup-storage", app.requireAuth(app.requireAdminAllow(app.backupStorage)))
 	mux.HandleFunc("/security-updates", app.requireAuth(app.requireAdminAllow(app.securityUpdates)))
+	mux.HandleFunc("/updates", app.requireAuth(app.requireAdminAllow(app.panelUpdates)))
+	mux.HandleFunc("/api/update", app.requireAuth(app.apiUpdate))
 	mux.HandleFunc("/pma-login", app.requireAuth(app.pmaLogin))
 	// When the user types /phpmyadmin/ on the panel host (typically :8090
 	// for direct setup access), Go's catch-all "/" route would render the

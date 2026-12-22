@@ -434,7 +434,40 @@ tbody tr:hover{background:var(--surface-2)}
 .ssl-result ol{margin:8px 0 0;padding-left:20px}
 .ssl-result details{margin-top:8px}.ssl-result summary{cursor:pointer}
 .ssl-result .pk-log{margin-top:8px;border-radius:4px;max-height:260px}
-@media (prefers-reduced-motion:reduce){.lg-rack .led{animation:none}.btn.busy::before,.jobcard .ring{animation-duration:2.4s}}
+/* Updates page and the screen shown while an update runs */
+.up-now{display:flex;align-items:center;gap:18px 28px;flex-wrap:wrap;padding:18px 20px}
+.up-now .grow{flex:1 1 240px}
+.up-now p{margin:3px 0 0;color:var(--ink-muted);font-size:13px}
+.up-ver span{display:block;font-size:12px;color:var(--ink-muted)}
+.up-ver b{font-size:22px;font-weight:400;letter-spacing:-.01em}
+.up-ver.new b{color:var(--link)}
+.up-rel+.up-rel{border-top:1px solid var(--card-line)}
+.up-rel summary{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;font-size:13.5px}
+.up-rel summary:hover{background:var(--surface-hover)}
+.up-notes{padding:0 16px 16px;max-width:76ch;font-size:13px;line-height:1.55}
+.up-notes h4{margin:14px 0 4px;font-size:13px}
+.up-notes p{margin:4px 0}
+.up-notes .li{position:relative;padding-left:16px;margin:3px 0}
+.up-notes .li::before{content:"";position:absolute;left:3px;top:.65em;width:5px;height:5px;border-radius:50%;background:var(--card-line-2)}
+.up-notes code{display:block;padding:7px 12px;background:var(--surface-2);border:1px solid var(--card-line);border-radius:3px;overflow-x:auto}
+.nav .cnt.up{background:var(--brand-2)}
+.up-lock{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg)}
+.up-card{width:100%;max-width:440px;padding:24px 26px;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--nav-bar);border-radius:4px;color:var(--text)}
+.up-card .brand{margin:0 0 20px;padding:0;border:0;background:none}
+.up-card h1{margin:0 0 6px;font-size:22px;font-weight:400;color:#fff}
+.up-card p{margin:0;font-size:13.5px;color:var(--muted)}
+.up-card ol{list-style:none;margin:22px 0;padding:0;display:grid;gap:12px;font-size:14px}
+.up-card li{display:flex;align-items:center;gap:12px;color:var(--muted)}
+.up-card .dot{flex:none;width:14px;height:14px;border:2px solid #4a6078;border-radius:50%}
+.up-card li.done{color:var(--text)}
+.up-card li.done .dot{background:#35b56a;border-color:#35b56a}
+.up-card li.now{color:#fff;font-weight:600}
+.up-card li.now .dot{border-color:var(--nav-bar);border-right-color:transparent;animation:spin .8s linear infinite}
+.up-foot{display:flex;justify-content:space-between;gap:16px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.up-card details{margin-top:12px;font-size:12.5px}
+.up-card summary{cursor:pointer;color:var(--nav-bar)}
+.up-card .pk-log{margin-top:8px;max-height:220px;border-radius:3px}
+@media (prefers-reduced-motion:reduce){.lg-rack .led{animation:none}.up-card li.now .dot,.btn.busy::before,.jobcard .ring{animation-duration:2.4s}}
 
 /* alerts — softer, less shouty */
 .alert{padding:8px 12px;border-radius:8px;border:1px solid;display:flex;align-items:center;gap:8px;font-weight:500;font-size:12.5px;margin-bottom:10px}
@@ -791,6 +824,8 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
 </head><body>
 {{if eq .View "login"}}
   {{template "login" .}}
+{{else if eq .View "updating"}}
+  {{template "updating" .}}
 {{else}}
 <div class="shell">
   <aside class="side">
@@ -812,6 +847,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
       <a href="/redis" class="{{if eq .View "redis"}}active{{end}}">{{icon "activity"}}<span>Redis Cache</span></a>
       <a href="/cron" class="{{if eq .View "cron"}}active{{end}}">{{icon "clock"}}<span>Scheduled Tasks</span></a>
       <a href="/backup-storage" class="{{if eq .View "backupstorage"}}active{{end}}">{{icon "archive"}}<span>Backup Storage</span></a>
+      <a href="/updates" class="{{if eq .View "updates"}}active{{end}}">{{icon "download"}}<span>Updates</span>{{if .Updates}}<span class="cnt up" title="Updates available">{{.Updates}}</span>{{end}}</a>
     </nav>
     <div class="navgroup">Security</div>
     <nav class="nav">
@@ -826,6 +862,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
     </nav>
     <div class="side-foot">
       <div class="row"><span>{{now.Format "Mon Jan 02"}}</span><span>{{now.Format "15:04"}}</span></div>
+      <div class="row"><span>hostQ {{.Version}}</span></div>
     </div>
   </aside>
   <main class="main">
@@ -863,6 +900,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
+      {{else if eq .View "updates"}}{{template "updates" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}
       {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
       {{end}}
@@ -892,6 +930,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
   <a data-cat="Pages" data-icon="shield" href="/ssl">All certificates</a>
   <a data-cat="Admin" data-icon="archive" href="/backup-storage">Backup storage (S3, R2, Google Drive, OneDrive)</a>
   <a data-cat="Admin" data-icon="shield" href="/security-updates">Security updates (Nginx / PHP CVEs)</a>
+  <a data-cat="Admin" data-icon="download" href="/updates">Updates (hostQ version)</a>
   <a data-cat="Admin" data-icon="shield" href="/firewall">Firewall (fail2ban)</a>
   <a data-cat="Admin" data-icon="users" href="/account">Account &amp; allowlist</a>
   <a data-cat="Admin" data-icon="activity" href="/audit">Audit log</a>

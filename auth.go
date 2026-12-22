@@ -164,8 +164,17 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		if r.Method == http.MethodPost && r.Header.Get(jobHeader) != "" {
-			runAsJob(w, r, next)
+		if a.lockedForUpdate(w, r) {
+			return
+		}
+		if r.Method == http.MethodPost {
+			// Counted, so that an update cannot interrupt it.
+			run := counted(next)
+			if r.Header.Get(jobHeader) != "" {
+				runAsJob(w, r, run)
+				return
+			}
+			run(w, r)
 			return
 		}
 		next(w, r)

@@ -1,74 +1,192 @@
 #!/bin/bash
-# hostQ SSH updater. Usage:
+# hostQ updater. Runs only when someone asks for it: from the console, or with
+# the Update button in the panel. Usage:
 #   sudo hostq-update            # update to the latest GitHub release
-#   sudo hostq-update v0.15.2    # update to a specific release
+#   sudo hostq-update v0.15.3    # update to a specific release
+#   --yes skips the question (the panel has already asked it).
+#
+# The new version is built before anything is replaced. If it does not start,
+# the previous version is put back. Progress goes to update/state.json in the
+# data directory, which locks the panel while an update is running.
 
 set -euo pipefail
 
 REPO="${HOSTQ_REPO:-DreamyMonk/hostQ}"
 PANEL_DIR="${PANEL_DIR:-/opt/hostq}"
-TAG="${1:-}"
+STATE_DIR="${HOSTQ_DATA_DIR:-/etc/hostq}/update"
+BIN="/usr/local/bin/hostq-panel"
+# systemd starts this without HOME, and Go needs one for its caches.
+export HOME="${HOME:-/root}"
 
-if [[ $EUID -ne 0 ]]; then
-  echo "Run as root: sudo hostq-update ${TAG}" >&2
-  exit 1
-fi
+TAG=""
+ASSUME_YES=false
+FROM=""
+STEP=0
+WHY="The update did not start."
+STARTED="$(date +%s)"
+BACKUP=""
+WORK=""
+SWAPPED=false
 
-if [[ -z "$TAG" || "$TAG" == "latest" ]]; then
-  # GitHub's /tags endpoint returns tags in lexicographic order, which means
-  # v0.4.0 sorts above v0.14.11 ("4" > "1"). Use /releases/latest instead,
-  # which honours the actual release publish order. Fall back to fetching
-  # the full tag list and sorting semver-aware if no GitHub Release exists.
-  TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
-  if [[ -z "$TAG" ]]; then
-    TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/tags?per_page=100" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\(v[0-9][^"]*\)".*/\1/p' | sort -V | tail -n1)"
+# write_state <running|done|failed> <message>. Every value is either a fixed
+# text from this script or has been checked against a pattern.
+write_state() {
+  local finished=0
+  [[ "$1" == running ]] || finished="$(date +%s)"
+  printf '{"state":"%s","step":%d,"from":"%s","target":"%s","started":%d,"finished":%d,"message":"%s","backup":"%s"}\n' \
+    "$1" "$STEP" "$FROM" "$TAG" "$STARTED" "$finished" "$2" "$BACKUP" > "$STATE_DIR/state.json.tmp"
+  mv -f "$STATE_DIR/state.json.tmp" "$STATE_DIR/state.json"
+}
+
+# step <number> <what it does> <what to say if it fails>
+step() {
+  STEP="$1"; WHY="$3"
+  echo "[$1/5] $2"
+  write_state running "$2"
+}
+
+on_exit() {
+  local code=$?
+  trap - EXIT
+  set +e
+  if [[ $code -ne 0 ]]; then
+    if [[ "$SWAPPED" == true ]]; then
+      echo "Putting the previous version back."
+      mv -f "$BIN.prev" "$BIN"
+      systemctl restart hostq-panel
+      healthy || WHY="$WHY The previous version was put back but does not answer either. Check: journalctl -u hostq-panel"
+    fi
+    echo "Update failed: $WHY" >&2
+    write_state failed "$WHY"
   fi
-  if [[ -z "$TAG" ]]; then
-    echo "Could not determine latest release tag from GitHub." >&2
+  [[ -z "$WORK" ]] || rm -rf "$WORK"
+  exit "$code"
+}
+
+# healthy waits until the panel answers on its own address.
+healthy() {
+  local addr i
+  addr="$(sed -n 's/^HOSTQ_ADDR=//p' "$PANEL_DIR/.env.local" 2>/dev/null | tail -n1)"
+  addr="${addr:-${HOSTQ_ADDR:-127.0.0.1:8090}}"
+  addr="${addr/#0.0.0.0:/127.0.0.1:}"
+  addr="${addr/#:/127.0.0.1:}"
+  for ((i = 0; i < 90; i++)); do
+    if curl -fsS -m 3 "http://$addr/healthz" >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+main() {
+  local arg confirm
+  # The panel shows this file while it is locked.
+  [[ -z "${HOSTQ_UPDATE_LOG:-}" ]] || exec >"$HOSTQ_UPDATE_LOG" 2>&1
+  for arg in "$@"; do
+    case "$arg" in
+      --yes|-y) ASSUME_YES=true ;;
+      *) TAG="$arg" ;;
+    esac
+  done
+
+  if [[ $EUID -ne 0 ]]; then
+    echo "Run as root: sudo hostq-update ${TAG}" >&2
     exit 1
   fi
-  echo "Resolved latest tag: $TAG"
-fi
 
-if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)?$ ]]; then
-  echo "Invalid release tag: $TAG" >&2
-  exit 1
-fi
+  if [[ -z "$TAG" || "$TAG" == "latest" ]]; then
+    # GitHub's /tags endpoint returns tags in lexicographic order, which means
+    # v0.4.0 sorts above v0.14.11 ("4" > "1"). Use /releases/latest instead,
+    # which honours the actual release publish order. Fall back to fetching
+    # the full tag list and sorting semver-aware if no GitHub Release exists.
+    TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
+    if [[ -z "$TAG" ]]; then
+      TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/tags?per_page=100" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\(v[0-9][^"]*\)".*/\1/p' | sort -V | tail -n1 || true)"
+    fi
+    if [[ -z "$TAG" ]]; then
+      echo "Could not determine latest release tag from GitHub." >&2
+      exit 1
+    fi
+    echo "Resolved latest tag: $TAG"
+  fi
 
-if ! command -v go >/dev/null 2>&1; then
-  echo "The native build toolchain is required for hostQ updates. Run install.sh first." >&2
-  exit 1
-fi
+  if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)?$ ]]; then
+    echo "Invalid release tag: $TAG" >&2
+    exit 1
+  fi
 
-echo "hostQ updater"
-echo "Repository: $REPO"
-echo "Target:     $TAG"
-echo ""
-read -r -p "Create backup and update hostQ to ${TAG}? [y/N] " confirm
-if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-  echo "Update cancelled."
-  exit 0
-fi
+  if ! command -v go >/dev/null 2>&1; then
+    echo "The native build toolchain is required for hostQ updates. Run install.sh first." >&2
+    exit 1
+  fi
+  test -d "$PANEL_DIR"
 
-BACKUP="/var/backups/hostq/panel-$(date +%s).tar.gz"
-ARCHIVE="/tmp/hostq-${TAG}.tar.gz"
-UNPACK="/tmp/hostq-${TAG}"
+  FROM="$(sed -n 's/^var panelVersion = "\(v[0-9.]*\)"$/\1/p' "$PANEL_DIR/version.go" 2>/dev/null | head -n1 || true)"
 
-mkdir -p /var/backups/hostq "$UNPACK"
-test -d "$PANEL_DIR"
-tar -czf "$BACKUP" -C "$PANEL_DIR" .
-curl -fsSL -o "$ARCHIVE" "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${TAG}"
-tar -xzf "$ARCHIVE" -C "$UNPACK" --strip-components=1
-rsync -a --delete --exclude .env.local "$UNPACK"/ "$PANEL_DIR"/
+  echo "hostQ updater"
+  echo "Repository: $REPO"
+  echo "Installed:  ${FROM:-older than v0.15.3}"
+  echo "Target:     $TAG"
+  echo ""
+  if [[ "$ASSUME_YES" != true ]]; then
+    read -r -p "Create backup and update hostQ to ${TAG}? [y/N] " confirm
+    if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+      echo "Update cancelled."
+      exit 0
+    fi
+  fi
 
-cd "$PANEL_DIR"
-go mod download
-go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
-install -m 0750 -o root -g root "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/bin/hostq-update
-systemctl daemon-reload
-systemctl restart hostq-panel
-systemctl reload nginx || true
-rm -rf "$UNPACK" "$ARCHIVE"
+  mkdir -p "$STATE_DIR"
+  chmod 0700 "$STATE_DIR"
+  # The lock tells the panel that this process is really alive, so a killed
+  # update can never leave the panel locked.
+  exec 9>"$STATE_DIR/lock"
+  if ! flock -w 10 9; then
+    echo "Another hostQ update is already running." >&2
+    exit 1
+  fi
+  trap on_exit EXIT
+  trap 'WHY="The update was stopped before it finished."; exit 143' TERM INT HUP
 
-echo "Updated hostQ to ${TAG}."
-echo "Backup: ${BACKUP}"
+  step 1 "Saving a backup" "The current version could not be backed up. Nothing was changed. Check that the disk is not full."
+  WORK="$(mktemp -d /var/tmp/hostq-update.XXXXXX)"
+  mkdir -p /var/backups/hostq "$WORK/src" "$WORK/tmp"
+  BACKUP="/var/backups/hostq/panel-$(date +%s).tar.gz"
+  # The backup holds .env.local, so only root may read it.
+  (umask 077; tar -czf "$BACKUP" -C "$PANEL_DIR" .)
+
+  step 2 "Downloading $TAG" "$TAG could not be downloaded from GitHub. Nothing was changed. Check the server's internet connection and try again."
+  curl -fsSL --retry 2 -m 300 -o "$WORK/src.tar.gz" "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${TAG}"
+  tar -xzf "$WORK/src.tar.gz" -C "$WORK/src" --strip-components=1
+  test -f "$WORK/src/go.mod"
+
+  step 3 "Building $TAG" "$TAG could not be built on this server. Nothing was changed. The log shows why; too little memory or disk space is the usual reason."
+  (
+    cd "$WORK/src"
+    export TMPDIR="$WORK/tmp"
+    go mod download
+    go build -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
+  ) 9>&-
+
+  step 4 "Restarting the panel" "$TAG did not start, so the previous version was put back."
+  cp -p "$BIN" "$BIN.prev"
+  install -m 0755 "$WORK/hostq-panel" "$BIN.new"
+  SWAPPED=true
+  mv -f "$BIN.new" "$BIN"
+  systemctl restart hostq-panel
+  healthy
+  SWAPPED=false
+
+  step 5 "Finishing" "$TAG is running, but its files could not be copied to $PANEL_DIR. Run the update again."
+  rsync -a --delete --exclude .env.local "$WORK/src"/ "$PANEL_DIR"/
+  install -m 0750 "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/bin/hostq-update
+  ln -sf "$BIN" /usr/local/bin/hostq
+  systemctl reload nginx || true
+  rm -f "$BIN.prev"
+
+  write_state done "hostQ was updated to $TAG."
+  echo "Updated hostQ to ${TAG}."
+  echo "Backup: ${BACKUP}"
+}
+
+main "$@"
+exit 0

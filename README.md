@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.2` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.15.3` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -45,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.2 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.15.3 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -190,11 +190,25 @@ incomplete, disk space is short, or apt would remove unrelated packages.
 
 ## Updating hostQ
 
-hostQ **never updates itself**. You decide when:
+hostQ **never updates itself**. You decide when.
+
+**In the panel:** open **Updates** and press **Update to vX.Y.Z**. The panel is
+locked and shows the progress until it is done. Your websites stay online.
+
+Every published GitHub release above your version counts as one update, and the
+newest includes all the others. Drafts, pre-releases and plain commits to `main`
+do not count. The panel looks up the list of releases on GitHub when someone uses
+it, at most every six hours.
+
+The new version is built before anything is replaced. If the build fails, nothing
+changes. If the new version does not start, the previous one is put back.
+
+**From the console** (needed once to get from v0.15.2 or older to a version with
+the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.2    # a specific release
+sudo hostq-update v0.15.3    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -288,6 +302,7 @@ token it prints into hostQ.
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
 | `sudo hostq-update [version]` | Update hostQ |
+| `hostq version` | Show the installed version |
 
 ## Troubleshooting
 
@@ -339,7 +354,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Area | Files |
 |---|---|
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `audit.go` |
-| Websites | `sites.go`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `analytics.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `analytics.go` |
 | Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
 | Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
 | PHP and apps | `php.go`, `phpdefault.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
@@ -347,9 +362,11 @@ The panel is one flat Go package, with files grouped by feature:
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
 | Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
 | Interface | `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
+| Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
 | Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh` |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 
 To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
+For a release, raise `panelVersion` in `version.go` and the version in this file.
 `hostq-update` follows the latest release, not the latest tag.

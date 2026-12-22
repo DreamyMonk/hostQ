@@ -27,19 +27,21 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	// security, account, audit, server-wide PHP/Redis) get their own
 	// scope without changing the overall sidebar look.
 	switch view {
-	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "backupstorage", "monitoring":
+	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "backupstorage", "monitoring", "updates":
 		data["IsAdmin"] = true
 	default:
 		data["IsAdmin"] = false
 	}
-	if view != "login" {
+	if view != "login" && view != "updating" {
+		data["Version"] = panelVersion
+		data["Updates"] = len(releases.newer(panelVersion))
 		// Sidebar badge: count of critical web-stack issues, from the cache
 		// only (never blocks the render).
 		if rep, ok := a.peekStackReport(); ok && rep.Supported {
 			data["SecBad"] = rep.Bad
 		}
 	}
-	if _, ok := data["PaletteSites"]; !ok && view != "login" {
+	if _, ok := data["PaletteSites"]; !ok && view != "login" && view != "updating" {
 		data["PaletteSites"] = a.listSites()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

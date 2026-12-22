@@ -1,0 +1,42 @@
+<!doctype html>
+<!-- hostQ starter page. Upload your own index.html or index.php to replace it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>example.com</title>
+<style>
+/* The page is an empty layout drawn in outline: header, lead, three columns.
+   Only the lead is filled in, with the one thing that is known: the name. */
+:root{--page:#f1f3f5;--line:#b9c4cf;--fill:#e7ebef;--ink:#1f2933;--soft:#5b6b7e;--blue:#1a8bc4}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#1a2633;--line:#3f546a;--fill:#22303f;--ink:#fff;--soft:#a3b3c4;--blue:#28aade}}
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;min-height:100svh;padding:clamp(16px,3vw,40px);display:grid;grid-template-rows:auto 1fr auto auto;gap:clamp(14px,2vw,24px);background:var(--page);color:var(--ink);font:16px/1.6 "Open Sans","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif}
+.bar,.cols{display:flex;gap:clamp(14px,2vw,24px)}
+.bar{align-items:center;justify-content:flex-end;padding:16px 20px;border:1.5px solid var(--line);border-radius:4px}
+.bar i{height:8px;width:56px;border-radius:2px;background:var(--line)}
+.bar i:first-child{width:28px;height:28px;border-radius:4px;background:none;border:1.5px solid var(--line);margin-right:auto}
+main{container-type:inline-size;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:clamp(36px,7vw,96px) clamp(20px,5vw,72px);border:1.5px solid var(--line);border-left:5px solid var(--blue);border-radius:4px;background:var(--fill)}
+h1{font-size:2.5rem;font-size:clamp(1.6rem,calc(150cqw/var(--letters)),6rem);line-height:1.08;font-weight:600;letter-spacing:-.035em;overflow-wrap:anywhere}
+main p{max-width:46ch;font-size:clamp(1rem,1.5vw,1.2rem);color:var(--soft)}
+.cols span{flex:1;height:clamp(64px,13vh,130px);border:1.5px dashed var(--line);border-radius:4px}
+footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;font-size:14px;color:var(--soft)}
+@media (max-width:560px){.bar i:nth-child(n+4){display:none}.cols span:nth-child(3){display:none}}
+@media (prefers-reduced-motion:no-preference){
+  .bar,.cols span{animation:draw .7s ease-out both}
+  .cols span:nth-child(1){animation-delay:.15s}.cols span:nth-child(2){animation-delay:.27s}.cols span:nth-child(3){animation-delay:.39s}
+  @keyframes draw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+}
+</style>
+</head>
+<body>
+<div class="bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<main>
+  <h1 style="--letters:11">example.com</h1>
+  <p>This website is online, but its pages haven't been added yet. Please check back soon.</p>
+</main>
+<div class="cols" aria-hidden="true"><span></span><span></span><span></span></div>
+<footer><span>Is this your site? Upload your files in hostQ and they replace this page.</span><span>Hosted with hostQ</span></footer>
+</body>
+</html>
