@@ -6,6 +6,7 @@
 #   HOSTQ_ASSUME_YES=true    do not ask for confirmation
 #   HOSTQ_WITH_APACHE=true   also install Apache as a private backend behind Nginx
 #   PANEL_PUBLIC_PORT=8090   direct panel port
+#   HOSTQ_SWAP_MB=2048       size of the swap file; 0 for none
 
 set -euo pipefail
 
@@ -31,6 +32,9 @@ echo "  - MariaDB 12.3 LTS"
 echo "  - PHP 8.2, 8.3, 8.4, 8.5 FPM where available"
 echo "  - Certbot, WP-CLI, Pure-FTPd, phpMyAdmin"
 echo "  - PHP OPcache enabled by default; Redis optional from Services"
+if [[ "${HOSTQ_SWAP_MB:-2048}" != "0" ]]; then
+  echo "  - ${HOSTQ_SWAP_MB:-2048} MB of swap, unless the server already has some"
+fi
 if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]]; then
   echo "  - Apache as a private .htaccess backend behind Nginx"
 fi
@@ -41,6 +45,14 @@ if [[ "${HOSTQ_ASSUME_YES:-false}" != "true" ]]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+
+# First, because installing and building can already need the extra memory.
+header "Checking swap"
+if bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-swap.sh" "${HOSTQ_SWAP_MB:-2048}"; then
+  log "Swap checked"
+else
+  warn "Continuing without swap. Try again later with: sudo hostq add-swap"
+fi
 
 header "Updating system"
 apt-get update -qq
@@ -421,7 +433,7 @@ echo "Useful commands:"
 echo "  systemctl status hostq-panel --no-pager -l"
 echo "  journalctl -u hostq-panel -f"
 echo "  sudo hostq-update            # latest GitHub release (asks first)"
-echo "  sudo hostq-update v0.15.4    # a specific release"
+echo "  sudo hostq-update v0.15.5    # a specific release"
 echo "  hostq status        # health snapshot (nginx, php-fpm, panel, ssl, sites)"
 echo "  hostq validate      # nginx -t + php-fpm config test (read-only)"
 echo "  sudo hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"
@@ -434,5 +446,6 @@ echo "  sudo hostq pma-repair  # fix phpMyAdmin control user + configuration sto
 echo "  hostq security         # nginx/PHP/OpenSSL CVE check + risky config scan (read-only)"
 echo "  sudo hostq security-update  # upgrade nginx/PHP/OpenSSL from apt + harden (explicit, never automatic)"
 echo "  sudo hostq install-apache   # optional .htaccess backend behind Nginx"
+echo "  sudo hostq add-swap         # create 2 GB of swap if the server has none"
 echo "  sudo hostq upgrade-mariadb  # move an older MariaDB to 12.3 LTS (backs up first)"
 echo "  sudo mariadb-secure-installation"

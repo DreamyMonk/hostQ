@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.4` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.15.5` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -45,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.4 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.15.5 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -86,6 +86,7 @@ Initial hostQ admin login:
 | PHP-FPM | See the table above |
 | Apache | Only if you ask for it |
 | Tools | Certbot, phpMyAdmin, WP-CLI, Pure-FTPd, rclone |
+| Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
 
 ### Installer options
 
@@ -94,6 +95,7 @@ Initial hostQ admin login:
 | `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx |
 | `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
 | `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
+| `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
 
 ## First steps
 
@@ -208,7 +210,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.4    # a specific release
+sudo hostq-update v0.15.5    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -299,6 +301,7 @@ token it prints into hostQ.
 | `sudo hostq security` | Check Nginx, PHP and OpenSSL for known problems |
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
+| `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
@@ -363,8 +366,9 @@ The panel is one flat Go package, with files grouped by feature:
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
 | Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
 | Interface | `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
+| Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
-| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh` |
+| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh` |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 

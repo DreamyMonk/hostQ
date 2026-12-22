@@ -11,7 +11,7 @@ func TestServerFactsParsing(t *testing.T) {
 		{parseOSName("NAME=\"Ubuntu\"\nPRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\n"), "Ubuntu 24.04.3 LTS"},
 		{parseCPUModel("processor\t: 0\nmodel name\t: AMD EPYC  7543 32-Core\nmodel name\t: other\n"), "AMD EPYC 7543 32-Core"},
 		{parseCPUModel("processor\t: 0\nBogoMIPS\t: 50.00\n"), ""},
-		{parseSwap("SwapTotal: 0 kB\nSwapFree: 0 kB\n"), "None"},
+		{parseSwap("SwapTotal: 0 kB\nSwapFree: 0 kB\n"), "None. Add 2 GB with: sudo hostq add-swap"},
 		{parseSwap(""), ""},
 		{parseSwap("SwapTotal: 2097152 kB\nSwapFree: 1048576 kB\n"), humanSize(1<<30) + " of " + humanSize(2<<30) + " used"},
 		{parseToolVersion("nginx version: nginx/1.24.0 (Ubuntu)"), "1.24.0"},

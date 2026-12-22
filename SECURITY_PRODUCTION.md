@@ -52,7 +52,7 @@ hostQ runs as one native service behind Nginx.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.15.4
+sudo hostq-update v0.15.5
 ```
 
 ## Validation

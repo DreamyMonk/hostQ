@@ -145,6 +145,12 @@ func main() {
 			fmt.Println("Apache is ready on " + apacheBackendAddr + " behind Nginx.")
 			fmt.Println("Switch a site over in the panel: open the site > Nginx > Switch to Apache (.htaccess).")
 			return
+		case "add-swap":
+			// Explicit only: `hostq add-swap [MB]`, 2048 by default.
+			if err := runAddSwap(os.Args[2:]); err != nil {
+				os.Exit(1)
+			}
+			return
 		case "upgrade-mariadb":
 			// Explicit only: dump everything, then move to the MariaDB LTS series.
 			if err := runMariaDBUpgrade(os.Args[2:]); err != nil {

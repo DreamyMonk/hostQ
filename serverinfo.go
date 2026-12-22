@@ -99,7 +99,7 @@ func parseSwap(meminfo string) string {
 	case !known:
 		return ""
 	case total == 0:
-		return "None"
+		return "None. Add 2 GB with: sudo hostq add-swap"
 	}
 	return humanSize((total-kb["SwapFree:"])*1024) + " of " + humanSize(total*1024) + " used"
 }
