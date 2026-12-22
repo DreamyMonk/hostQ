@@ -20,8 +20,16 @@ hostQ runs as one native service behind Nginx.
 
 - `install.sh` generates the first admin username/password over SSH.
 - Credentials are stored in `/etc/hostq/admin.json` with a bcrypt password hash.
-- The panel uses signed, HTTP-only, same-site cookies.
+- The panel uses signed, HTTP-only, same-site cookies. The signing key is random per server and stored in `/etc/hostq/session.key`. Delete that file and restart `hostq-panel` to sign everyone out.
+- **Releases before v0.15.0 signed cookies with a public default key, which let anyone forge an admin login.** Update any older server right away.
 - Change the generated password after first login.
+
+## Web Server And Database
+
+- Nginx is the only public web server. Apache is optional and listens on `127.0.0.1:8080` only.
+- Installers before v0.15.0 pulled in Apache as a Certbot dependency, where it could take port 80 after a reboot. `sudo hostq doctor` moves it behind Nginx.
+- New installs use MariaDB 12.3 LTS. Existing servers change version only through `sudo hostq upgrade-mariadb`.
+- Run `sudo hostq security` regularly, and `sudo hostq security-update` to install Nginx, PHP and OpenSSL fixes.
 
 ## Files And Secrets
 
@@ -40,11 +48,11 @@ hostQ runs as one native service behind Nginx.
 - Site backups are written under `/var/backups/hostq/sites/<domain>`.
 - Automatic backups are controlled per site and run from `/etc/cron.d/hostq-backups`.
 - Restore supports full site, files only, or database only; archive paths are validated before extraction.
-- `hostq-update` downloads GitHub tag tarballs, creates a backup, rebuilds the panel, and restarts `hostq-panel`.
+- hostQ never updates itself. `hostq-update` downloads GitHub tag tarballs, creates a backup, rebuilds the panel, and restarts `hostq-panel`.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.3.5
+sudo hostq-update v0.15.0
 ```
 
 ## Validation

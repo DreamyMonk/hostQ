@@ -1,0 +1,2 @@
+# Shell scripts run on Linux and one is embedded in the panel binary.
+*.sh text eol=lf

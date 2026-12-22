@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -67,6 +68,40 @@ func (a *App) setSiteBackend(domain, backend string) error {
 // apacheInstalled reports whether the apache2 package is on disk.
 func apacheInstalled() bool { return isAptInstalled("apache2") }
 
+const apachePortsPath = "/etc/apache2/ports.conf"
+
+var apachePublicListenRe = regexp.MustCompile(`(?mi)^\s*Listen\s+(\S*:)?(80|443)\b`)
+
+// listensPublicly reports whether an Apache ports.conf claims 80 or 443, the
+// ports Nginx must own. A file hostQ wrote never does.
+func listensPublicly(portsConf string) bool {
+	return apachePublicListenRe.MatchString(portsConf)
+}
+
+// apacheWantsPublicPorts reports whether an installed Apache would compete with
+// Nginx for 80/443. Older installers pulled Apache in by accident (through
+// python3-certbot-apache), and whichever server started first after a reboot
+// won the port.
+func apacheWantsPublicPorts() bool {
+	if !apacheInstalled() {
+		return false
+	}
+	data, err := os.ReadFile(apachePortsPath)
+	return err == nil && listensPublicly(string(data))
+}
+
+// installApache installs Apache when needed and binds it to the loopback
+// backend port. Used by `hostq install-apache` and install.sh.
+func (a *App) installApache() error {
+	if !apacheInstalled() {
+		def, _ := a.findPackageDef("apache")
+		if out, err := aptInstall(def.Apt); err != nil {
+			return fmt.Errorf("apt install failed: %s", tail(string(out), 300))
+		}
+	}
+	return a.ensureApacheHybrid()
+}
+
 // ensureApacheHybrid configures a freshly-installed Apache to coexist with
 // Nginx: it binds Apache to 127.0.0.1:8080 only, enables the modules the
 // FastCGI-proxy vhosts need, drops Apache's own default sites (which would
@@ -76,14 +111,17 @@ func (a *App) ensureApacheHybrid() error {
 	if !apacheInstalled() {
 		return fmt.Errorf("apache2 is not installed")
 	}
-	// Bind Apache to the loopback backend port only. Overwriting ports.conf is
-	// safe because hostQ owns Apache's listener config in the hybrid model.
+	// Bind Apache to the loopback backend port only. hostQ owns Apache's
+	// listener config in the hybrid model; the original file is kept once.
+	if old, err := os.ReadFile(apachePortsPath); err == nil && !strings.Contains(string(old), "hostQ managed") {
+		_ = os.WriteFile(apachePortsPath+".hostq-orig", old, 0644)
+	}
 	ports := "# hostQ managed — Apache runs as a loopback backend behind Nginx.\nListen " + apacheBackendAddr + "\n"
-	if err := os.WriteFile("/etc/apache2/ports.conf", []byte(ports), 0644); err != nil {
+	if err := os.WriteFile(apachePortsPath, []byte(ports), 0644); err != nil {
 		return err
 	}
 	// Modules required for the proxy-to-php-fpm vhosts + .htaccess rewrites.
-	_ = exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers").Run()
+	_ = exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers", "remoteip").Run()
 	// Apache's stock sites listen on *:80 and would fight Nginx.
 	_ = exec.Command("a2dissite", "000-default", "default-ssl").Run()
 	if err := exec.Command("apache2ctl", "configtest").Run(); err != nil {
@@ -111,12 +149,40 @@ func (a *App) writeApacheSite(domain, root, phpVersion string) error {
 	if aliases := a.loadAliases(domain); len(aliases) > 0 {
 		serverAlias += " " + strings.Join(aliases, " ")
 	}
-	conf := fmt.Sprintf(`# hostQ managed - %s (Apache backend behind Nginx)
+	conf := renderApacheVhost(domain, serverAlias, root, phpVersion)
+
+	dir := "/etc/apache2/sites-available"
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	if err := writeFileAtomic(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
+		return err
+	}
+	_ = exec.Command("a2ensite", domain+".conf").Run()
+	if out, err := exec.Command("apache2ctl", "configtest").CombinedOutput(); err != nil {
+		return fmt.Errorf("apache config invalid: %s", tail(string(out), 200))
+	}
+	_ = exec.Command("systemctl", "reload", "apache2").Run()
+	return nil
+}
+
+// renderApacheVhost builds the loopback vhost. TLS ends at Nginx, so the vhost
+// has to pass two facts on to PHP: that the visitor used HTTPS (without it
+// WordPress redirects forever) and the visitor's real address (X-Real-IP is
+// always set by Nginx, so a visitor cannot forge it).
+func renderApacheVhost(domain, serverAlias, root, phpVersion string) string {
+	return fmt.Sprintf(`# hostQ managed - %s (Apache backend behind Nginx)
 <VirtualHost %s>
     ServerName %s
     ServerAlias %s
     DocumentRoot %s
     DirectoryIndex index.php index.html
+
+    SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on
+    <IfModule mod_remoteip.c>
+        RemoteIPHeader X-Real-IP
+        RemoteIPInternalProxy 127.0.0.1
+    </IfModule>
 
     <Directory %s>
         Options -Indexes +FollowSymLinks
@@ -132,20 +198,6 @@ func (a *App) writeApacheSite(domain, root, phpVersion string) error {
     CustomLog ${APACHE_LOG_DIR}/%s.access.log combined
 </VirtualHost>
 `, domain, apacheBackendAddr, domain, serverAlias, root, root, phpVersion, domain, domain)
-
-	dir := "/etc/apache2/sites-available"
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
-		return err
-	}
-	_ = exec.Command("a2ensite", domain+".conf").Run()
-	if out, err := exec.Command("apache2ctl", "configtest").CombinedOutput(); err != nil {
-		return fmt.Errorf("apache config invalid: %s", tail(string(out), 200))
-	}
-	_ = exec.Command("systemctl", "reload", "apache2").Run()
-	return nil
 }
 
 // removeApacheSite disables and deletes a domain's Apache vhost. Called when a

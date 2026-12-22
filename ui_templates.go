@@ -54,6 +54,12 @@ var lucideIcons = map[string]string{
 	"circle":     svg(`<circle cx="12" cy="12" r="9"/>`),
 	"code":       svg(`<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>`),
 	"layers":     svg(`<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>`),
+	"search":     svg(`<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>`),
+	"external":   svg(`<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>`),
+	"lock":       svg(`<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`),
+	"bar":        svg(`<path d="M12 20V10M18 20V4M6 20v-4"/>`),
+	"sliders":    svg(`<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>`),
+	"moon":       svg(`<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>`),
 	"logo":       svg(`<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9h6v6H9z"/><path d="M12 15v3"/>`),
 }
 
@@ -68,22 +74,30 @@ const layoutTemplate = `
 <title>hostQ — {{.Title}}</title>
 <style>
 :root{
-  --bg:#0a0f1c;--panel:#0d1424;--panel-2:#172033;--text:#e6eaf2;--muted:#7d8aa3;--line:#172033;
-  --card:#ffffff;--card-line:#edf0f5;--card-line-2:#e1e6ee;--ink:#0b1220;--ink-muted:#64748b;
-  --page:#f7f8fb;--surface:#fff;--surface-2:#fafbfd;--surface-hover:#f3f5f9;
-  --brand:#3b82f6;--brand-2:#2563eb;--accent:#06b6d4;
-  --ok:#16a34a;--bad:#dc2626;--warn:#d97706;
-  --radius:8px;--shadow:0 1px 2px rgba(15,23,42,.04);
-  --shadow-lg:0 8px 24px rgba(15,23,42,.07);
+  /* Plesk-style palette: slate sidebar, white work area, one blue accent. */
+  --bg:#22303f;--panel:#1a2633;--panel-2:#2e3f52;--text:#d3dce6;--muted:#8a9db1;--line:#2f4052;
+  --nav-active:#ffffff;--nav-bar:#28aade;
+  --card:#ffffff;--card-line:#dde2e8;--card-line-2:#c4ccd5;--ink:#1f2933;--ink-muted:#66768a;
+  --page:#f1f3f5;--surface:#fff;--surface-2:#f6f8fa;--surface-hover:#eef4f9;
+  --brand:#28aade;--brand-2:#1a8bc4;--accent:#28aade;--link:#1677b0;
+  --ok:#2e9b4f;--bad:#d8453b;--warn:#d9950f;
+  /* Tool/stat icon accents */
+  --c-purple:#7b61c9;--c-cyan:#1ba6c9;--c-green:#2e9b4f;--c-salmon:#e2584f;
+  --c-amber:#df950f;--c-blue:#1a8bc4;--c-teal:#159e8f;--c-indigo:#4f5fc9;
+  --radius:4px;--shadow:none;
+  --shadow-lg:0 6px 20px rgba(20,35,55,.10);
 }
 [data-theme="dark"]{
   --card:#0f1729;--card-line:#1c2640;--card-line-2:#243153;--ink:#e6eaf2;--ink-muted:#8e9bb5;
-  --page:#070b15;--surface:#0f1729;--surface-2:#121b31;--surface-hover:#172033;
+  --page:#070b15;--surface:#0f1729;--surface-2:#121b31;--surface-hover:#172033;--link:#5fbde8;
   --shadow:0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.02);
   --shadow-lg:0 12px 40px rgba(0,0,0,.45);
 }
 *{box-sizing:border-box}
-html,body{margin:0;padding:0;background:var(--page);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;letter-spacing:-.005em}
+/* Open Sans first when the viewer has it, then the system UI stack. The panel
+   never makes an external font request (the CSP is default-src 'self', and a
+   server panel must render fine on an air-gapped box). */
+html,body{margin:0;padding:0;background:var(--page);color:var(--ink);font-family:"Open Sans","Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;font-size:13px;line-height:1.55;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
 a{color:inherit;text-decoration:none}
 button{font-family:inherit;font-size:inherit}
 svg{flex:none;vertical-align:middle}
@@ -92,23 +106,31 @@ svg{flex:none;vertical-align:middle}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 
 /* shell */
-.shell{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
-aside.side{background:var(--bg);color:var(--text);padding:14px 8px;position:sticky;top:0;height:100vh;overflow-y:auto;border-right:1px solid #0a1020;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px;font-weight:800;font-size:16px;color:#fff;letter-spacing:-.01em}
-.brand .mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#06b6d4);display:grid;place-items:center;color:#fff;box-shadow:0 4px 12px rgba(59,130,246,.30)}
-.brand .mark svg{color:#fff;width:16px;height:16px}
-.brand small{display:block;font-size:10px;font-weight:600;color:var(--muted);letter-spacing:.10em;text-transform:uppercase;margin-top:1px}
-.navgroup{margin:14px 0 4px;padding:0 10px;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#5b6477}
-.nav a{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:6px;color:#c5cde0;font-weight:500;font-size:12.5px;margin-bottom:1px;transition:background .12s,color .12s}
-.nav a:hover{background:rgba(255,255,255,.04);color:#fff}
-.nav a.active{background:rgba(59,130,246,.14);color:#fff}
-.nav a svg{opacity:.85;width:16px;height:16px}
-.side-foot{margin-top:auto;padding:12px 10px 4px;border-top:1px solid rgba(255,255,255,.05);font-size:11px;color:#7d8aa3}
+.shell{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside.side{background:var(--bg);color:var(--text);padding:0 0 14px;position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:11px;padding:16px 18px;font-weight:700;font-size:19px;color:#fff;letter-spacing:-.02em}
+.brand .mark{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#22c98d,#17c2d7);display:grid;place-items:center;color:#fff;box-shadow:0 4px 14px rgba(34,201,141,.35)}
+.brand .mark svg{color:#fff;width:17px;height:17px}
+.brand small{display:block;font-size:9.5px;font-weight:600;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-top:-1px}
+.navgroup{margin:16px 0 5px;padding:0 18px;font-size:9.5px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:#6b7799}
+/* Full-bleed rows with a left accent bar on the active item — Webuzo's nav. */
+.nav a{display:flex;align-items:center;gap:12px;padding:9px 18px;color:#c3cbe0;font-weight:400;font-size:13.5px;border-left:3px solid transparent;transition:background .12s,color .12s,border-color .12s}
+.nav a:hover{background:rgba(255,255,255,.05);color:#fff}
+.nav a.active{background:rgba(34,201,141,.10);color:var(--nav-active);border-left-color:var(--nav-active);font-weight:500}
+.nav a svg{opacity:.9;width:17px;height:17px}
+.nav a.active svg{opacity:1}
+.side-foot{margin-top:auto;padding:12px 18px 0;border-top:1px solid rgba(255,255,255,.06);font-size:11px;color:#7d8aa3}
 .side-foot .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 
 /* topbar */
 main.main{min-width:0}
-.topbar{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.85);backdrop-filter:saturate(180%) blur(10px);border-bottom:1px solid var(--card-line);height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.topbar{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--card-line);height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;gap:12px}
+/* server facts inline in the bar, Webuzo-style */
+.topfacts{display:flex;align-items:center;gap:16px;font-size:12px;color:var(--ink-muted);flex-wrap:wrap;min-width:0}
+.topfacts b{color:var(--ink);font-weight:600}
+.userpill{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;background:var(--brand-2);color:#fff;font-weight:500;font-size:12.5px;border:none;cursor:pointer}
+.userpill svg{width:13px;height:13px}
+@media (max-width:1100px){.topfacts{display:none}}
 [data-theme="dark"] .topbar{background:rgba(15,23,41,.85)}
 .topbar h1{margin:0;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px;letter-spacing:-.01em;color:var(--ink)}
 .topbar h1 svg{opacity:.5;width:14px;height:14px}
@@ -430,6 +452,287 @@ table.flat tbody tr:hover{background:transparent}
 .toast .x{background:none;border:none;color:#94a3b8;cursor:pointer;padding:0;margin-left:6px;font-size:14px;line-height:1}
 .toast .x:hover{color:#fff}
 
+/* ---- Webuzo-style surfaces --------------------------------------------
+   The Webuzo look is built from four repeating pieces: a row of stat pills
+   with circular colour-coded icons, collapsible cards whose header carries a
+   blue accent bar, a grid of large icon "tools" inside those cards, and ring
+   gauges for server vitals. */
+
+/* stat pills */
+.wz-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:14px}
+.wz-stat{display:flex;align-items:center;gap:13px;background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:13px 15px;box-shadow:var(--shadow);transition:box-shadow .14s,transform .08s}
+.wz-stat:hover{box-shadow:var(--shadow-lg)}
+.wz-stat .s-ic{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.wz-stat .s-ic svg{width:21px;height:21px}
+.wz-stat .s-txt{min-width:0;display:flex;flex-direction:column}
+.wz-stat .s-label{display:block;font-size:12px;color:var(--ink-muted);line-height:1.3}
+.wz-stat .s-val{display:block;font-size:16px;font-weight:600;color:var(--ink);letter-spacing:-.01em;line-height:1.35;word-break:break-word}
+.ic-purple{background:var(--c-purple)}.ic-cyan{background:var(--c-cyan)}.ic-green{background:var(--c-green)}
+.ic-salmon{background:var(--c-salmon)}.ic-amber{background:var(--c-amber)}.ic-blue{background:var(--c-blue)}
+.ic-teal{background:var(--c-teal)}.ic-indigo{background:var(--c-indigo)}
+
+/* collapsible card with accent-bar header */
+details.wz-card{background:var(--card);border:1px solid var(--card-line);border-radius:10px;box-shadow:var(--shadow);margin-bottom:14px;overflow:hidden}
+.wz-head{display:flex;align-items:center;gap:11px;padding:13px 16px;cursor:pointer;list-style:none;user-select:none}
+.wz-head::-webkit-details-marker{display:none}
+details.wz-card[open] .wz-head{border-bottom:1px solid var(--card-line)}
+.wz-head .accent{flex:none;width:3px;height:19px;border-radius:2px;background:var(--brand-2)}
+.wz-head h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em;color:var(--ink);display:flex;align-items:center;gap:9px}
+.wz-head h2 svg{width:16px;height:16px;opacity:.6}
+.wz-head .sp{flex:1}
+.wz-head .chev{color:var(--brand-2);display:grid;place-items:center;transition:transform .18s}
+.wz-head .chev svg{width:16px;height:16px}
+details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
+.wz-body{padding:14px 16px}
+
+/* icon tool grid — the signature Webuzo launcher */
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:4px;padding:12px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:9px;padding:14px 7px;border-radius:10px;color:var(--ink);font-size:11.5px;font-weight:450;text-align:center;line-height:1.35;transition:background .12s}
+.tool:hover{background:var(--surface-hover)}
+.tool .t-ic{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;color:#fff;transition:transform .12s}
+.tool:hover .t-ic{transform:translateY(-2px)}
+.tool .t-ic svg{width:21px;height:21px}
+
+/* ring gauges (pure CSS conic-gradient; --p is the percentage) */
+.rings{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-around;padding:6px 0}
+.ring-item{display:flex;flex-direction:column;align-items:center;gap:7px;flex:1;min-width:104px}
+.ring{width:94px;height:94px;border-radius:50%;display:grid;place-items:center;position:relative;
+  background:conic-gradient(var(--rc,var(--brand-2)) calc(var(--p,0)*1%), var(--surface-hover) 0)}
+.ring::before{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--card)}
+.ring .rv{position:relative;font-size:17px;font-weight:700;color:var(--ink);letter-spacing:-.02em;line-height:1.1;text-align:center}
+.ring .rv small{display:block;font-size:9.5px;font-weight:500;color:var(--ink-muted);letter-spacing:0}
+.ring-item .rlabel{font-size:12.5px;font-weight:500;color:var(--ink)}
+.ring-item .rsub{font-size:11px;color:var(--ink-muted)}
+
+/* key/value list used in server-info cards */
+.kv{width:100%;border-collapse:collapse}
+.kv td{padding:9px 2px;font-size:12.5px;border-bottom:1px solid var(--card-line);vertical-align:top}
+.kv tr:last-child td{border-bottom:none}
+.kv td:first-child{color:var(--ink-muted);width:44%}
+.kv td:last-child{color:var(--ink);font-weight:500}
+
+/* dashboard: main column + sticky right rail of server vitals */
+.dash-cols{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+.dash-main{min-width:0}
+.dash-side{min-width:0;position:sticky;top:70px}
+@media (max-width:1080px){.dash-cols{grid-template-columns:1fr}.dash-side{position:static}}
+
+/* ---- Plesk-style domain cards + tool grid ------------------------------
+   Each website is a self-contained card: an identity header (domain, path,
+   status chips, primary actions) above a grid of icon tools that jump
+   straight into that site's tabs — the Plesk "Websites & Domains" pattern. */
+.dom-card{background:var(--card);border:1px solid var(--card-line);border-radius:12px;margin-bottom:12px;box-shadow:var(--shadow);overflow:hidden;transition:border-color .12s,box-shadow .12s}
+.dom-card:hover{border-color:var(--card-line-2);box-shadow:var(--shadow-lg)}
+.dom-head{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;flex-wrap:wrap}
+.dom-fav{flex:none;width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:17px;letter-spacing:-.02em;box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+.dom-id{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}
+.dom-name{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:650;letter-spacing:-.015em;color:var(--ink)}
+.dom-name a:hover{color:var(--brand-2)}
+.dom-name svg{width:13px;height:13px}
+.dom-name .lock-ok{color:var(--ok)}
+.dom-name .lock-bad{color:var(--ink-muted)}
+.dom-path{font-size:11.5px;color:var(--ink-muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.dom-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.dom-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dom-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:1px;background:var(--card-line);border-top:1px solid var(--card-line)}
+.dom-tool{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:12px 6px;background:var(--card);color:var(--ink);font-size:11.5px;font-weight:500;text-align:center;transition:background .12s,color .12s}
+.dom-tool:hover{background:var(--surface-hover);color:var(--brand-2)}
+.dom-tool svg{width:17px;height:17px;opacity:.7}
+.dom-tool:hover svg{opacity:1}
+@media (max-width:620px){.dom-tools{grid-template-columns:repeat(3,1fr)}}
+
+/* section band — Plesk groups related cards under a labelled rule */
+.band{display:flex;align-items:center;gap:10px;margin:18px 0 10px}
+.band:first-child{margin-top:0}
+.band h2{margin:0;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.09em;color:var(--ink-muted);white-space:nowrap}
+.band .rule{flex:1;height:1px;background:var(--card-line)}
+
+/* quick-action launcher row */
+.qa-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.qa{display:flex;align-items:center;gap:10px;padding:11px 12px;background:var(--card);border:1px solid var(--card-line);border-radius:10px;color:var(--ink);font-size:12.5px;font-weight:550;box-shadow:var(--shadow);transition:border-color .12s,background .12s}
+.qa:hover{border-color:var(--card-line-2);background:var(--surface-2)}
+.qa .qa-ic{flex:none;width:30px;height:30px;border-radius:8px;background:var(--surface-2);color:var(--ink-muted);display:grid;place-items:center}
+.qa:hover .qa-ic{background:linear-gradient(135deg,var(--brand),var(--accent));color:#fff}
+.qa .qa-ic svg{width:15px;height:15px}
+.qa small{display:block;font-weight:400;color:var(--ink-muted);font-size:11px;margin-top:1px}
+
+/* health strip — server vitals as a compact meter list */
+.health{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.meter{display:flex;flex-direction:column;gap:5px}
+.meter .mtop{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.meter .mlabel{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-muted)}
+.meter .mlabel svg{width:12px;height:12px;opacity:.6}
+.meter .mval{font-size:15px;font-weight:700;letter-spacing:-.015em;color:var(--ink)}
+.meter .msub{font-size:11px;color:var(--ink-muted)}
+.meter .bar{margin-top:0}
+.bar > div.warnfill{background:linear-gradient(90deg,#f59e0b,#f97316)}
+.bar > div.badfill{background:linear-gradient(90deg,#ef4444,#dc2626)}
+[data-theme="dark"] .bar{background:#1c2640}
+
+/* empty state */
+.empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding:44px 20px;text-align:center;color:var(--ink-muted)}
+.empty .eic{width:46px;height:46px;border-radius:12px;background:var(--surface-2);display:grid;place-items:center;color:var(--ink-muted)}
+.empty .eic svg{width:22px;height:22px}
+.empty h3{margin:0;font-size:14px;font-weight:600;color:var(--ink);text-transform:none;letter-spacing:-.01em}
+.empty p{margin:0;font-size:12.5px;max-width:44ch}
+
+
+/* ===== Plesk-style layer ====================================================
+   Slate sidebar with a cyan active bar, a white breadcrumb header with search,
+   light 24px page titles, flat 4px cards, blue links, and tinted icon tiles. */
+.shell{grid-template-columns:240px 1fr}
+.brand{background:var(--panel);height:52px;padding:0 20px;font-size:17px;gap:10px}
+.brand .mark{width:28px;height:28px;border-radius:6px;background:var(--nav-bar);box-shadow:none}
+.brand small{display:none}
+.navgroup{margin:18px 0 5px;padding:0 20px;font-size:10.5px;color:var(--muted);letter-spacing:.09em}
+.nav a{padding:8px 20px;color:var(--text);font-size:13px;gap:11px}
+.nav a:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav a.active{background:var(--panel-2);color:#fff;border-left-color:var(--nav-bar);font-weight:600}
+.nav a svg{width:16px;height:16px;opacity:.7}
+.nav .cnt{margin-left:auto;background:var(--bad);color:#fff;border-radius:9px;font-size:10.5px;font-weight:700;padding:0 6px;line-height:17px}
+
+.topbar{height:52px;padding:0 26px;border-bottom:1px solid var(--card-line)}
+.pk-crumb{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-muted);min-width:0;white-space:nowrap;overflow:hidden}
+.pk-crumb a{color:var(--link)}
+.pk-crumb a:hover{text-decoration:underline}
+.pk-crumb .sep{opacity:.55}
+.pk-crumb b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.pk-search{display:flex;align-items:center;gap:8px;width:300px;max-width:30vw;height:32px;padding:0 10px;border:1px solid var(--card-line);border-radius:3px;background:var(--surface-2);color:var(--ink-muted);font-size:12.5px;cursor:text}
+.pk-search:hover{border-color:var(--card-line-2);background:var(--surface)}
+.pk-search svg{width:14px;height:14px}
+.pk-search .kbd{margin-left:auto}
+.pk-user{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:13px;font-weight:600;padding:3px 8px 3px 3px;border-radius:3px}
+.pk-user:hover{background:var(--surface-hover)}
+.pk-user .av{width:28px;height:28px;border-radius:50%;background:var(--brand-2);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+@media (max-width:760px){.pk-search span,.pk-user span:last-child{display:none}.pk-search{width:auto}}
+.content{padding:22px 26px 44px;max-width:1520px}
+
+.page-head{align-items:flex-start;margin-bottom:16px}
+.page-head h1,.pk-title{margin:0;font-size:24px;font-weight:400;letter-spacing:-.01em;color:var(--ink)}
+.page-head h1 svg{display:none}
+.page-head p,.pk-sub{margin:6px 0 0;font-size:13px;color:var(--ink-muted);max-width:80ch}
+.pk-sub{margin:4px 0 18px}
+.pk-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.pk-toolbar .grow{flex:1}
+.pk-section-h{display:flex;align-items:center;gap:10px;margin:4px 0 12px;flex-wrap:wrap}
+.pk-section-h h2{margin:0;font-size:18px;font-weight:400;color:var(--ink)}
+.pk-section-h .grow{flex:1}
+
+.card,details.wz-card,.dom-card,.wz-stat,.stat,table,.crumbs{border-radius:var(--radius);box-shadow:none}
+.card h2{font-size:15px}
+.crumbs{background:var(--card)}
+.crumbs a{color:var(--link);font-weight:600}
+.crumbs a:hover{background:var(--surface-hover);color:var(--link)}
+
+.btn{border-radius:3px;font-size:13px;padding:6px 12px;border-color:var(--card-line-2)}
+.btn.mini{padding:3px 9px;font-size:12px;border-radius:3px}
+.btn.primary,.btn.brand,[data-theme="dark"] .btn.primary{background:var(--brand-2);border-color:var(--brand-2);color:#fff}
+.btn.primary:hover,.btn.brand:hover,[data-theme="dark"] .btn.primary:hover{background:#1477a8;border-color:#1477a8;color:#fff}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.input,select.input,textarea.input{border-radius:3px}
+.input:focus{border-color:var(--brand);box-shadow:0 0 0 2px rgba(40,170,222,.18)}
+
+.tabs a{font-size:13px;padding:10px 14px;border-bottom-width:3px}
+.tabs a svg{display:none}
+.tabs a.active{color:var(--ink);border-bottom-color:var(--brand-2);font-weight:600}
+
+/* tinted icon chips instead of solid colour blobs */
+.ic-purple{--c:var(--c-purple)}.ic-cyan{--c:var(--c-cyan)}.ic-green{--c:var(--c-green)}
+.ic-salmon{--c:var(--c-salmon)}.ic-amber{--c:var(--c-amber)}.ic-blue{--c:var(--c-blue)}
+.ic-teal{--c:var(--c-teal)}.ic-indigo{--c:var(--c-indigo)}
+.t-ic[class*="ic-"],.s-ic[class*="ic-"]{background:var(--surface-2);background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c)}
+
+.wz-stats{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.wz-stat{padding:14px 16px;gap:12px}
+.wz-stat:hover{box-shadow:none;border-color:var(--card-line-2)}
+.wz-stat .s-ic{width:40px;height:40px;border-radius:6px}
+.wz-stat .s-ic svg{width:19px;height:19px}
+.wz-stat .s-val{font-size:18px}
+.wz-stat .s-sub{display:block;font-size:11.5px;color:var(--ink-muted)}
+.wz-head .accent{display:none}
+.wz-head h2{font-size:14.5px}
+.wz-head .chev{color:var(--ink-muted)}
+
+/* tool tiles: icon left, blue name + grey hint right */
+.tool-grid{grid-template-columns:repeat(auto-fill,minmax(225px,1fr));gap:10px;padding:14px 16px}
+.tool{flex-direction:row;align-items:center;text-align:left;gap:12px;padding:10px 12px;border:1px solid var(--card-line);border-radius:4px;background:var(--card);font-size:13px;font-weight:600;color:var(--link);line-height:1.3}
+.tool:hover{border-color:var(--brand);background:var(--surface-hover)}
+.tool .t-ic{width:38px;height:38px;border-radius:6px;flex:none}
+.tool .t-ic svg{width:19px;height:19px}
+.tool:hover .t-ic{transform:none}
+.tool .t-txt{display:flex;flex-direction:column;min-width:0}
+.tool small{display:block;margin-top:2px;color:var(--ink-muted);font-weight:400;font-size:11.5px}
+
+/* website block (Websites & Domains) */
+.pk-dom{background:var(--card);border:1px solid var(--card-line);border-radius:4px;margin-bottom:16px}
+.pk-dom-head{display:flex;align-items:flex-start;gap:14px;padding:16px 18px 12px;flex-wrap:wrap}
+.dom-fav{border-radius:6px}
+.pk-dom-head .dom-fav{width:42px;height:42px;font-size:18px}
+.pk-dom-id{flex:1;min-width:240px}
+.pk-dom-name{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:18px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.pk-dom-name a{color:var(--link)}
+.pk-dom-name a:hover{text-decoration:underline}
+.pk-dom-meta{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12.5px;color:var(--ink-muted)}
+.pk-dom-meta b{color:var(--ink);font-weight:600}
+.pk-dom-meta a{color:var(--link)}
+.pk-dom-meta svg{width:13px;height:13px;margin-right:3px;vertical-align:-2px}
+.pk-dom-meta .sec-ok{color:var(--ok)}
+.pk-dom-meta .sec-bad{color:var(--bad)}
+.pk-dom-tabs{display:flex;gap:2px;padding:0 18px;border-bottom:1px solid var(--card-line);overflow-x:auto}
+.pk-dom-tabs button{background:none;border:none;border-bottom:3px solid transparent;padding:9px 12px;font-size:13px;color:var(--ink-muted);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.pk-dom-tabs button:hover{color:var(--ink)}
+.pk-dom-tabs button.active{color:var(--ink);border-bottom-color:var(--brand-2);font-weight:600}
+.pk-dom-pane{padding:14px 18px 16px}
+.pk-dom-pane .tool-grid{padding:0}
+
+/* home */
+.pk-home{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:1180px){.pk-home{grid-template-columns:1fr}}
+.pk-box{background:var(--card);border:1px solid var(--card-line);border-radius:4px;margin-bottom:16px}
+.pk-box-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--card-line);font-size:14.5px;font-weight:600;color:var(--ink)}
+.pk-box-h a{font-size:12.5px;font-weight:400;color:var(--link)}
+.pk-box-b{padding:14px 16px}
+.pk-box .kv td{padding:8px 0}
+.pk-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 28px}
+.pk-links h4{margin:4px 0 6px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-muted)}
+.pk-links a{display:flex;align-items:center;gap:9px;padding:5px 0;color:var(--link);font-size:13px}
+.pk-links a svg{width:15px;height:15px;color:var(--ink-muted)}
+.pk-links a:hover span{text-decoration:underline}
+.pk-stack-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--card-line);font-size:13px}
+.pk-stack-row:last-child{border-bottom:none}
+.pk-stack-row .nm{flex:1;min-width:0}
+.pk-stack-row .v{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--ink-muted)}
+
+.pk-alert{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid;border-left-width:4px;border-radius:4px;margin-bottom:16px;font-size:13px;line-height:1.45}
+.pk-alert svg{width:18px;height:18px;flex:none}
+.pk-alert .grow{flex:1}
+.pk-alert.bad{background:#fdf1f0;border-color:#f1c3bf;border-left-color:var(--bad);color:#7a1f18}
+.pk-alert.warn{background:#fff8e8;border-color:#f3dca4;border-left-color:var(--warn);color:#6b4a05}
+.pk-alert.ok{background:#eff8f1;border-color:#bfe3c8;border-left-color:var(--ok);color:#1d5a30}
+.pk-alert.info{background:#eef7fc;border-color:#c3e2f2;border-left-color:var(--brand-2);color:#11506f}
+[data-theme="dark"] .pk-alert{background:var(--surface-2);color:var(--ink);border-color:var(--card-line)}
+[data-theme="dark"] .pk-alert.bad{border-left-color:var(--bad)}
+[data-theme="dark"] .pk-alert.warn{border-left-color:var(--warn)}
+[data-theme="dark"] .pk-alert.ok{border-left-color:var(--ok)}
+[data-theme="dark"] .pk-alert.info{border-left-color:var(--brand-2)}
+.pk-log{margin:0;padding:14px 16px;max-height:420px;overflow:auto;background:#0f1722;color:#cfe3f1;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+
+/* site header */
+.pk-site-head{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin:0 0 14px}
+.pk-site-head .dom-fav{width:46px;height:46px;font-size:20px}
+
+/* site-aware file manager */
+.fm-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:980px){.fm-layout{grid-template-columns:1fr}}
+.fm-main{min-width:0}
+.fm-sites{background:var(--card);border:1px solid var(--card-line);border-radius:4px;position:sticky;top:68px;max-height:calc(100vh - 90px);overflow:auto}
+.fm-sites h4{margin:0;padding:11px 14px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-muted);border-bottom:1px solid var(--card-line)}
+.fm-sites a{display:flex;align-items:center;gap:9px;padding:8px 14px;font-size:13px;color:var(--ink);border-left:3px solid transparent}
+.fm-sites a:hover{background:var(--surface-hover)}
+.fm-sites a.active{background:var(--surface-hover);border-left-color:var(--brand-2);font-weight:600;color:var(--link)}
+.fm-sites a svg{width:15px;height:15px;color:var(--ink-muted);flex:none}
+.fm-sites a span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 @media (max-width:880px){
   .shell{grid-template-columns:1fr}
   aside.side{position:relative;height:auto}
@@ -441,53 +744,53 @@ table.flat tbody tr:hover{background:transparent}
 {{else}}
 <div class="shell">
   <aside class="side">
-    <div class="brand">
-      <span class="mark">{{icon "logo"}}</span>
-      <span>hostQ<small>control panel</small></span>
-    </div>
-    {{if .IsAdmin}}
-    <div class="navgroup">Admin</div>
+    <a class="brand" href="/"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></a>
+    <div class="navgroup">Hosting</div>
+    <nav class="nav">
+      <a href="/" class="{{if eq .View "dashboard"}}active{{end}}">{{icon "home"}}<span>Home</span></a>
+      <a href="/sites" class="{{if or (eq .View "sites") (eq .View "site") (eq .View "siteadd")}}active{{end}}">{{icon "globe"}}<span>Websites &amp; Domains</span></a>
+      <a href="/files?path=/" class="{{if or (eq .View "files") (eq .View "fileedit")}}active{{end}}">{{icon "folder"}}<span>File Manager</span></a>
+      <a href="/databases" class="{{if eq .View "databases"}}active{{end}}">{{icon "database"}}<span>Databases</span></a>
+      <a href="/wordpress" class="{{if eq .View "wordpress"}}active{{end}}">{{icon "wordpress"}}<span>WordPress</span></a>
+    </nav>
+    <div class="navgroup">Server</div>
     <nav class="nav">
       <a href="/services" class="{{if eq .View "services"}}active{{end}}">{{icon "server"}}<span>Services &amp; Packages</span></a>
       <a href="/php" class="{{if eq .View "php"}}active{{end}}">{{icon "cpu"}}<span>PHP Versions</span></a>
+      <a href="/ssl" class="{{if eq .View "ssl"}}active{{end}}">{{icon "lock"}}<span>SSL/TLS Certificates</span></a>
       <a href="/redis" class="{{if eq .View "redis"}}active{{end}}">{{icon "activity"}}<span>Redis Cache</span></a>
-      <a href="/cron" class="{{if eq .View "cron"}}active{{end}}">{{icon "clock"}}<span>Cron Jobs</span></a>
+      <a href="/cron" class="{{if eq .View "cron"}}active{{end}}">{{icon "clock"}}<span>Scheduled Tasks</span></a>
+      <a href="/backup-storage" class="{{if eq .View "backupstorage"}}active{{end}}">{{icon "archive"}}<span>Backup Storage</span></a>
     </nav>
     <div class="navgroup">Security</div>
     <nav class="nav">
-      <a href="/firewall" class="{{if eq .View "firewall"}}active{{end}}">{{icon "shield"}}<span>Firewall (fail2ban)</span></a>
-      <a href="/malfix" class="{{if eq .View "malfix"}}active{{end}}">{{icon "shield"}}<span>Malfix</span></a>
+      <a href="/security-updates" class="{{if eq .View "secupdates"}}active{{end}}">{{icon "shield"}}<span>Security Updates</span>{{if .SecBad}}<span class="cnt" title="Critical issues">{{.SecBad}}</span>{{end}}</a>
+      <a href="/firewall" class="{{if eq .View "firewall"}}active{{end}}">{{icon "alert"}}<span>Firewall</span></a>
       <a href="/audit" class="{{if eq .View "audit"}}active{{end}}">{{icon "activity"}}<span>Audit Log</span></a>
     </nav>
-    <div class="navgroup">Panel</div>
+    <div class="navgroup">Account</div>
     <nav class="nav">
-      <a href="/account" class="{{if eq .View "account"}}active{{end}}">{{icon "users"}}<span>Account</span></a>
-      <a href="/" >{{icon "layout"}}<span>← Back to panel</span></a>
+      <a href="/account" class="{{if eq .View "account"}}active{{end}}">{{icon "users"}}<span>Account &amp; Access</span></a>
       <a href="/logout">{{icon "logout"}}<span>Sign out</span></a>
     </nav>
-    {{else}}
-    <div class="navgroup">Main</div>
-    <nav class="nav">
-      <a href="/" class="{{if eq .View "dashboard"}}active{{end}}">{{icon "layout"}}<span>Dashboard</span></a>
-      <a href="/sites" class="{{if or (eq .View "sites") (eq .View "site")}}active{{end}}">{{icon "globe"}}<span>Sites</span></a>
-      <a href="/files?path=/" class="{{if eq .View "files"}}active{{end}}">{{icon "folder"}}<span>File Manager</span></a>
-    </nav>
-    <div class="navgroup">System</div>
-    <nav class="nav">
-      <a href="/services">{{icon "server"}}<span>Admin area →</span></a>
-      <a href="/logout">{{icon "logout"}}<span>Sign out</span></a>
-    </nav>
-    {{end}}
     <div class="side-foot">
       <div class="row"><span>{{now.Format "Mon Jan 02"}}</span><span>{{now.Format "15:04"}}</span></div>
     </div>
   </aside>
   <main class="main">
     <header class="topbar">
-      <h1>{{.Title}}</h1>
+      <nav class="pk-crumb" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        {{if eq .View "site"}}<span class="sep">›</span><a href="/sites">Websites &amp; Domains</a><span class="sep">›</span><b>{{.Site.Domain}}</b>
+        {{else if eq .View "backups"}}<span class="sep">›</span><a href="/sites">Websites &amp; Domains</a><span class="sep">›</span><a href="/site?domain={{.Site.Domain}}">{{.Site.Domain}}</a><span class="sep">›</span><b>Backup &amp; Restore</b>
+        {{else if eq .View "siteadd"}}<span class="sep">›</span><a href="/sites">Websites &amp; Domains</a><span class="sep">›</span><b>{{.Title}}</b>
+        {{else if eq .View "files"}}<span class="sep">›</span>{{if .FMSite}}<a href="/files?path=/">File Manager</a><span class="sep">›</span><b>{{.FMSite.Domain}}</b>{{else}}<b>File Manager</b>{{end}}
+        {{else if ne .View "dashboard"}}<span class="sep">›</span><b>{{.Title}}</b>{{end}}
+      </nav>
       <div class="right">
-        <button type="button" class="searchbtn" onclick="openPalette()" title="Search (Ctrl/Cmd+K)">{{icon "circle"}} <span>Search…</span> <span class="kbd">⌘K</span></button>
-        <button type="button" class="iconbtn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme">{{icon "circle"}}</button>
+        <button type="button" class="pk-search" onclick="openPalette()" title="Search (Ctrl/Cmd+K)">{{icon "search"}}<span>Search websites, tools…</span><span class="kbd">Ctrl K</span></button>
+        <button type="button" class="iconbtn" id="themeBtn" onclick="toggleTheme()" title="Light / dark theme">{{icon "moon"}}</button>
+        <a class="pk-user" href="/account" title="Account &amp; Access"><span class="av">A</span><span>Administrator</span></a>
       </div>
     </header>
     <div class="content">
@@ -508,6 +811,8 @@ table.flat tbody tr:hover{background:transparent}
       {{else if eq .View "firewall"}}{{template "firewall" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
+      {{else if eq .View "secupdates"}}{{template "secupdates" .}}
+      {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
       {{end}}
     </div>
   </main>
@@ -533,6 +838,8 @@ table.flat tbody tr:hover{background:transparent}
   <a data-cat="Pages" data-icon="database" href="/databases">All databases</a>
   <a data-cat="Pages" data-icon="wordpress" href="/wordpress">All WordPress</a>
   <a data-cat="Pages" data-icon="shield" href="/ssl">All certificates</a>
+  <a data-cat="Admin" data-icon="archive" href="/backup-storage">Backup storage (S3, R2, Google Drive, OneDrive)</a>
+  <a data-cat="Admin" data-icon="shield" href="/security-updates">Security updates (Nginx / PHP CVEs)</a>
   <a data-cat="Admin" data-icon="shield" href="/firewall">Firewall (fail2ban)</a>
   <a data-cat="Admin" data-icon="users" href="/account">Account &amp; allowlist</a>
   <a data-cat="Admin" data-icon="activity" href="/audit">Audit log</a>
@@ -615,6 +922,18 @@ document.addEventListener('keydown',function(e){
 document.addEventListener('input',function(e){
   if(e.target && e.target.id==='paletteInput') renderPalette(e.target.value);
 });
+// Website cards: switch tool tabs in place (Dashboard / Hosting / Files …).
+document.addEventListener('click',function(e){
+  var b=e.target.closest && e.target.closest('.pk-dom-tabs button');
+  if(!b) return;
+  var card=b.closest('.pk-dom');
+  card.querySelectorAll('.pk-dom-tabs button').forEach(function(x){ x.classList.toggle('active', x===b); x.setAttribute('aria-selected', x===b ? 'true' : 'false'); });
+  card.querySelectorAll('.pk-dom-pane').forEach(function(p){ p.hidden = p.dataset.pane !== b.dataset.pane; });
+});
+function pkFilterSites(q){
+  q=(q||'').trim().toLowerCase();
+  document.querySelectorAll('.pk-dom[data-domain]').forEach(function(c){ c.hidden = q && c.dataset.domain.indexOf(q) < 0; });
+}
 </script>
 
 <script>
@@ -689,93 +1008,228 @@ document.addEventListener('keydown',function(e){
 </div>
 {{end}}
 
-{{define "dashboard"}}
-<div class="page-head">
-  <div><h1>Welcome back</h1><p>Overview of your server — {{.Stats.Hostname}} · {{.Stats.CPUCount}} CPU</p></div>
-  <span class="badge info">{{icon "clock"}} uptime {{.Stats.Uptime}}</span>
-</div>
-<div class="grid">
-  <div class="stat"><div class="label">{{icon "globe"}} Sites</div><div class="val">{{len .Sites}}</div><div class="sub">Configured vhosts</div></div>
-  <div class="stat"><div class="label">{{icon "server"}} Services</div><div class="val">{{len .Services}}</div><div class="sub">Tracked daemons</div></div>
-  <div class="stat"><div class="label">{{icon "activity"}} Load avg</div><div class="val">{{.Stats.LoadAvg}}</div><div class="sub">1, 5, 15 min</div></div>
-  <div class="stat"><div class="label">{{icon "cpu"}} Memory</div><div class="val">{{.Stats.MemPercent}}%</div><div class="sub">{{.Stats.MemUsed}} / {{.Stats.MemTotal}}</div><div class="bar"><div style="width:{{.Stats.MemPercent}}%"></div></div></div>
-  <div class="stat"><div class="label">{{icon "hardDrive"}} Web disk</div><div class="val">{{.Stats.DiskPercent}}%</div><div class="sub">{{.Stats.DiskUsed}} / {{.Stats.DiskTotal}}</div><div class="bar"><div style="width:{{.Stats.DiskPercent}}%"></div></div></div>
-</div>
-<div class="grid-2" style="margin-top:14px">
-  <div class="card">
-    <h2>Sites</h2>
-    <p class="muted">Recent vhosts. <a href="/sites" style="color:#2563eb;font-weight:700">View all →</a></p>
-    <table style="margin-top:10px">
-      <thead><tr><th>Domain</th><th>PHP</th><th>Status</th><th></th></tr></thead>
-      <tbody>
-        {{range .Sites}}<tr>
-          <td><strong>{{.Domain}}</strong></td>
-          <td><span class="badge">PHP {{.PHPVersion}}</span></td>
-          <td>{{if .Enabled}}<span class="badge ok">{{icon "check"}} enabled</span>{{else}}<span class="badge bad">{{icon "x"}} disabled</span>{{end}}</td>
-          <td class="right-col"><a class="btn mini" href="/site?domain={{.Domain}}">Open</a></td>
-        </tr>{{else}}<tr><td colspan="4" class="muted">No sites yet — <a href="/sites" style="color:#2563eb">add your first</a>.</td></tr>{{end}}
-      </tbody>
-    </table>
+{{define "domcard"}}
+<div class="pk-dom" data-domain="{{.Domain}}">
+  <div class="pk-dom-head">
+    <span class="dom-fav" style="background:linear-gradient(135deg,hsl({{.HeroHue}} 60% 50%),hsl({{.HeroHue}} 60% 38%))">{{.HeroLetter}}</span>
+    <div class="pk-dom-id">
+      <div class="pk-dom-name">
+        <a href="/site?domain={{.Domain}}">{{.Domain}}</a>
+        {{if .Enabled}}<span class="badge ok">Active</span>{{else}}<span class="badge bad">Suspended</span>{{end}}
+      </div>
+      <div class="pk-dom-meta">
+        <span>Website at <a class="mono" href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a></span>
+        <span>PHP <b>{{.PHPVersion}}</b></span>
+        <span>Web server <b>{{if eq .Backend "apache"}}Nginx + Apache{{else}}Nginx{{end}}</b></span>
+        {{if .SSL}}<span class="sec-ok">{{icon "lock"}}Secured with SSL/TLS</span>{{else}}<span class="sec-bad">{{icon "alert"}}Not secured</span>{{end}}
+        {{if .Cache}}<span>Cache <b>on</b></span>{{end}}
+        {{if .SizeHuman}}<span>Disk <b>{{.SizeHuman}}</b></span>{{end}}
+      </div>
+    </div>
+    <div class="dom-act">
+      <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open</a>
+      <a class="btn primary" href="/site?domain={{.Domain}}">Manage</a>
+    </div>
   </div>
-  <div class="card">
-    <h2>Services &amp; Packages</h2>
-    <p class="muted">Install / remove / control all components — <a href="/services" style="color:#2563eb;font-weight:700">open page →</a></p>
-    <table style="margin-top:10px">
-      <thead><tr><th>Component</th><th>State</th></tr></thead>
-      <tbody>
+  <div class="pk-dom-tabs" role="tablist">
+    <button type="button" class="active" data-pane="dash" aria-selected="true">Dashboard</button>
+    <button type="button" data-pane="hosting">Hosting &amp; DNS</button>
+    <button type="button" data-pane="files">Files &amp; Databases</button>
+    <button type="button" data-pane="security">Security</button>
+    <button type="button" data-pane="stats">Statistics</button>
+  </div>
+  <div class="pk-dom-pane" data-pane="dash"><div class="tool-grid">
+      <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{icon "folderOpen"}}</span><span class="t-txt">File Manager<small>Upload &amp; edit site files</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{icon "database"}}</span><span class="t-txt">Databases<small>MySQL databases &amp; users</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{icon "wordpress"}}</span><span class="t-txt">WordPress<small>Install &amp; manage WordPress</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{icon "lock"}}</span><span class="t-txt">SSL/TLS Certificates<small>Let&#39;s Encrypt for this site</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=php"><span class="t-ic ic-indigo">{{icon "cpu"}}</span><span class="t-txt">PHP Settings<small>Version, limits &amp; extensions</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=backups"><span class="t-ic ic-teal">{{icon "archive"}}</span><span class="t-txt">Backup &amp; Restore<small>Site &amp; database backups</small></span></a>
+  </div></div>
+  <div class="pk-dom-pane" data-pane="hosting" hidden><div class="tool-grid">
+      <a class="tool" href="/site?domain={{.Domain}}&tab=overview"><span class="t-ic ic-blue">{{icon "sliders"}}</span><span class="t-txt">Hosting Settings<small>Document root &amp; status</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=domains"><span class="t-ic ic-teal">{{icon "globe"}}</span><span class="t-txt">Domains &amp; Aliases<small>Extra hostnames for this site</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=php"><span class="t-ic ic-indigo">{{icon "cpu"}}</span><span class="t-txt">PHP Settings<small>Version, limits &amp; extensions</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=nginx"><span class="t-ic ic-purple">{{icon "server"}}</span><span class="t-txt">Nginx Settings<small>Custom directives, validated</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=cache"><span class="t-ic ic-green">{{icon "activity"}}</span><span class="t-txt">Caching<small>FastCGI page cache</small></span></a>
+  </div></div>
+  <div class="pk-dom-pane" data-pane="files" hidden><div class="tool-grid">
+      <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{icon "folderOpen"}}</span><span class="t-txt">File Manager<small>Upload &amp; edit site files</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{icon "database"}}</span><span class="t-txt">Databases<small>MySQL databases &amp; users</small></span></a>
+      <a class="tool" href="/phpmyadmin/"><span class="t-ic ic-salmon">{{icon "layers"}}</span><span class="t-txt">phpMyAdmin<small>Browse &amp; query databases</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=backups"><span class="t-ic ic-teal">{{icon "archive"}}</span><span class="t-txt">Backup &amp; Restore<small>Site &amp; database backups</small></span></a>
+  </div></div>
+  <div class="pk-dom-pane" data-pane="security" hidden><div class="tool-grid">
+      <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{icon "lock"}}</span><span class="t-txt">SSL/TLS Certificates<small>Let&#39;s Encrypt for this site</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=security"><span class="t-ic ic-salmon">{{icon "alert"}}</span><span class="t-txt">Malware Scan<small>Scan &amp; quarantine files</small></span></a>
+      <a class="tool" href="/firewall"><span class="t-ic ic-purple">{{icon "shield"}}</span><span class="t-txt">Firewall<small>fail2ban jails &amp; bans</small></span></a>
+      <a class="tool" href="/security-updates"><span class="t-ic ic-blue">{{icon "refresh"}}</span><span class="t-txt">Security Updates<small>Nginx &amp; PHP patches</small></span></a>
+  </div></div>
+  <div class="pk-dom-pane" data-pane="stats" hidden><div class="tool-grid">
+      <a class="tool" href="/site?domain={{.Domain}}&tab=analytics"><span class="t-ic ic-blue">{{icon "bar"}}</span><span class="t-txt">Analytics<small>Visits, traffic &amp; status codes</small></span></a>
+      <a class="tool" href="/files?path=/{{.Domain}}"><span class="t-ic ic-amber">{{icon "hardDrive"}}</span><span class="t-txt">Disk Usage<small>Browse the site&#39;s storage</small></span></a>
+  </div></div>
+</div>
+{{end}}
+
+{{define "dashboard"}}
+<h1 class="pk-title">Home</h1>
+<p class="pk-sub">{{.Stats.Hostname}} · up {{.Stats.Uptime}} · load {{.Stats.LoadAvg}}</p>
+
+{{with .Stack}}{{if gt .Bad 0}}
+<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Bad}} critical security issue{{if ne .Bad 1}}s{{end}} in the web stack.</b> Nginx or PHP on this server is missing fixes for security advisories published through {{.Advisory}}.</div><a class="btn primary" href="/security-updates">Review &amp; update</a></div>
+{{else if gt .Warn 0}}
+<div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>{{.Warn}} security recommendation{{if ne .Warn 1}}s{{end}}</b> for Nginx / PHP.</div><a class="btn" href="/security-updates">Review</a></div>
+{{end}}{{end}}
+
+<div class="wz-stats">
+  <div class="wz-stat"><span class="s-ic ic-blue">{{icon "globe"}}</span><span class="s-txt"><span class="s-label">Websites</span><span class="s-val">{{len .Sites}}</span></span></div>
+  <div class="wz-stat"><span class="s-ic ic-amber">{{icon "activity"}}</span><span class="s-txt"><span class="s-label">Memory</span><span class="s-val">{{.Stats.MemPercent}}%</span><span class="s-sub">{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</span></span></div>
+  <div class="wz-stat"><span class="s-ic ic-teal">{{icon "hardDrive"}}</span><span class="s-txt"><span class="s-label">Web disk</span><span class="s-val">{{.Stats.DiskPercent}}%</span><span class="s-sub">{{.Stats.DiskUsed}} of {{.Stats.DiskTotal}}</span></span></div>
+  <div class="wz-stat"><span class="s-ic ic-purple">{{icon "cpu"}}</span><span class="s-txt"><span class="s-label">CPU</span><span class="s-val">{{.Stats.CPUCount}} cores</span><span class="s-sub">load {{.Stats.LoadAvg}}</span></span></div>
+</div>
+
+<div class="pk-home">
+<div style="min-width:0">
+  <div class="pk-section-h">
+    <h2>Websites &amp; Domains</h2><span class="badge">{{len .Sites}}</span><span class="grow"></span>
+    <a class="btn primary" href="/sites/add">{{icon "plus"}} Add Website</a>
+    <a class="btn" href="/files?path=/">{{icon "folderOpen"}} File Manager</a>
+  </div>
+  {{range .Sites}}{{template "domcard" .}}{{else}}
+  <div class="pk-box"><div class="empty">
+    <span class="eic">{{icon "globe"}}</span>
+    <h3>No websites yet</h3>
+    <p>Add your first website — hostQ creates the document root, the Nginx vhost and the PHP pool for you.</p>
+    <a class="btn primary" href="/sites/add">{{icon "plus"}} Add Website</a>
+  </div></div>
+  {{end}}
+
+  <div class="pk-box">
+    <div class="pk-box-h">Tools &amp; Settings</div>
+    <div class="pk-box-b pk-links">
+      <div>
+        <h4>Hosting</h4>
+        <a href="/sites">{{icon "globe"}}<span>Websites &amp; Domains</span></a>
+        <a href="/files?path=/">{{icon "folderOpen"}}<span>File Manager</span></a>
+        <a href="/databases">{{icon "database"}}<span>Databases</span></a>
+        <a href="/phpmyadmin/">{{icon "layers"}}<span>phpMyAdmin</span></a>
+        <a href="/wordpress">{{icon "wordpress"}}<span>WordPress</span></a>
+      </div>
+      <div>
+        <h4>Server</h4>
+        <a href="/services">{{icon "server"}}<span>Services &amp; Packages</span></a>
+        <a href="/php">{{icon "cpu"}}<span>PHP Versions</span></a>
+        <a href="/ssl">{{icon "lock"}}<span>SSL/TLS Certificates</span></a>
+        <a href="/redis">{{icon "activity"}}<span>Redis Cache</span></a>
+        <a href="/cron">{{icon "clock"}}<span>Scheduled Tasks</span></a>
+        <a href="/backup-storage">{{icon "archive"}}<span>Backup Storage</span></a>
+      </div>
+      <div>
+        <h4>Security</h4>
+        <a href="/security-updates">{{icon "shield"}}<span>Security Updates</span></a>
+        <a href="/firewall">{{icon "alert"}}<span>Firewall</span></a>
+        <a href="/audit">{{icon "activity"}}<span>Audit Log</span></a>
+        <a href="/account">{{icon "users"}}<span>Account &amp; Access</span></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<aside style="min-width:0">
+  <div class="pk-box">
+    <div class="pk-box-h">Server</div>
+    <div class="pk-box-b">
+      <div class="rings">
+        <div class="ring-item">
+          <div class="ring" style="--p:{{.Stats.MemPercent}};--rc:#1a8bc4"><span class="rv">{{.Stats.MemPercent}}%<small>used</small></span></div>
+          <span class="rlabel">Memory</span>
+          <span class="rsub">{{.Stats.MemUsed}} / {{.Stats.MemTotal}}</span>
+        </div>
+        <div class="ring-item">
+          <div class="ring" style="--p:{{.Stats.DiskPercent}};--rc:#159e8f"><span class="rv">{{.Stats.DiskPercent}}%<small>used</small></span></div>
+          <span class="rlabel">Web disk</span>
+          <span class="rsub">{{.Stats.DiskUsed}} / {{.Stats.DiskTotal}}</span>
+        </div>
+      </div>
+      <table class="kv" style="margin-top:10px">
+        <tr><td>Hostname</td><td>{{.Stats.Hostname}}</td></tr>
+        <tr><td>CPU cores</td><td>{{.Stats.CPUCount}}</td></tr>
+        <tr><td>Load average</td><td>{{.Stats.LoadAvg}}</td></tr>
+        <tr><td>Uptime</td><td>{{.Stats.Uptime}}</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="pk-box">
+    <div class="pk-box-h">Web stack security <a href="/security-updates">Details</a></div>
+    <div class="pk-box-b">
+      {{with .Stack}}
+        {{range .Items}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span><span class="v">{{.Installed}}</span><span class="badge {{.Level}}">{{.Status}}</span></div>{{end}}
+      {{else}}<p class="muted" style="margin:0">Checking installed Nginx and PHP versions…</p>{{end}}
+    </div>
+  </div>
+
+  <div class="pk-box">
+    <div class="pk-box-h">Services <a href="/services">Manage</a></div>
+    <div class="pk-box-b" style="padding-top:4px;padding-bottom:4px">
+      <table class="kv">
         {{range .Services}}<tr>
-          <td>{{.Name}} {{if .Service}}<span class="muted mono">({{.Service}})</span>{{end}}</td>
-          <td>
+          <td>{{.Name}}</td>
+          <td style="text-align:right">
             {{if not .Installed}}<span class="badge">not installed</span>
-            {{else if .Service}}{{if .Active}}<span class="badge ok">{{icon "check"}} active</span>{{else}}<span class="badge bad">stopped</span>{{end}}
-            {{else}}<span class="badge ok">{{icon "check"}} installed</span>{{end}}
+            {{else if .Service}}{{if .Active}}<span class="badge ok">running</span>{{else}}<span class="badge bad">stopped</span>{{end}}
+            {{else}}<span class="badge ok">installed</span>{{end}}
           </td>
         </tr>{{end}}
-      </tbody>
-    </table>
+      </table>
+    </div>
   </div>
+</aside>
 </div>
 {{end}}
 
 {{define "sites"}}
 <div class="page-head">
-  <div><h1>Sites</h1><p>{{len .Sites}} site{{if ne (len .Sites) 1}}s{{end}} on this server.</p></div>
-  <a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a>
+  <div><h1>Websites &amp; Domains</h1><p>{{len .Sites}} website{{if ne (len .Sites) 1}}s{{end}} on this server. Each card holds every tool for that site.</p></div>
+</div>
+<div class="pk-toolbar">
+  <a class="btn primary" href="/sites/add">{{icon "plus"}} Add Website</a>
+  <a class="btn" href="/files?path=/">{{icon "folderOpen"}} File Manager</a>
+  <a class="btn" href="/ssl">{{icon "lock"}} SSL/TLS Certificates</a>
+  <a class="btn" href="/databases">{{icon "database"}} Databases</a>
+  <span class="grow"></span>
+  {{if gt (len .Sites) 1}}<input class="input" style="max-width:240px" type="search" placeholder="Filter websites…" oninput="pkFilterSites(this.value)" aria-label="Filter websites">{{end}}
 </div>
 {{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
-<div class="card" style="padding:0">
-  <table>
-    <thead><tr><th>Domain</th><th>Document root</th><th>PHP</th><th>Cache</th><th>SSL</th><th>Status</th><th class="right-col">Action</th></tr></thead>
-    <tbody>
-      {{range .Sites}}<tr>
-        <td><strong>{{.Domain}}</strong></td>
-        <td class="mono muted">{{.Root}}</td>
-        <td><span class="badge">{{.PHPVersion}}</span></td>
-        <td>{{if .Cache}}<span class="badge ok">on</span>{{else}}<span class="badge">off</span>{{end}}</td>
-        <td>{{if .SSL}}<span class="badge ok">{{icon "shield"}} on</span>{{else}}<span class="badge">off</span>{{end}}</td>
-        <td>{{if .Enabled}}<span class="badge ok">{{icon "check"}} enabled</span>{{else}}<span class="badge bad">{{icon "x"}} disabled</span>{{end}}</td>
-        <td class="right-col"><a class="btn mini primary" href="/site?domain={{.Domain}}">Open Manager</a></td>
-      </tr>{{else}}<tr><td colspan="7" class="muted">No sites yet. Add one above.</td></tr>{{end}}
-    </tbody>
-  </table>
-</div>
+{{range .Sites}}{{template "domcard" .}}{{else}}
+<div class="pk-box"><div class="empty">
+  <span class="eic">{{icon "globe"}}</span>
+  <h3>No websites yet</h3>
+  <p>Add your first website to get a document root, an Nginx vhost and a PHP pool provisioned automatically.</p>
+  <a class="btn primary" href="/sites/add">{{icon "plus"}} Add Website</a>
+</div></div>
+{{end}}
 {{end}}
 
 {{define "site"}}
-<div class="site-head">
-  <div class="site-head-main">
-    <a class="site-back" href="/sites" title="All sites">{{icon "chevronUp"}}</a>
-    <div>
-      <h1>{{.Site.Domain}}</h1>
-      <p class="muted mono">{{.Site.Root}}</p>
+<div class="pk-site-head">
+  <span class="dom-fav" style="background:linear-gradient(135deg,hsl({{.HeroHue}} 60% 50%),hsl({{.HeroHue}} 60% 38%))">{{.HeroLetter}}</span>
+  <div class="pk-dom-id">
+    <div class="pk-dom-name" style="font-size:24px;font-weight:400">{{.Site.Domain}}
+      {{if .Site.Enabled}}<span class="badge ok">Active</span>{{else}}<span class="badge bad">Suspended</span>{{end}}</div>
+    <div class="pk-dom-meta">
+      <span>Website at <a class="mono" href="/files?path=/{{.Site.Domain}}/htdocs">{{.Site.Root}}</a></span>
+      <span>PHP <b>{{.Site.PHPVersion}}</b></span>
+      <span>Web server <b>{{if eq .Site.Backend "apache"}}Nginx + Apache{{else}}Nginx{{end}}</b></span>
+      {{if .Site.SSL}}<span class="sec-ok">{{icon "lock"}}Secured with SSL/TLS</span>{{else}}<span class="sec-bad">{{icon "alert"}}Not secured</span>{{end}}
+      {{if .Site.Cache}}<span>Cache <b>on</b></span>{{end}}
     </div>
   </div>
-  <div class="site-head-meta">
-    <span class="badge {{if .Site.Enabled}}ok{{else}}bad{{end}}">{{if .Site.Enabled}}{{icon "check"}} live{{else}}{{icon "x"}} disabled{{end}}</span>
-    {{if .Site.SSL}}<span class="badge ok">{{icon "shield"}} SSL</span>{{end}}
-    {{if .Site.Cache}}<span class="badge info">cache</span>{{end}}
-    <span class="badge">PHP {{.Site.PHPVersion}}</span>
-    <a class="btn" href="http{{if .Site.SSL}}s{{end}}://{{.Site.Domain}}" target="_blank">{{icon "globe"}} Visit site</a>
+  <div class="dom-act">
+    <a class="btn" href="/files?path=/{{.Site.Domain}}/htdocs">{{icon "folderOpen"}} Files</a>
+    {{if .WPOnSite}}<a class="btn" href="/wordpress?manage={{.Site.Domain}}">{{icon "wordpress"}} WordPress</a>{{end}}
+    <a class="btn primary" href="http{{if .Site.SSL}}s{{end}}://{{.Site.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open in browser</a>
   </div>
 </div>
 
@@ -795,38 +1249,22 @@ document.addEventListener('keydown',function(e){
 </div>
 
 {{if eq .Tab "overview"}}
-  <div class="card hero-card">
-    <div class="hero-thumb" style="background:linear-gradient(135deg,hsl({{.HeroHue}},65%,38%),hsl({{.HeroHue}},75%,58%))">{{.HeroLetter}}</div>
-    <div class="hero-info">
-      <div>
-        <div class="hero-domain">
-          {{if .Site.SSL}}<span class="lock-ok">{{icon "shield"}}</span>{{else}}<span class="lock-bad">{{icon "alert"}}</span>{{end}}
-          <span>{{.Site.Domain}}</span>
-        </div>
-        <div class="hero-path mono">{{.Site.Root}}</div>
-      </div>
-      <div class="hero-meta">
-        {{if .Site.Enabled}}<span class="badge ok">{{icon "check"}} live</span>{{else}}<span class="badge bad">{{icon "x"}} disabled</span>{{end}}
-        {{if .Site.SSL}}<span class="badge ok">{{icon "shield"}} SSL</span>{{end}}
-        {{if .Site.Cache}}<span class="badge info">cache</span>{{end}}
-        <span class="badge">PHP {{.Site.PHPVersion}}</span>
-      </div>
-      <div class="hero-actions">
-        <a class="btn primary" href="http{{if .Site.SSL}}s{{end}}://{{.Site.Domain}}" target="_blank">{{icon "globe"}} Preview</a>
-        {{if .WPOnSite}}<a class="btn" href="/wordpress?manage={{.Site.Domain}}">{{icon "wordpress"}} WP Admin</a>{{end}}
-        <a class="btn" href="/site?domain={{.Site.Domain}}&tab=backups">{{icon "archive"}} Backups</a>
-      </div>
+  <details class="wz-card" open>
+    <summary class="wz-head"><h2>Website tools</h2><span class="sp"></span><span class="chev">{{icon "chevronUp"}}</span></summary>
+    <div class="tool-grid">
+      <a class="tool" href="/files?path=/{{.Site.Domain}}/htdocs"><span class="t-ic ic-amber">{{icon "folderOpen"}}</span><span class="t-txt">File Manager<small>Upload &amp; edit site files</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=database"><span class="t-ic ic-blue">{{icon "database"}}</span><span class="t-txt">Databases<small>MySQL databases &amp; users</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{icon "wordpress"}}</span><span class="t-txt">WordPress<small>Install &amp; manage WordPress</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=ssl"><span class="t-ic ic-green">{{icon "lock"}}</span><span class="t-txt">SSL/TLS Certificates<small>Let&#39;s Encrypt for this site</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=php"><span class="t-ic ic-indigo">{{icon "cpu"}}</span><span class="t-txt">PHP Settings<small>Version, limits &amp; extensions</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=domains"><span class="t-ic ic-teal">{{icon "globe"}}</span><span class="t-txt">Domains &amp; Aliases<small>Extra hostnames for this site</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=cache"><span class="t-ic ic-green">{{icon "activity"}}</span><span class="t-txt">Caching<small>FastCGI page cache</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=analytics"><span class="t-ic ic-blue">{{icon "bar"}}</span><span class="t-txt">Analytics<small>Visits, traffic &amp; status codes</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=nginx"><span class="t-ic ic-purple">{{icon "server"}}</span><span class="t-txt">Nginx Settings<small>Custom directives, validated</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=security"><span class="t-ic ic-salmon">{{icon "alert"}}</span><span class="t-txt">Malware Scan<small>Scan &amp; quarantine files</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=backups"><span class="t-ic ic-teal">{{icon "archive"}}</span><span class="t-txt">Backup &amp; Restore<small>Site &amp; database backups</small></span></a>
     </div>
-  </div>
-
-  <div class="tiles-row">
-    <a class="tile" href="/site?domain={{.Site.Domain}}&tab=backups"><span class="tile-ic">{{icon "archive"}}</span><span>Backups</span></a>
-    <a class="tile" href="/files?path=/{{.Site.Domain}}/htdocs"><span class="tile-ic">{{icon "folderOpen"}}</span><span>File manager</span></a>
-    <a class="tile" href="/site?domain={{.Site.Domain}}&tab=database"><span class="tile-ic">{{icon "database"}}</span><span>Database</span></a>
-    <a class="tile" href="/site?domain={{.Site.Domain}}&tab=ssl"><span class="tile-ic">{{icon "shield"}}</span><span>SSL</span></a>
-    <a class="tile" href="/site?domain={{.Site.Domain}}&tab=analytics"><span class="tile-ic">{{icon "activity"}}</span><span>Analytics</span></a>
-    <a class="tile" href="/site?domain={{.Site.Domain}}&tab=security"><span class="tile-ic">{{icon "alert"}}</span><span>Security</span></a>
-  </div>
+  </details>
 
   <div class="grid-2">
     <div class="card">
@@ -1624,36 +2062,50 @@ display_errors=Off
 
 {{define "backups"}}
 <div class="page-head">
-  <div><h1>Backups</h1><p class="muted mono">{{.Site.Domain}}</p></div>
-  <a class="btn" href="/site?domain={{.Site.Domain}}">{{icon "chevronUp"}} Back</a>
-</div>
-<div class="grid-2">
-  <div class="card">
-    <h2>{{icon "archive"}} Manual backup</h2>
-    <p class="muted">Creates a zip with site files and database.sql when a site database exists.</p>
-    <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <button class="btn primary" name="action" value="create">{{icon "plus"}} Create backup now</button>
-    </form>
+  <div><h1>Backup &amp; Restore</h1><p>{{.Site.Domain}} — website files plus its database. Kept on this server{{with .Dest}} and copied to <b>{{.Name}}</b>{{end}}.</p></div>
+  <div class="actions">
+    <a class="btn" href="/site?domain={{.Site.Domain}}">Back to website</a>
+    <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn primary" name="action" value="create">{{icon "plus"}} Back up now</button></form>
   </div>
-  <div class="card">
-    <h2>{{icon "clock"}} Automatic backup</h2>
+</div>
+
+{{if .Policy.LastUploadErr}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The last off-site copy failed</b> ({{.Policy.LastUpload}}): {{.Policy.LastUploadErr}}</div><a class="btn" href="/backup-storage">Check storage</a></div>
+{{else if .Policy.LastUpload}}{{with .Dest}}<div class="pk-alert ok">{{icon "check"}}<div class="grow">Last off-site copy to <b>{{.Name}}</b>: {{$.Policy.LastUpload}}</div></div>{{end}}{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Schedule &amp; storage</div>
+  <div class="pk-box-b">
     <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}">
       <div class="row">
         <div class="field"><label>Frequency</label>
-          <select class="input" name="frequency"><option value="daily">daily</option><option value="weekly">weekly</option><option value="monthly">monthly</option></select>
+          <select class="input" name="frequency">
+            <option value="daily" {{if eq .Policy.Frequency "daily"}}selected{{end}}>Daily</option>
+            <option value="weekly" {{if eq .Policy.Frequency "weekly"}}selected{{end}}>Weekly</option>
+            <option value="monthly" {{if eq .Policy.Frequency "monthly"}}selected{{end}}>Monthly</option>
+          </select>
         </div>
-        <div class="field"><label>Hour (0-23)</label><input class="input" name="hour" value="{{.Policy.Hour}}"></div>
+        <div class="field"><label>Hour (0–23, server time)</label><input class="input" name="hour" value="{{.Policy.Hour}}"></div>
+        <div class="field"><label>Copies kept on this server</label><input class="input" name="keep" value="{{.Policy.Keep}}"></div>
+        <div class="field"><label>Skip when load is above</label><input class="input" name="max_load" value="{{.Policy.MaxLoad}}"></div>
       </div>
       <div class="row">
-        <div class="field"><label>Keep copies</label><input class="input" name="keep" value="{{.Policy.Keep}}"></div>
-        <div class="field"><label>Max load</label><input class="input" name="max_load" value="{{.Policy.MaxLoad}}"></div>
+        <div class="field" style="flex:2"><label>Off-site storage</label>
+          <select class="input" name="destination">
+            <option value="">Keep on this server only</option>
+            {{range .Dests}}<option value="{{.ID}}" {{if eq .ID $.Policy.Destination}}selected{{end}}>{{.Name}} — {{.TypeLabel}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field"><label>Copies kept off-site</label><input class="input" name="remote_keep" value="{{if .Policy.RemoteKeep}}{{.Policy.RemoteKeep}}{{else}}30{{end}}"></div>
       </div>
-      <button class="btn primary" name="action" value="policy">{{icon "check"}} Save policy</button>
+      {{if not .Dests}}<p class="muted" style="margin:0 0 10px">No off-site storage yet. <a href="/backup-storage" style="color:var(--link)">Add Amazon S3, Cloudflare R2, Google Drive or OneDrive</a> so a lost server doesn't take its backups with it.</p>{{end}}
+      <button class="btn primary" name="action" value="policy">{{icon "check"}} Save</button>
     </form>
   </div>
 </div>
-<div class="card" style="padding:0">
-  <table>
+
+<div class="pk-box">
+  <div class="pk-box-h">On this server <span class="muted mono" style="font-weight:400;font-size:11.5px">/var/backups/hostq/sites/{{.Site.Domain}}</span></div>
+  <table style="border:none;border-radius:0">
     <thead><tr><th>Backup</th><th>Created</th><th>Size</th><th class="right-col">Actions</th></tr></thead>
     <tbody>
       {{range .Backups}}<tr>
@@ -1661,16 +2113,35 @@ display_errors=Off
         <td>{{.Created}}</td>
         <td>{{.Size}}</td>
         <td class="right-col"><div class="actions" style="justify-content:flex-end">
-          <a class="btn mini primary" href="/backups?site={{.Domain}}&download={{.Name}}">{{icon "download"}} Download</a>
-          <form method="post" data-confirm="Restore full site from this backup?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="full"><button class="btn mini" name="action" value="restore">Restore full</button></form>
+          <a class="btn mini" href="/backups?site={{.Domain}}&download={{.Name}}">{{icon "download"}} Download</a>
+          {{if $.Policy.Destination}}<form method="post"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="upload" title="Copy to off-site storage">{{icon "upload"}} Off-site</button></form>{{end}}
+          <form method="post" data-confirm="Restore the full website (files and database) from this backup?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="full"><button class="btn mini primary" name="action" value="restore">Restore</button></form>
           <form method="post" data-confirm="Restore only the files?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="files"><button class="btn mini" name="action" value="restore">Files</button></form>
           <form method="post" data-confirm="Restore only the database?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="database"><button class="btn mini" name="action" value="restore">DB</button></form>
-          <form method="post" data-confirm="Permanently delete this backup?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini danger" name="action" value="delete">{{icon "trash"}}</button></form>
+          <form method="post" data-confirm="Permanently delete this backup from the server?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini danger" name="action" value="delete" title="Delete">{{icon "trash"}}</button></form>
         </div></td>
-      </tr>{{else}}<tr><td colspan="4" class="muted">No backups yet.</td></tr>{{end}}
+      </tr>{{else}}<tr><td colspan="4" class="muted">No backups on this server yet.</td></tr>{{end}}
     </tbody>
   </table>
 </div>
+
+{{with .Dest}}
+<div class="pk-box">
+  <div class="pk-box-h">Off-site copies — {{.Name}} <span class="muted mono" style="font-weight:400;font-size:11.5px">{{.Where}}/{{$.Site.Domain}}</span></div>
+  {{if $.RemoteErr}}<div class="pk-box-b"><div class="pk-alert bad" style="margin:0">{{icon "alert"}}<div class="grow">Could not list {{.Name}}: {{$.RemoteErr}}</div></div></div>
+  {{else}}
+  <table style="border:none;border-radius:0">
+    <thead><tr><th>Backup</th><th>Uploaded</th><th>Size</th><th class="right-col">Actions</th></tr></thead>
+    <tbody>
+      {{range $.Remote}}<tr>
+        <td class="mono">{{.Name}}</td><td>{{.ModTime}}</td><td>{{.Size}}</td>
+        <td class="right-col"><form method="post" data-confirm="Download {{.Name}} back to this server? It then appears under On this server, ready to restore."><input type="hidden" name="domain" value="{{$.Site.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="fetch">{{icon "download"}} Fetch to server</button></form></td>
+      </tr>{{else}}<tr><td colspan="4" class="muted">Nothing uploaded yet. The next backup is copied here automatically.</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{end}}
 {{end}}
 
 {{define "wordpress"}}
@@ -1777,9 +2248,23 @@ display_errors=Off
 
 {{define "files"}}
 <div class="page-head">
-  <div><h1>{{icon "folderOpen"}} File Manager</h1><p class="muted">Right-click a row for actions — or use the toolbar.</p></div>
-  <span class="badge info mono">{{.Path}}</span>
+  <div>
+    <h1>File Manager{{with .FMSite}} — {{.Domain}}{{end}}</h1>
+    <p>{{if .FMSite}}Files of this website. Choose another site on the left, or <a href="/files?path=/" style="color:var(--link)">All websites</a> for the whole web root.{{else}}The whole web root. Choose a website on the left to work inside it. Right-click a row for actions.{{end}}</p>
+  </div>
+  {{with .FMSite}}<div class="actions">
+    <a class="btn" href="/files?path=/{{.Domain}}/htdocs">{{icon "home"}} Document root</a>
+    <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open site</a>
+    <a class="btn primary" href="/site?domain={{.Domain}}">Manage website</a>
+  </div>{{end}}
 </div>
+<div class="fm-layout">
+<nav class="fm-sites" aria-label="Websites">
+  <h4>Websites</h4>
+  <a href="/files?path=/" class="{{if not .FMSite}}active{{end}}">{{icon "hardDrive"}}<span>All websites</span></a>
+  {{range .PaletteSites}}<a href="/files?path=/{{.Domain}}/htdocs" class="{{if $.FMSite}}{{if eq $.FMSite.Domain .Domain}}active{{end}}{{end}}">{{icon "globe"}}<span>{{.Domain}}</span></a>{{end}}
+</nav>
+<div class="fm-main">
 <div class="crumbs">
   {{range $i,$c := .Crumbs}}{{if gt $i 0}}<span class="sep">/</span>{{end}}<a href="/files?path={{$c.Path}}">{{if eq $c.Name "/"}}{{icon "home"}}{{else}}{{$c.Name}}{{end}}</a>{{end}}
 </div>
@@ -1831,6 +2316,7 @@ display_errors=Off
     </tbody>
   </table>
 </div>
+</div></div>
 
 <!-- Hidden bulk-action form: JS appends one <input name="target"> per selected row before submit. -->
 <form id="fmBulkForm" method="post" style="display:none">
@@ -2953,6 +3439,168 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   renderGutter();
   applyWrap();
   area.focus();
+})();
+</script>
+{{end}}
+
+{{define "secupdates"}}
+<div class="page-head">
+  <div><h1>Security Updates</h1><p>Nginx, PHP and OpenSSL on this server, checked against security advisories published through {{.Report.Advisory}}. Nothing is upgraded automatically — you decide when.</p></div>
+  <div class="actions">
+    <form method="post"><button class="btn" name="action" value="recheck">{{icon "refresh"}} Re-check</button></form>
+    {{if .Report.Supported}}
+    <form method="post" data-confirm="Apply hardening only? Writes server_tokens off and a PHP-FPM hardening ini, keeps each only if the config test passes, then reloads Nginx and restarts PHP-FPM."><button class="btn" name="action" value="harden" {{if .Running}}disabled{{end}}>{{icon "shield"}} Harden only</button></form>
+    <form method="post" data-confirm="Upgrade the installed Nginx, PHP and OpenSSL packages from apt now? Your config files are kept. Nginx reloads and PHP-FPM restarts, so open connections may reconnect."><button class="btn primary" name="action" value="apply" {{if .Running}}disabled{{end}}>{{icon "download"}} Apply security updates</button></form>
+    {{end}}
+  </div>
+</div>
+
+{{if .Running}}<div class="pk-alert info">{{icon "refresh"}}<div class="grow"><b>Updating…</b> started {{.Started.Format "15:04:05"}}. This page refreshes every 5 seconds until it finishes.</div></div>
+<script>setTimeout(function(){ location.reload(); }, 5000);</script>{{end}}
+{{if .JobErr}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The last update failed:</b> {{.JobErr}}</div></div>{{end}}
+
+{{if not .Report.Supported}}
+<div class="pk-box"><div class="empty">
+  <span class="eic">{{icon "shield"}}</span>
+  <h3>Not available on this host</h3>
+  <p>The security check reads installed packages with dpkg/apt, so it runs on Ubuntu or Debian servers. This machine has neither.</p>
+</div></div>
+{{else}}
+{{if gt .Report.Bad 0}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Report.Bad}} critical issue{{if ne .Report.Bad 1}}s{{end}}.</b> Apply security updates to install the fixed Nginx / PHP packages.</div></div>
+{{else if gt .Report.Warn 0}}<div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>No critical issues.</b> {{.Report.Warn}} recommendation{{if ne .Report.Warn 1}}s{{end}} below.</div></div>
+{{else}}<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>Up to date.</b> Every component has the fixes published through {{.Report.Advisory}}.</div></div>{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Installed software <span class="muted" style="font-size:12px;font-weight:400">checked {{.Report.Checked.Format "Jan 02 15:04"}}</span></div>
+  <table style="border:none;border-radius:0">
+    <thead><tr><th>Component</th><th>Running</th><th>Package</th><th>First fixed release</th><th>Status</th><th>Details</th></tr></thead>
+    <tbody>{{range .Report.Items}}<tr>
+      <td><b>{{.Name}}</b>{{if .Sites}}<div class="muted" style="font-size:11.5px">{{.Sites}} website{{if ne .Sites 1}}s{{end}}</div>{{end}}</td>
+      <td class="mono">{{.Installed}}</td>
+      <td class="mono muted">{{.Package}}{{if .Candidate}}<div style="color:var(--ok)">→ {{.Candidate}}</div>{{end}}</td>
+      <td class="mono">{{.MinSafe}}</td>
+      <td><span class="badge {{.Level}}">{{.Status}}</span></td>
+      <td class="muted" style="font-size:12px;max-width:440px">{{.Note}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+</div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Hardening</div>
+  <table style="border:none;border-radius:0">
+    <tbody>{{range .Report.Hardening}}<tr><td><b>{{.Name}}</b></td><td><span class="badge {{.Level}}">{{.Status}}</span></td><td class="muted" style="font-size:12px">{{.Note}}</td></tr>{{else}}<tr><td class="muted">Nothing to harden on this host.</td></tr>{{end}}</tbody>
+  </table>
+</div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Risky Nginx directives</div>
+  {{if .Report.Findings}}
+  <table style="border:none;border-radius:0">
+    <thead><tr><th>Where</th><th>Risk</th><th>Advisories</th><th>What to do</th></tr></thead>
+    <tbody>{{range .Report.Findings}}<tr>
+      <td class="mono" style="font-size:11.5px">{{.File}}:{{.Line}}<div class="muted">{{.Text}}</div></td>
+      <td><span class="badge {{.Level}}">{{if eq .Level "bad"}}high{{else}}medium{{end}}</span> {{.Risk}}</td>
+      <td class="mono" style="font-size:11.5px">{{.CVEs}}</td>
+      <td class="muted" style="font-size:12px">{{.Advice}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="pk-box-b muted">None found. hostQ-generated vhosts don't enable HTTP/3, mp4, SSI, WebDAV, early data or underscore headers.</div>{{end}}
+</div>
+{{end}}
+
+{{if .Log}}
+<details class="wz-card"{{if .Running}} open{{end}}>
+  <summary class="wz-head"><h2>Last update log</h2>{{if not .Finished.IsZero}}<span class="muted" style="font-size:12px">finished {{.Finished.Format "Jan 02 15:04"}}</span>{{end}}<span class="sp"></span><span class="chev">{{icon "chevronUp"}}</span></summary>
+  <pre class="pk-log">{{.Log}}</pre>
+</details>
+{{end}}
+<p class="muted" style="font-size:12px">From a shell: <span class="mono">hostq security</span> (check) · <span class="mono">sudo hostq security-update</span> (upgrade + harden) · <span class="mono">sudo hostq harden</span> (hardening only).</p>
+{{end}}
+
+{{define "backupstorage"}}
+<div class="page-head">
+  <div><h1>Backup Storage</h1><p>Off-site destinations for website backups. Every backup stays on this server and is also copied here, so losing the server doesn't lose its backups.</p></div>
+</div>
+{{if not .Rclone}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>rclone is not installed.</b> hostQ uses it to talk to S3, Cloudflare R2, Google Drive and OneDrive.</div><a class="btn primary" href="/services">Install in Services &amp; Packages</a></div>{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Destinations {{with .Version}}<span class="muted" style="font-weight:400;font-size:12px">{{.}}</span>{{end}}</div>
+  {{if .Dests}}
+  <table style="border:none;border-radius:0">
+    <thead><tr><th>Name</th><th>Location</th><th>Used by</th><th>Last test</th><th class="right-col">Actions</th></tr></thead>
+    <tbody>{{range .Dests}}<tr>
+      <td><b>{{.Name}}</b><div class="muted" style="font-size:11.5px">{{.TypeLabel}}</div></td>
+      <td class="mono" style="font-size:12px">{{.Where}}{{with .Endpoint}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td style="font-size:12.5px">{{with index $.Usage .ID}}{{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}<span class="muted">no sites yet</span>{{end}}</td>
+      <td>{{if .LastTest}}{{if .LastTestOK}}<span class="badge ok">OK</span>{{else}}<span class="badge bad" title="{{.LastTestMsg}}">Failed</span>{{end}} <span class="muted" style="font-size:11.5px">{{.LastTest}}</span>{{if not .LastTestOK}}<div class="muted" style="font-size:11.5px;max-width:320px">{{.LastTestMsg}}</div>{{end}}{{else}}<span class="muted">never</span>{{end}}</td>
+      <td class="right-col"><div class="actions" style="justify-content:flex-end">
+        <form method="post"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="test">{{icon "refresh"}} Test</button></form>
+        <form method="post" data-confirm="Remove {{.Name}}? Sites using it go back to local-only backups. Files already uploaded there are not deleted."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="delete">{{icon "trash"}} Remove</button></form>
+      </div></td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="pk-box-b muted">No destinations yet — add one below.</div>{{end}}
+</div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Add a destination</div>
+  <div class="pk-box-b">
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="action" value="add">
+      <div class="mode-row dest-types">
+        <label class="mode-card checked"><input type="radio" name="type" value="s3" checked><span class="mode-ic">{{icon "box"}}</span><span class="mode-title">Amazon S3</span><span class="mode-desc">AWS S3, or any S3-compatible service (Wasabi, Backblaze B2, MinIO)</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="r2"><span class="mode-ic">{{icon "layers"}}</span><span class="mode-title">Cloudflare R2</span><span class="mode-desc">S3-compatible object storage with no egress fees</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="gdrive"><span class="mode-ic">{{icon "hardDrive"}}</span><span class="mode-title">Google Drive</span><span class="mode-desc">Store backups in a folder of your Google Drive</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="onedrive"><span class="mode-ic">{{icon "archive"}}</span><span class="mode-title">OneDrive</span><span class="mode-desc">Personal or Microsoft 365 business OneDrive</span></label>
+      </div>
+      <div class="row">
+        <div class="field"><label>Name</label><input class="input" name="name" placeholder="e.g. Offsite R2" maxlength="60"></div>
+        <div class="field"><label>Folder</label><input class="input mono" name="folder" placeholder="hostq-backups"></div>
+      </div>
+
+      <div class="dest-fields" data-for="s3 r2">
+        <div class="row">
+          <div class="field"><label>Access key ID</label><input class="input mono" name="access_key" spellcheck="false"></div>
+          <div class="field"><label>Secret access key</label><input class="input mono" type="password" name="secret_key" autocomplete="new-password" spellcheck="false"></div>
+          <div class="field"><label>Bucket</label><input class="input mono" name="bucket" placeholder="my-backups" spellcheck="false"></div>
+        </div>
+      </div>
+      <div class="dest-fields" data-for="s3">
+        <div class="row">
+          <div class="field"><label>Region</label><input class="input mono" name="region" placeholder="us-east-1"></div>
+          <div class="field" style="flex:2"><label>Endpoint <span class="muted">(only for S3-compatible services)</span></label><input class="input mono" name="endpoint" placeholder="https://s3.eu-central-1.wasabisys.com"></div>
+        </div>
+        <p class="muted" style="margin:0 0 10px;font-size:12px">Use an IAM user limited to this bucket (s3:PutObject, GetObject, ListBucket, DeleteObject).</p>
+      </div>
+      <div class="dest-fields" data-for="r2" hidden>
+        <div class="row"><div class="field"><label>Cloudflare account ID</label><input class="input mono" name="account_id" placeholder="32-character ID from the R2 overview page" spellcheck="false"></div></div>
+        <p class="muted" style="margin:0 0 10px;font-size:12px">In Cloudflare: R2 → Manage API tokens → Create API token with <b>Object Read &amp; Write</b> on this bucket. Paste its Access Key ID and Secret Access Key above.</p>
+      </div>
+      <div class="dest-fields" data-for="gdrive onedrive" hidden>
+        <ol class="muted" style="margin:0 0 10px 18px;padding:0;font-size:12.5px;line-height:1.7">
+          <li>On your own computer, install rclone from rclone.org/downloads.</li>
+          <li>Run <span class="mono" id="authCmd">rclone authorize "drive"</span> — a browser opens; sign in and allow access.</li>
+          <li>Copy the token it prints (the <span class="mono">{…}</span> block) and paste it here.</li>
+        </ol>
+        <div class="field"><label>Token</label><textarea class="input mono" name="token" rows="4" spellcheck="false" placeholder='{"access_token":"…","token_type":"Bearer","refresh_token":"…","expiry":"…"}'></textarea></div>
+      </div>
+      <button class="btn primary" type="submit">{{icon "plus"}} Add &amp; test connection</button>
+    </form>
+  </div>
+</div>
+<script>
+(function(){
+  var form = document.querySelector('.dest-types');
+  if(!form) return;
+  function sync(){
+    var t = document.querySelector('.dest-types input[name=type]:checked').value;
+    document.querySelectorAll('.dest-types .mode-card').forEach(function(c){ c.classList.toggle('checked', c.querySelector('input').checked); });
+    document.querySelectorAll('.dest-fields').forEach(function(f){ f.hidden = f.dataset.for.split(' ').indexOf(t) < 0; });
+    var cmd = document.getElementById('authCmd');
+    if(cmd) cmd.textContent = 'rclone authorize "' + (t === 'onedrive' ? 'onedrive' : 'drive') + '"';
+  }
+  form.addEventListener('change', sync);
+  sync();
 })();
 </script>
 {{end}}

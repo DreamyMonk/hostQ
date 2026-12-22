@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -39,6 +40,7 @@ func managedPackages() []PackageDef {
 		{ID: "redis", Name: "Redis", Apt: "redis-server", Service: "redis-server", Description: "Optional in-memory cache for WordPress object-cache plugins.", Group: "Cache"},
 		{ID: "certbot", Name: "Certbot (Let's Encrypt)", Apt: "certbot python3-certbot-nginx", Description: "Free TLS certificates via ACME.", Group: "TLS"},
 		{ID: "pureftpd", Name: "Pure-FTPd", Apt: "pure-ftpd pure-ftpd-common", Service: "pure-ftpd", Description: "Lightweight FTP server.", Group: "Transfer"},
+		{ID: "rclone", Name: "rclone", Apt: "rclone", Description: "Copies website backups off-site to Amazon S3, Cloudflare R2, Google Drive or OneDrive (Backup Storage).", Group: "Backup"},
 		{ID: "composer", Name: "Composer", Apt: "composer", Description: "PHP dependency manager. Required to scaffold and manage Laravel apps from the panel.", Group: "Tooling"},
 		{ID: "wpcli", Name: "WP-CLI", Apt: "", Description: "Already installed by install.sh from the official phar build.", Group: "Tooling"},
 	}
@@ -91,7 +93,7 @@ func aptInstall(apt string) ([]byte, error) {
 	}
 	args := append([]string{"install", "-y", "-qq"}, strings.Fields(apt)...)
 	cmd := exec.Command("apt-get", args...)
-	cmd.Env = append(cmd.Env, "DEBIAN_FRONTEND=noninteractive")
+	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
 }
 
@@ -101,7 +103,7 @@ func aptRemove(apt string) ([]byte, error) {
 	}
 	args := append([]string{"purge", "-y", "-qq"}, strings.Fields(apt)...)
 	cmd := exec.Command("apt-get", args...)
-	cmd.Env = append(cmd.Env, "DEBIAN_FRONTEND=noninteractive")
+	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
 }
 

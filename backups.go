@@ -31,13 +31,25 @@ func (a *App) backups(w http.ResponseWriter, r *http.Request) {
 		a.downloadBackup(w, r, site, name)
 		return
 	}
-	a.render(w, "backups", map[string]any{
+	policy := a.backupPolicy(site.Domain)
+	data := map[string]any{
 		"Title":   "Backups",
 		"Site":    site,
 		"Backups": a.listBackups(site.Domain),
-		"Policy":  a.backupPolicy(site.Domain),
+		"Policy":  policy,
+		"Dests":   a.loadDests(),
 		"Output":  r.URL.Query().Get("output"),
-	})
+	}
+	// Off-site copies of this site, when the policy names a destination.
+	if dest, ok := a.findDest(policy.Destination); ok {
+		data["Dest"] = dest
+		remote, err := a.listRemoteBackups(dest, site.Domain)
+		data["Remote"] = remote
+		if err != nil {
+			data["RemoteErr"] = err.Error()
+		}
+	}
+	a.render(w, "backups", data)
 }
 
 func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
@@ -59,22 +71,64 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 		}
 		output = "Backup created: " + filepath.Base(path)
 		a.audit("backup.create", "success", site.Domain)
-	case "policy":
-		policy := BackupPolicy{
-			Domain:    site.Domain,
-			Frequency: cleanBackupFrequency(r.FormValue("frequency")),
-			Keep:      cleanInt(r.FormValue("keep"), 7, 1, 365),
-			Hour:      cleanInt(r.FormValue("hour"), 3, 0, 23),
-			MaxLoad:   strings.TrimSpace(r.FormValue("max_load")),
+		if a.backupPolicy(site.Domain).Destination != "" {
+			// Upload in the background so a large archive can't time out the request.
+			go func(domain, p string) { _, _ = a.offsiteCopy(domain, p) }(site.Domain, path)
+			output += " — copying it off-site in the background."
 		}
+	case "policy":
+		backupPolicyMu.Lock()
+		policy := a.backupPolicy(site.Domain) // keep LastRun / upload status
+		policy.Domain = site.Domain
+		policy.Frequency = cleanBackupFrequency(r.FormValue("frequency"))
+		policy.Keep = cleanInt(r.FormValue("keep"), 7, 1, 365)
+		policy.Hour = cleanInt(r.FormValue("hour"), 3, 0, 23)
+		policy.MaxLoad = strings.TrimSpace(r.FormValue("max_load"))
 		if policy.MaxLoad == "" {
 			policy.MaxLoad = "1.50"
 		}
-		if err := a.saveBackupPolicy(policy); err != nil {
+		policy.Destination = ""
+		if id := r.FormValue("destination"); id != "" {
+			if _, ok := a.findDest(id); ok {
+				policy.Destination = id
+			}
+		}
+		policy.RemoteKeep = cleanInt(r.FormValue("remote_keep"), 30, 1, 3650)
+		err := a.saveBackupPolicy(policy)
+		backupPolicyMu.Unlock()
+		if err != nil {
 			output = "Policy save failed: " + err.Error()
 		} else {
 			output = "Automatic backup policy saved."
 		}
+	case "upload":
+		name := filepath.Base(r.FormValue("name"))
+		local := a.backupPath(site.Domain, name)
+		if _, err := os.Stat(local); err != nil {
+			output = "Backup not found."
+			break
+		}
+		if a.backupPolicy(site.Domain).Destination == "" {
+			output = "Choose an off-site destination in the automatic backup settings first."
+			break
+		}
+		go func(domain, p string) { _, _ = a.offsiteCopy(domain, p) }(site.Domain, local)
+		output = "Copying " + name + " off-site in the background. Refresh in a minute to see it under Off-site copies."
+	case "fetch":
+		name := filepath.Base(r.FormValue("name"))
+		dest, ok := a.findDest(a.backupPolicy(site.Domain).Destination)
+		if !ok {
+			output = "No off-site destination configured."
+			break
+		}
+		go func(domain string) {
+			if err := a.fetchRemoteBackup(dest, domain, name); err != nil {
+				a.audit("backup.fetch", "failure", domain+"/"+name+": "+err.Error())
+				return
+			}
+			a.audit("backup.fetch", "success", domain+"/"+name+" ← "+dest.Name)
+		}(site.Domain)
+		output = "Downloading " + name + " from " + dest.Name + ". Refresh shortly — it will appear in the local list, ready to restore."
 	case "delete":
 		name := filepath.Base(r.FormValue("name"))
 		if err := os.Remove(a.backupPath(site.Domain, name)); err != nil {
@@ -132,7 +186,7 @@ func (a *App) createSiteBackup(site Site) (string, error) {
 		return "", err
 	}
 	dbName := safeDBName(strings.ReplaceAll(site.Domain, ".", "_"))
-	if out, err := exec.Command("mysqldump", "--single-transaction", "--skip-lock-tables", "--databases", dbName).Output(); err == nil && len(out) > 0 {
+	if out, err := exec.Command(mysqldumpBin(), "--single-transaction", "--skip-lock-tables", "--databases", dbName).Output(); err == nil && len(out) > 0 {
 		if err := addZipBytes(zw, "database.sql", out); err != nil {
 			return "", err
 		}
@@ -273,7 +327,7 @@ func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 			if err != nil {
 				return err
 			}
-			cmd := exec.Command("mysql")
+			cmd := exec.Command(mysqlBin())
 			cmd.Stdin = src
 			err = cmd.Run()
 			_ = src.Close()
@@ -326,13 +380,21 @@ func (a *App) runScheduledBackups() error {
 		if !backupDue(policy, time.Now()) || !loadIsLow(policy.MaxLoad) {
 			continue
 		}
-		if _, err := a.createSiteBackup(site); err != nil {
+		path, err := a.createSiteBackup(site)
+		if err != nil {
 			a.audit("backup.auto", "failure", site.Domain)
 			continue
 		}
+		backupPolicyMu.Lock()
+		policy = a.backupPolicy(site.Domain)
 		policy.LastRun = time.Now().Format(time.RFC3339)
 		_ = a.saveBackupPolicy(policy)
+		backupPolicyMu.Unlock()
 		a.audit("backup.auto", "success", site.Domain)
+		// Off-site copy runs inline here: this is the cron process, not a request.
+		if name, err := a.offsiteCopy(site.Domain, path); err != nil {
+			fmt.Printf("%s: off-site copy to %s failed: %v\n", site.Domain, name, err)
+		}
 	}
 	return nil
 }

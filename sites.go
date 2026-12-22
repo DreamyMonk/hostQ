@@ -22,6 +22,7 @@ func (a *App) dashboard(w http.ResponseWriter, _ *http.Request) {
 		"Sites":    sites,
 		"Services": services,
 		"Stats":    a.systemStats(),
+		"Stack":    stackPeek(a),
 	})
 }
 
@@ -178,18 +179,10 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data["LaravelOnSite"] = siteLaravel
-		// Hero card visual: derive a stable hue from the domain so each site
-		// gets a recognisable colour without us needing screenshots.
-		h := 0
-		for _, b := range []byte(site.Domain) {
-			h = (h*31 + int(b)) & 0xffff
-		}
-		data["HeroHue"] = h % 360
-		first := site.Domain
-		if first != "" {
-			first = strings.ToUpper(first[:1])
-		}
-		data["HeroLetter"] = first
+		// Hero card visual: same stable hue/letter the site cards use.
+		hue, letter := siteIdentity(site.Domain)
+		data["HeroHue"] = hue
+		data["HeroLetter"] = letter
 		data["ServerHostname"] = a.systemStats().Hostname
 	}
 	switch tab {
@@ -292,9 +285,23 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Apache setup failed: "+err.Error()), http.StatusSeeOther)
 			return
 		}
-		_ = a.setSiteBackend(domain, "apache")
-		// FastCGI cache is an Nginx-FastCGI concept; force it off for Apache.
-		a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
+		// Both halves must succeed before the site counts as switched;
+		// otherwise put it back on Nginx and say what went wrong. FastCGI cache
+		// is an Nginx-FastCGI concept, so it is forced off for Apache.
+		err := a.writeApacheSite(site.Domain, site.Root, site.PHPVersion)
+		if err == nil {
+			if err = a.setSiteBackend(domain, "apache"); err == nil {
+				err = a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
+			}
+		}
+		if err != nil {
+			_ = a.setSiteBackend(domain, "nginx")
+			a.removeApacheSite(domain)
+			_ = a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion)
+			a.audit("site.backend-apache", "failure", domain)
+			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Could not switch to Apache, so the site stays on Nginx: "+err.Error()), http.StatusSeeOther)
+			return
+		}
 		a.cache.invalidate("sites")
 		a.audit("site.backend-apache", "success", domain)
 		http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Switched "+domain+" to the Apache backend — .htaccess is now active."), http.StatusSeeOther)
@@ -624,16 +631,33 @@ func (a *App) listSites() []Site {
 			backend = "nginx"
 		}
 		_, enabledErr := os.Stat(filepath.Join("/etc/nginx/sites-enabled", entry.Name()))
+		hue, letter := siteIdentity(domain)
 		sites = append(sites, Site{
 			Domain: domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
 			Backend: backend,
 			SSL:     strings.Contains(text, "ssl_certificate") && a.certExists(domain),
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),
+			HeroHue: hue, HeroLetter: letter,
 		})
 	}
 	sort.Slice(sites, func(i, j int) bool { return sites[i].Domain < sites[j].Domain })
 	a.cache.set("sites", sites, 3*time.Second)
 	return sites
+}
+
+// siteIdentity derives a stable colour hue and avatar letter from a domain so
+// every surface (site cards, the manager hero) shows the same visual identity
+// without needing screenshots or stored assets.
+func siteIdentity(domain string) (hue int, letter string) {
+	h := 0
+	for _, b := range []byte(domain) {
+		h = (h*31 + int(b)) & 0xffff
+	}
+	letter = domain
+	if letter != "" {
+		letter = strings.ToUpper(letter[:1])
+	}
+	return h % 360, letter
 }
 
 func firstMatch(text, expr string) string {
@@ -661,7 +685,9 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 	backend := a.siteBackend(domain)
 	if backend == "apache" && apacheInstalled() {
 		// Keep the Apache vhost in sync on every render (alias/PHP/root change).
-		_ = a.writeApacheSite(domain, root, phpVersion)
+		if err := a.writeApacheSite(domain, root, phpVersion); err != nil {
+			log.Printf("writeNginxSite %s: apache vhost: %v", domain, err)
+		}
 	}
 	cacheBlock := ""
 	if cache {

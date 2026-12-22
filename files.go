@@ -62,8 +62,17 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name)
 	})
+	// Site-aware view: when the path is inside a website (/<domain>/…) the
+	// page shows that site's context and the sites pane highlights it.
+	var fmSite any
+	if seg := strings.SplitN(strings.Trim(filepath.ToSlash(reqPath), "/"), "/", 2)[0]; seg != "" {
+		if s, ok := a.findSite(seg); ok {
+			fmSite = s
+		}
+	}
 	a.render(w, "files", map[string]any{
 		"Title":  "File Manager",
+		"FMSite": fmSite,
 		"Path":   reqPath,
 		"Items":  items,
 		"Crumbs": breadcrumbs(reqPath),

@@ -76,7 +76,7 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 	dbPass := randomToken()[:24]
 	sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 		sqlIdent(dbName), sqlString(dbUser), sqlString(dbPass), sqlString(dbUser), sqlString(dbPass), sqlIdent(dbName), sqlString(dbUser))
-	if err := exec.Command("mysql", "-e", sql).Run(); err != nil {
+	if err := exec.Command(mysqlBin(), "-e", sql).Run(); err != nil {
 		a.audit("laravel.install", "failure", p.Domain)
 		return strings.Join(append(logs, "Database setup failed: "+err.Error()), "\n"), err
 	}

@@ -13,6 +13,257 @@ import (
 	"time"
 )
 
+// ---------------------------------------------------------------------------
+// phpMyAdmin configuration storage / control user self-heal.
+//
+// Symptom this fixes:
+//   "The phpMyAdmin configuration storage is not completely configured …"
+//   mysqli::real_connect(): (HY000/1045): Access denied for user
+//   'phpmyadmin'@'localhost' … Connection for controluser … failed.
+//
+// Why it happens: install.sh provisions phpMyAdmin through Debian's
+// dbconfig-common, seeding the MySQL admin as root+password. On MariaDB the
+// root account authenticates via the unix_socket plugin and has no password,
+// so dbconfig's root-with-password connection can fail — it still writes
+// /etc/phpmyadmin/config-db.php (with a controlpass) but never creates or
+// grants the `phpmyadmin`@`localhost` user in MariaDB. phpMyAdmin then loads
+// fine for normal logins, but the control-user connection is denied and the
+// pma__* configuration-storage tables are missing.
+//
+// hostQ already talks to MariaDB as root over the local socket, so it can just
+// reconcile the two: make the MySQL control user match phpMyAdmin's configured
+// password (or generate one and persist it), then ensure the pmadb + tables +
+// grants exist.
+// ---------------------------------------------------------------------------
+
+const (
+	pmaConfigDBPath = "/etc/phpmyadmin/config-db.php"
+	pmaConfDDir     = "/etc/phpmyadmin/conf.d"
+	pmaConfDPath    = "/etc/phpmyadmin/conf.d/01-hostq-pmadb.php"
+	pmaIndexPath    = "/usr/share/phpmyadmin/index.php"
+)
+
+// pmaTables maps each phpMyAdmin configuration-storage config key to its table.
+var pmaTables = []struct{ Key, Table string }{
+	{"bookmarktable", "pma__bookmark"},
+	{"relation", "pma__relation"},
+	{"table_info", "pma__table_info"},
+	{"table_coords", "pma__table_coords"},
+	{"pdf_pages", "pma__pdf_pages"},
+	{"column_info", "pma__column_info"},
+	{"history", "pma__history"},
+	{"table_uiprefs", "pma__table_uiprefs"},
+	{"tracking", "pma__tracking"},
+	{"userconfig", "pma__userconfig"},
+	{"recent", "pma__recent"},
+	{"favorite", "pma__favorite"},
+	{"users", "pma__users"},
+	{"usergroups", "pma__usergroups"},
+	{"navigationhiding", "pma__navigationhiding"},
+	{"savedsearches", "pma__savedsearches"},
+	{"central_columns", "pma__central_columns"},
+	{"designer_settings", "pma__designer_settings"},
+	{"export_templates", "pma__export_templates"},
+}
+
+var pmaIdentRe = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+func safeIdent(s string) bool { return pmaIdentRe.MatchString(s) }
+
+func pmaInstalled() bool {
+	_, err := os.Stat(pmaIndexPath)
+	return err == nil
+}
+
+// phpStringVar extracts a top-level `$name = 'value';` PHP string assignment.
+// Go's RE2 has no backreferences, so single- and double-quoted forms are tried
+// separately.
+func phpStringVar(content, name string) string {
+	for _, q := range []string{`'`, `"`} {
+		re := regexp.MustCompile(`\$` + regexp.QuoteMeta(name) + `\s*=\s*` + q + `([^` + q + `]*)` + q)
+		if m := re.FindStringSubmatch(content); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// phpArrayVar extracts a `$cfg['Servers'][$i]['key'] = 'value';` assignment.
+func phpArrayVar(content, key string) string {
+	for _, q := range []string{`'`, `"`} {
+		re := regexp.MustCompile(`\['` + regexp.QuoteMeta(key) + `'\]\s*=\s*` + q + `([^` + q + `]*)` + q)
+		if m := re.FindStringSubmatch(content); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// phpQuote escapes a value for a PHP single-quoted string literal.
+func phpQuote(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, `'`, `\'`)
+}
+
+// choosePMAControl decides the control user/db/password to converge on, given
+// the current contents of config-db.php and hostQ's own conf.d file (either may
+// be empty when absent). Precedence:
+//  1. phpMyAdmin's dbconfig-common config-db.php is authoritative if it carries
+//     a password — we reconcile MariaDB to it and don't write our own config.
+//  2. Otherwise reuse the password hostQ persisted in conf.d (so reboots are
+//     idempotent and don't churn the password).
+//  3. Otherwise generate a fresh password and signal it must be persisted.
+func choosePMAControl(configDB, confD string) (user, db, pass string, writeConfD bool) {
+	user, db = "phpmyadmin", "phpmyadmin"
+	if configDB != "" {
+		if u := phpStringVar(configDB, "dbuser"); safeIdent(u) {
+			user = u
+		}
+		if b := phpStringVar(configDB, "basedb"); safeIdent(b) {
+			db = b
+		}
+		if p := phpStringVar(configDB, "dbpass"); p != "" {
+			return user, db, p, false
+		}
+	}
+	if confD != "" {
+		if p := phpArrayVar(confD, "controlpass"); p != "" {
+			if u := phpArrayVar(confD, "controluser"); safeIdent(u) {
+				user = u
+			}
+			if d := phpArrayVar(confD, "pmadb"); safeIdent(d) {
+				db = d
+			}
+			return user, db, p, true
+		}
+	}
+	return user, db, randomToken()[:24], true
+}
+
+// pmaControlConfD renders the hostQ-managed conf.d include that binds the
+// control user, its password, and the pma__* table names for server 1.
+func pmaControlConfD(user, db, pass string) string {
+	var b strings.Builder
+	b.WriteString("<?php\n")
+	b.WriteString("// hostQ-managed phpMyAdmin configuration storage settings.\n")
+	b.WriteString("// Keeps the control user + pmadb table mappings in sync with what\n")
+	b.WriteString("// hostQ provisioned in MariaDB. Regenerate with: sudo hostq pma-repair\n")
+	b.WriteString("$i = 1;\n")
+	fmt.Fprintf(&b, "$cfg['Servers'][$i]['controluser'] = '%s';\n", phpQuote(user))
+	fmt.Fprintf(&b, "$cfg['Servers'][$i]['controlpass'] = '%s';\n", phpQuote(pass))
+	fmt.Fprintf(&b, "$cfg['Servers'][$i]['pmadb'] = '%s';\n", phpQuote(db))
+	for _, t := range pmaTables {
+		fmt.Fprintf(&b, "$cfg['Servers'][$i]['%s'] = '%s';\n", t.Key, t.Table)
+	}
+	return b.String()
+}
+
+// resolvePMAControl reads the on-disk phpMyAdmin config and picks the control
+// credentials to converge on.
+func (a *App) resolvePMAControl() (user, db, pass string, writeConfD bool) {
+	configDB, _ := os.ReadFile(pmaConfigDBPath)
+	confD, _ := os.ReadFile(pmaConfDPath)
+	return choosePMAControl(string(configDB), string(confD))
+}
+
+// pmaTablesPresent reports whether the pma__bookmark table already exists in
+// the configuration-storage database (a proxy for "tables imported").
+func pmaTablesPresent(db string) bool {
+	out, err := exec.Command(mysqlBin(), "-N", "-B", "-e",
+		fmt.Sprintf("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=%s AND table_name='pma__bookmark'", sqlString(db))).Output()
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "1"
+}
+
+// importPMATables loads phpMyAdmin's own create_tables.sql (matching the
+// installed version) into MariaDB. It prefers the plaintext schema, then the
+// gzipped example shipped in the docs.
+func importPMATables(db string) error {
+	if f := "/usr/share/phpmyadmin/sql/create_tables.sql"; fileExists(f) {
+		fh, err := os.Open(f)
+		if err != nil {
+			return err
+		}
+		defer fh.Close()
+		cmd := exec.Command(mysqlBin(), db)
+		cmd.Stdin = fh
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("create_tables.sql: %s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	if f := "/usr/share/doc/phpmyadmin/examples/create_tables.sql.gz"; fileExists(f) {
+		cmd := exec.Command("bash", "-c", "zcat "+f+" | "+mysqlBin()+" "+db)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("create_tables.sql.gz: %s", strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return fmt.Errorf("no create_tables.sql found under /usr/share/phpmyadmin")
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// ensurePMAControlStorage reconciles the phpMyAdmin control user + config
+// storage so the pma__* extended features work. Safe to run repeatedly.
+func (a *App) ensurePMAControlStorage() error {
+	if !pmaInstalled() {
+		return fmt.Errorf("phpmyadmin not installed")
+	}
+	if _, err := exec.LookPath(mysqlBin()); err != nil {
+		return fmt.Errorf("mysql client not found")
+	}
+
+	user, db, pass, writeConfD := a.resolvePMAControl()
+	if !safeIdent(user) {
+		user = "phpmyadmin"
+	}
+	if !safeIdent(db) {
+		db = "phpmyadmin"
+	}
+
+	// 1. Reconcile the control user + config-storage database in MariaDB. Both
+	//    CREATE USER IF NOT EXISTS and ALTER USER are issued so the password
+	//    matches whether or not the user already existed.
+	setup := fmt.Sprintf(
+		"CREATE DATABASE IF NOT EXISTS %s; "+
+			"CREATE USER IF NOT EXISTS '%s'@'localhost' IDENTIFIED BY %s; "+
+			"ALTER USER '%s'@'localhost' IDENTIFIED BY %s; "+
+			"GRANT SELECT, INSERT, UPDATE, DELETE ON %s.* TO '%s'@'localhost'; "+
+			"FLUSH PRIVILEGES;",
+		sqlIdent(db), user, sqlString(pass), user, sqlString(pass), sqlIdent(db), user)
+	if out, err := exec.Command(mysqlBin(), "-e", setup).CombinedOutput(); err != nil {
+		a.audit("pma.storage", "failure", strings.TrimSpace(string(out)))
+		return fmt.Errorf("control-user setup failed: %s", strings.TrimSpace(tail(string(out), 240)))
+	}
+
+	// 2. Import the pma__* tables if they aren't there yet. Non-fatal — the
+	//    control user already works; the operator can finish from Operations.
+	if !pmaTablesPresent(db) {
+		if err := importPMATables(db); err != nil {
+			a.audit("pma.storage", "partial", "control user set; table import failed: "+err.Error())
+		}
+	}
+
+	// 3. Persist a matching config include unless phpMyAdmin's own config-db.php
+	//    is already the source of truth we reconciled to.
+	if writeConfD {
+		if err := os.MkdirAll(pmaConfDDir, 0755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(pmaConfDPath, []byte(pmaControlConfD(user, db, pass)), 0640); err != nil {
+			return err
+		}
+	}
+	a.audit("pma.storage", "success", "control user '"+user+"' + pmadb '"+db+"' verified")
+	return nil
+}
+
 // ensurePMASnippet writes /etc/nginx/snippets/hostq-pma.conf when missing.
 // install.sh wrote this on first boot, but operators who install phpMyAdmin
 // later (via the Services & Packages page or apt directly) won't get the

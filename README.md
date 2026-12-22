@@ -1,42 +1,67 @@
 # hostQ
 
-A lightweight hosting control panel for small VPS servers. One Go binary,
-one systemd service, behind Nginx. No Node, no PHP runtime for the UI,
-no SPA build step.
+A lightweight hosting control panel for small VPS servers: one Go binary and one
+systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
+WordPress and backups from the browser.
 
-**Latest:** `v0.11.1` — see [Releases](https://github.com/DreamyMonk/hostQ/releases) for the full changelog.
+**Current release:** `v0.15.0` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+
+- [Requirements](#requirements)
+- [Install](#install)
+- [First steps](#first-steps)
+- [Apache with Nginx](#apache-with-nginx)
+- [MariaDB](#mariadb)
+- [Updating hostQ](#updating-hostq)
+- [Security updates](#security-updates)
+- [Backups](#backups)
+- [Commands](#commands)
+- [Troubleshooting](#troubleshooting)
+- [Development](#development)
 
 ## Requirements
 
-- Ubuntu 22.04 / 24.04 LTS or Debian 12
-- 1 vCPU, 1 GB RAM, 10 GB disk (minimum)
-- Run as `root`
+A **fresh** VPS with root access, 1 vCPU, 1 GB RAM and 10 GB disk or more.
+
+| Operating system | Status | PHP versions |
+|---|---|---|
+| **Ubuntu 24.04 LTS** | Supported, recommended | 8.2, 8.3, 8.4, 8.5 |
+| **Ubuntu 22.04 LTS** | Supported | 8.2, 8.3, 8.4, 8.5 |
+| **Debian 12** | Supported | 8.2 (the version Debian ships) |
+
+On Debian, new sites start on PHP 8.4, so choose 8.2 on the site's **PHP** tab.
+Other releases, including Ubuntu 26.04 and Debian 13, have not been tested.
 
 ## Install
 
-On a fresh VPS:
+**1. Connect to the server as root**
 
 ```bash
-sudo git clone https://github.com/DreamyMonk/hostQ.git /opt/hostq && cd /opt/hostq && sudo bash install.sh
+ssh root@your-server-ip
 ```
 
-Non-interactive (CI / cloud-init / scripted setup):
+**2. Download hostQ**
 
 ```bash
-sudo git clone https://github.com/DreamyMonk/hostQ.git /opt/hostq && cd /opt/hostq && sudo HOSTQ_ASSUME_YES=true bash install.sh
+apt-get update && apt-get install -y git
+git clone --branch v0.15.0 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+cd /opt/hostq
 ```
 
-Pinned to a release tag:
+**3. Run the installer.** Choose one:
 
 ```bash
-sudo git clone --branch v0.11.1 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq && cd /opt/hostq && sudo bash install.sh
+# Nginx only (recommended for most sites)
+bash install.sh
 ```
 
-The installer brings in Nginx, MariaDB, PHP-FPM 8.2–8.5, Certbot, WP-CLI,
-Pure-FTPd, phpMyAdmin (debconf-preseeded), the `hostq-panel` systemd
-service, the `hostq-update` CLI, and a cron job for automatic backups.
+```bash
+# Nginx + Apache, for sites that need .htaccess
+HOSTQ_WITH_APACHE=true bash install.sh
+```
 
-At the end of install you get a one-time admin password:
+You can add Apache later, so pick the first one if you are unsure.
+
+**4. Save the login.** The installer prints it once, at the end:
 
 ```text
 Initial hostQ admin login:
@@ -44,165 +69,263 @@ Initial hostQ admin login:
   Password: <generated-password>
 ```
 
-The panel is then reachable at:
+**5. Open the panel** at `http://your-server-ip:8090`.
+
+> **SSH on a custom port?** The installer turns on the UFW firewall and opens
+> only 21, 22, 80, 443 and 8090. Run `ufw allow <your-port>/tcp` first, or you
+> will lock yourself out.
+
+### What gets installed
+
+| Component | Version |
+|---|---|
+| Nginx | From your OS, with its security patches |
+| MariaDB | 12.3 LTS from MariaDB's own repository |
+| PHP-FPM | See the table above |
+| Apache | Only if you ask for it |
+| Tools | Certbot, phpMyAdmin, WP-CLI, Pure-FTPd, rclone |
+
+### Installer options
+
+| Variable | Default | Effect |
+|---|---|---|
+| `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx |
+| `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
+| `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
+
+## First steps
+
+1. **Account & Access**: set your own password.
+2. Point your domain's DNS **A record** at the server's IP.
+3. **Websites & Domains**: add the domain.
+4. Open the site, go to **SSL**, and issue a free Let's Encrypt certificate.
+5. **Account & Access**: give the panel its own hostname with HTTPS, then close
+   the setup port:
+
+   ```bash
+   sudo ufw delete allow 8090/tcp
+   ```
+
+## Apache with Nginx
+
+Nginx always stays in front and handles ports 80 and 443, HTTPS and the panel.
+Apache is optional. It runs privately on `127.0.0.1:8080` and serves only the
+sites you switch to it.
 
 ```text
-http://<server-ip>          (via Nginx)
-http://<server-ip>:8090     (direct setup port)
+Visitor ──> Nginx :80/:443 ──┬──> PHP-FPM                              (default)
+                             └──> Apache 127.0.0.1:8080 ──> PHP-FPM    (.htaccess sites)
 ```
 
-Use a real domain + HTTPS for anything beyond setup. Close or firewall
-`:8090` once you have a domain working — it is intended for first-boot
-access only.
-
-## First login
-
-1. Sign in with the printed credentials.
-2. **Account** → set your own password.
-3. **Sites** → add your first domain. Open the Site Manager, install SSL.
-4. **Services & Packages** → confirm what you need is `active`, install
-   anything you skipped during setup (Redis, an extra PHP version, etc.).
-
-## What's included
-
-| Area | Features |
+| Use Nginx only | Use Nginx + Apache |
 |---|---|
-| **Sites** | One per-site workspace tabbed across Overview, Database, WordPress, SSL, PHP, Files, Security, Backups |
-| **Files** | Right-click context menu, breadcrumbs, checkbox + bulk actions (delete / chmod / move), file & folder upload with **live progress bar**, single-file download, recursive copy, secret-name blocking |
-| **Databases** | Per-site MariaDB DB + multi-user management with reset/drop, phpMyAdmin one-click sign-on |
-| **WordPress** | WP-CLI install, core update, cache flush, user list, password reset, site-URL search-replace, delete, and **Malfix** integrity check + repair |
-| **Security** | Per-site malware scanner with curated rule set (webshells, eval-decode, RCE patterns, hidden iframes, PHP-in-uploads). Findings are quarantined (moved to `/var/backups/hostq/quarantine/`) or deleted |
-| **SSL** | Let's Encrypt issue / renew / repair. SSL is **preserved** across PHP / cache / WordPress operations |
-| **Services & Packages** | Unified page: install / uninstall apt packages and control their systemd units. Start-on-missing auto-installs |
-| **Redis** | Optional cache manager: memory, hits, keys, flush, restart |
-| **Backups** | Per-site manual zip + automatic daily/weekly/monthly with retention + restore (full / files-only / db-only) |
-| **Cron** | Managed cron entries in `/etc/cron.d/hostq-user-jobs` |
-| **UI** | Dark + light theme toggle, ⌘K command palette, toast notifications, modal-based forms, inline Lucide-style SVG icons (CSP-safe, no CDN) |
-| **Admin** | Bcrypt password change, audit log of the last 200 actions |
+| WordPress, Laravel, static sites, new projects | Apps that depend on `.htaccess` rules |
+| Fastest, least memory | Easiest move from cPanel or shared hosting |
 
-## Updating
+### Turn it on
+
+**1. Install Apache.** Skip this if you installed with `HOSTQ_WITH_APACHE=true`.
+Either open **Services & Packages** in the panel and install
+**Apache (hybrid backend)**, or run:
 
 ```bash
-sudo hostq-update            # latest tag
-sudo hostq-update v0.11.1    # pin a specific tag
+sudo hostq install-apache
 ```
 
-The updater snapshots the previous install to
-`/var/backups/hostq/panel-<timestamp>.tar.gz` before rebuilding.
+Do not use `apt install apache2` on its own: Apache would then claim port 80 and
+compete with Nginx.
 
-Roll back if needed:
+**2. Switch a site.** Open the site, go to its **Nginx** tab, find **Web server
+backend**, and click **Switch to Apache (.htaccess)**. If anything fails, hostQ
+puts the site back on Nginx and shows the reason.
+
+**3. Check it.**
+
+```bash
+sudo ss -ltnp | grep -E ':80 |:443 |:8080 '
+```
+
+Nginx should be on 80 and 443, and Apache on `127.0.0.1:8080` only.
+
+To go back, use **Switch to Nginx (php-fpm)** in the same place.
+
+### What changes in Apache mode
+
+These Nginx features do not apply to a site while it runs through Apache:
+FastCGI cache, custom Nginx rules, per-site PHP overrides, and `/phpmyadmin` on
+that domain. Use `http://your-server-ip/phpmyadmin/` instead.
+
+## MariaDB
+
+New installs get **MariaDB 12.3**, the current long-term support series,
+maintained until June 2029. If MariaDB has no build for your OS, the installer
+uses the version your OS ships.
+
+Fixes within 12.3 arrive with normal system updates:
+
+```bash
+sudo apt-get update && sudo apt-get upgrade
+```
+
+### Move an existing server to 12.3
+
+Neither hostQ updates nor re-running the installer will change your database
+version. When you are ready:
+
+1. **Take a VPS snapshot** at your hosting provider. A major database upgrade
+   cannot be undone in place, and a snapshot is the simplest way back.
+2. Pick a quiet time. Sites that use a database go offline for a few minutes.
+3. Run:
+
+   ```bash
+   sudo hostq upgrade-mariadb
+   ```
+
+It asks before it starts, then saves and checks a full dump in
+`/var/backups/hostq/mariadb/`. It stops without changing anything if the dump is
+incomplete, disk space is short, or apt would remove unrelated packages.
+
+## Updating hostQ
+
+hostQ **never updates itself**. You decide when:
+
+```bash
+sudo hostq-update            # latest GitHub release
+sudo hostq-update v0.15.0    # a specific release
+```
+
+It asks first and saves the old version to
+`/var/backups/hostq/panel-<timestamp>.tar.gz`. Your sites, databases and login
+live outside `/opt/hostq` and are not touched.
+
+After updating from v0.14 or older, run this once to refresh the site configs:
+
+```bash
+sudo hostq doctor && sudo hostq rebuild
+```
+
+### Roll back
 
 ```bash
 sudo systemctl stop hostq-panel
-sudo tar -xzf /var/backups/hostq/panel-<timestamp>.tar.gz -C /
+sudo mv /opt/hostq /opt/hostq.old && sudo mkdir /opt/hostq
+sudo tar -xzf /var/backups/hostq/panel-<timestamp>.tar.gz -C /opt/hostq
+cd /opt/hostq && sudo go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
 sudo systemctl start hostq-panel
 ```
 
-## Reinstall scenarios
+## Security updates
 
-`git clone` refuses to write into a non-empty `/opt/hostq`. Pick the one
-that matches your situation:
+**Security Updates** in the panel compares your Nginx, PHP and OpenSSL versions
+with known fixes and flags risky settings. Nothing is installed until you click
+**Apply**, or run:
 
 ```bash
-# Updater — preserves /etc/hostq + /var/www (recommended)
-sudo hostq-update
-
-# Update in place from the repo
-cd /opt/hostq && sudo git pull && sudo bash install.sh
-
-# Wipe and reinstall /opt/hostq only — keeps sites + DBs + credentials
-sudo systemctl stop hostq-panel && sudo rm -rf /opt/hostq \
-  && sudo git clone https://github.com/DreamyMonk/hostQ.git /opt/hostq \
-  && cd /opt/hostq && sudo bash install.sh
+sudo hostq security          # check only
+sudo hostq security-update   # install the fixes and harden settings
 ```
 
-`/etc/hostq` (admin account, audit log, backup policies, DB credentials,
-scan reports) and `/var/www` (site files) live **outside** `/opt/hostq`,
-so blowing away `/opt/hostq` never touches your sites or login.
+See [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md) for the production checklist.
+
+## Backups
+
+Each site can be backed up by hand or on a daily, weekly or monthly schedule,
+and restored in full, files only, or database only. Backups are stored in
+`/var/backups/hostq/sites/`.
+
+To keep copies off the server, open **Backup Storage**, add a destination, then
+choose it on the site's **Backups** tab.
+
+| Destination | What you need |
+|---|---|
+| Amazon S3 (or Wasabi, Backblaze B2) | Access key, secret key, bucket |
+| Cloudflare R2 | Account ID, R2 API token keys, bucket |
+| Google Drive | Token from `rclone authorize "drive"` |
+| OneDrive | Token from `rclone authorize "onedrive"` |
+
+Run the `rclone authorize` command on your own computer, sign in, and paste the
+token it prints into hostQ.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `hostq status` | Health of Nginx, PHP, SSL and sites |
+| `hostq validate` | Test the configs without changing anything |
+| `sudo hostq doctor` | Restore broken Nginx configs, free port 80, start Nginx |
+| `sudo hostq repair` | Rebuild site configs, using backups where needed |
+| `sudo hostq rebuild` | Regenerate every site config |
+| `sudo hostq backup` | Save the current site configs |
+| `sudo hostq restore [domain]` | Return to a saved site config |
+| `hostq deploy-log` | Show recent config changes |
+| `sudo hostq security` | Check Nginx, PHP and OpenSSL for known problems |
+| `sudo hostq security-update` | Install those security fixes |
+| `sudo hostq install-apache` | Add Apache behind Nginx |
+| `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
+| `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
+| `sudo hostq-update [version]` | Update hostQ |
 
 ## Troubleshooting
 
-```bash
-sudo systemctl status hostq-panel --no-pager -l
-sudo journalctl -u hostq-panel -f
-sudo nginx -t
-sudo ss -ltnp | grep -E ':80|:443|:8090'
-curl -I http://127.0.0.1:8090
-```
-
-## Cloudflare
-
-After origin SSL is installed, set Cloudflare **SSL/TLS → Overview** to
-**Full (strict)**. If you get a 521, the origin probably isn't listening
-on `:443` yet — install the cert from the panel's SSL tab first
-(temporarily set the DNS record to grey-cloud / DNS only while Certbot
-runs, then flip back to orange).
-
-If Cloudflare returns 502 once SSL is up, your reverse proxy needs to
-point the panel vhost at the loopback panel:
-
-```nginx
-proxy_pass http://127.0.0.1:8090;
-```
-
-## Local development
+**The panel or sites do not open**
 
 ```bash
-# Run against the system paths (needs root + Nginx etc.)
-go run .
+sudo hostq doctor
+sudo systemctl status hostq-panel --no-pager
+sudo journalctl -u hostq-panel -n 50
+```
 
-# Or a sandbox without touching /var/www or /etc/hostq
-HOSTQ_ADDR=127.0.0.1:8090 \
-HOSTQ_DATA_DIR=./.devdata \
-WEB_ROOT=./.devweb \
-HOSTQ_NGINX_AVAILABLE=./.devnginx \
+**Something else is using port 80**
+
+```bash
+sudo ss -ltnp | grep ':80 '
+```
+
+If it is Apache, `sudo hostq doctor` moves it behind Nginx.
+
+**phpMyAdmin says "configuration storage is not completely configured"**
+
+```bash
+sudo hostq pma-repair
+```
+
+**Cloudflare error 521 or a redirect loop.** Issue the certificate in the site's
+**SSL** tab with the DNS record set to *DNS only*. Then turn the proxy back on
+and set Cloudflare's SSL mode to **Full (strict)**.
+
+## Development
+
+```bash
+export HOSTQ_ADDR=127.0.0.1:8090 HOSTQ_DATA_DIR=./.devdata \
+       WEB_ROOT=./.devweb HOSTQ_NGINX_AVAILABLE=./.devnginx
 go run . init-admin
-
-HOSTQ_ADDR=127.0.0.1:8090 \
-HOSTQ_DATA_DIR=./.devdata \
-WEB_ROOT=./.devweb \
-HOSTQ_NGINX_AVAILABLE=./.devnginx \
 go run .
 ```
 
-### Code map
-
-The panel is a flat Go module. Files are grouped by feature, no
-sub-packages:
-
-| Group | Files |
-|---|---|
-| Boot + auth | `main.go`, `auth.go`, `account.go`, `audit.go` |
-| Sites + dashboard | `sites.go`, `stats.go`, `stats_other.go` |
-| File manager | `files.go` |
-| Databases + creds | `databases.go`, `creds.go` |
-| WordPress + Malfix | `wordpress.go`, `malfix.go` |
-| Security scanner | `scanner.go`, `security.go` |
-| SSL + PHP + cron + backups | `ssl.go`, `php.go`, `cron.go`, `backups.go` |
-| Services + packages | `services.go`, `packages.go`, `redis.go` |
-| phpMyAdmin SSO | `pma.go` |
-| HTTP plumbing | `gzip.go`, `cache.go` |
-| Types + templates | `types.go`, `ui_templates.go` |
-
-### Validation
+Checks to run before every release:
 
 ```bash
+go vet ./...
 go test ./...
-go build .
 GOOS=linux go build .
 ```
 
-### Releasing
+The panel is one flat Go package, with files grouped by feature:
 
-```bash
-# Tag and push
-git tag -a v0.X.Y -m "v0.X.Y: short summary"
-git push origin v0.X.Y
+| Area | Files |
+|---|---|
+| Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `audit.go` |
+| Websites | `sites.go`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `files.go`, `analytics.go` |
+| Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
+| Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
+| PHP and apps | `php.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
+| Backups | `backups.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
+| Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go` |
+| Server | `services.go`, `packages.go`, `redis.go`, `stats*.go` |
+| Interface | `ui_templates.go`, `types.go`, `gzip.go`, `cache.go` |
+| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh` |
 
-# Roll out to a server
-sudo hostq-update v0.X.Y
-```
+To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 
-## License
-
-See [LICENSE](LICENSE) if present in the repo.
+To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
+`hostq-update` follows the latest release, not the latest tag.

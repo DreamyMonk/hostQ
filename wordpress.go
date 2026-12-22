@@ -210,7 +210,7 @@ func (a *App) wordpressAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s; DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;",
 				sqlIdent(dbName), sqlString(dbUser))
-			_ = exec.Command("mysql", "-e", sql).Run()
+			_ = exec.Command(mysqlBin(), "-e", sql).Run()
 		}
 		// Remove WP files only — leave the document root directory empty so the
 		// site stays browsable / replaceable. We delete contents not the dir.
@@ -260,7 +260,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 	sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 		sqlIdent(dbName), sqlString(dbUser), sqlString(dbPass), sqlString(dbUser), sqlString(dbPass), sqlIdent(dbName), sqlString(dbUser))
 	logs := []string{"Create document root..."}
-	if err := exec.Command("mysql", "-e", sql).Run(); err != nil {
+	if err := exec.Command(mysqlBin(), "-e", sql).Run(); err != nil {
 		a.audit("wordpress.install", "failure", p.Domain)
 		return "Database setup failed: " + err.Error(), err
 	}

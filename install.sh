@@ -1,6 +1,11 @@
 #!/bin/bash
 # hostQ - VPS setup script
-# Target: Ubuntu 22.04/24.04 or Debian 12, run as root.
+# Target: Ubuntu 22.04/24.04 LTS or Debian 12, run as root.
+#
+# Options (environment variables):
+#   HOSTQ_ASSUME_YES=true    do not ask for confirmation
+#   HOSTQ_WITH_APACHE=true   also install Apache as a private backend behind Nginx
+#   PANEL_PUBLIC_PORT=8090   direct panel port
 
 set -euo pipefail
 
@@ -22,10 +27,13 @@ echo "This script installs a lightweight hosting control panel:"
 echo "  - hostQ panel as a systemd service"
 echo "  - hostQ direct setup access on port 8090"
 echo "  - Nginx reverse proxy on port 80"
-echo "  - MariaDB"
+echo "  - MariaDB 12.3 LTS"
 echo "  - PHP 8.2, 8.3, 8.4, 8.5 FPM where available"
 echo "  - Certbot, WP-CLI, Pure-FTPd, phpMyAdmin"
 echo "  - PHP OPcache enabled by default; Redis optional from Services"
+if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]]; then
+  echo "  - Apache as a private .htaccess backend behind Nginx"
+fi
 echo ""
 if [[ "${HOSTQ_ASSUME_YES:-false}" != "true" ]]; then
   read -r -p "Continue? [y/N] " confirm
@@ -53,10 +61,13 @@ systemctl start nginx
 log "Nginx $(nginx -v 2>&1 | sed 's#nginx version: ##') installed"
 
 header "Installing MariaDB"
-apt-get install -y -qq mariadb-server mariadb-client
+# 12.3 LTS from MariaDB's own repository, or the OS package where that has no
+# build. An existing database server keeps its version (see the script).
+bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-mariadb.sh" install
 systemctl enable mariadb
 systemctl start mariadb
-log "$(mysql --version | awk '{print $1, $3, $5}') installed"
+MYSQL_CLI="$(command -v mariadb || command -v mysql)"
+log "MariaDB $("$MYSQL_CLI" -N -B -e 'SELECT VERSION()' 2>/dev/null || echo '(version unknown)') ready"
 
 header "Installing supported PHP versions"
 add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true
@@ -107,7 +118,9 @@ nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
 log "Nginx FastCGI cache zone ready"
 
 header "Installing hosting tools"
-apt-get install -y -qq certbot python3-certbot-nginx python3-certbot-apache pure-ftpd pure-ftpd-common
+# Not python3-certbot-apache: it depends on the full apache2 server, which then
+# competes with Nginx for port 80 on every boot.
+apt-get install -y -qq certbot python3-certbot-nginx pure-ftpd pure-ftpd-common rclone
 systemctl enable pure-ftpd >/dev/null 2>&1 || true
 systemctl start pure-ftpd >/dev/null 2>&1 || true
 
@@ -154,22 +167,25 @@ fi
 # Nginx snippet sites can include from their server block (writeNginxSite does
 # this automatically for hostQ-managed vhosts).
 mkdir -p /etc/nginx/snippets
+# Uses root, not alias: alias + try_files is the pattern behind nginx
+# CVE-2026-125283, and it also breaks the index.php lookup. Keep in sync with
+# ensurePMASnippet in pma.go, which upgrades older installs at panel boot.
 cat > /etc/nginx/snippets/hostq-pma.conf <<NGINX
-# hostQ phpMyAdmin alias. Sites include this from their server block so
-# https://<domain>/phpmyadmin works without a separate vhost.
-location ^~ /phpmyadmin/ {
-    alias /usr/share/phpmyadmin/;
-    index index.php;
-    try_files \$uri \$uri/ /phpmyadmin/index.php?\$args;
+# hostQ phpMyAdmin snippet. Sites include this from their server block
+# so https://<domain>/phpmyadmin works without a separate vhost.
+location ^~ /phpmyadmin {
+    root /usr/share/;
+    index index.php index.html;
+    try_files \$uri \$uri/ =404;
+
     location ~ ^/phpmyadmin/(.+\.php)\$ {
-        alias /usr/share/phpmyadmin/\$1;
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:${PMA_FPM_SOCK};
-        fastcgi_param SCRIPT_FILENAME \$request_filename;
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
         include fastcgi_params;
     }
-    location ~* ^/phpmyadmin/(.+\.(jpg|jpeg|gif|css|png|js|ico|html|xml|txt|woff|woff2|svg|map))\$ {
-        alias /usr/share/phpmyadmin/\$1;
+    location ~* ^/phpmyadmin/.+\.(jpg|jpeg|gif|css|png|js|ico|html|xml|txt|woff|woff2|svg|map)\$ {
+        root /usr/share/;
         access_log off;
         expires 1d;
     }
@@ -246,6 +262,21 @@ log "Built /usr/local/bin/hostq-panel"
 # `hostq` convenience alias so operators can run recovery commands like
 # `hostq doctor` (detect + restore zero-byte nginx vhosts, validate, reload).
 ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
+# Security hardening: server_tokens off + PHP-FPM hardening ini
+# (cgi.fix_pathinfo=0 etc.). Each file is kept only if nginx -t / php-fpm -t pass.
+/usr/local/bin/hostq-panel harden || warn "hostq harden reported a problem; run 'sudo hostq security' to review"
+
+# Apache is optional and only ever a loopback backend. If another package pulled
+# it in, this also moves it off port 80 so it cannot block Nginx.
+if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]] \
+   || [[ "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" == "installed" ]]; then
+  header "Configuring Apache behind Nginx"
+  if /usr/local/bin/hostq-panel install-apache; then
+    log "Apache backend ready on 127.0.0.1:8080"
+  else
+    warn "Apache setup did not finish; retry with: sudo hostq install-apache"
+  fi
+fi
 
 ADMIN_USER="admin"
 ADMIN_PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
@@ -351,8 +382,8 @@ echo ""
 echo "Useful commands:"
 echo "  systemctl status hostq-panel --no-pager -l"
 echo "  journalctl -u hostq-panel -f"
-echo "  sudo hostq-update"
-echo "  sudo hostq-update v0.3.5"
+echo "  sudo hostq-update            # latest GitHub release (asks first)"
+echo "  sudo hostq-update v0.15.0    # a specific release"
 echo "  hostq status        # health snapshot (nginx, php-fpm, panel, ssl, sites)"
 echo "  hostq validate      # nginx -t + php-fpm config test (read-only)"
 echo "  sudo hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"
@@ -361,4 +392,9 @@ echo "  sudo hostq rebuild  # idempotent regenerate from metadata"
 echo "  sudo hostq backup   # snapshot all vhosts into the revision history"
 echo "  sudo hostq restore [domain] [#N]  # roll back to a saved good config"
 echo "  hostq deploy-log    # tail the configuration deployment journal"
-echo "  mysql_secure_installation"
+echo "  sudo hostq pma-repair  # fix phpMyAdmin control user + configuration storage"
+echo "  hostq security         # nginx/PHP/OpenSSL CVE check + risky config scan (read-only)"
+echo "  sudo hostq security-update  # upgrade nginx/PHP/OpenSSL from apt + harden (explicit, never automatic)"
+echo "  sudo hostq install-apache   # optional .htaccess backend behind Nginx"
+echo "  sudo hostq upgrade-mariadb  # move an older MariaDB to 12.3 LTS (backs up first)"
+echo "  sudo mariadb-secure-installation"

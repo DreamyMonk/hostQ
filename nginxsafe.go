@@ -402,6 +402,16 @@ func (a *App) runDoctor() DoctorResult {
 		res.Restored = a.restoreConfigs(fixable)
 	}
 
+	// Nginx owns 80/443. An Apache still on its stock config can take port 80
+	// first after a reboot and keep Nginx down, so move it to loopback.
+	if apacheWantsPublicPorts() {
+		if err := a.ensureApacheHybrid(); err != nil {
+			res.Notes = append(res.Notes, "Apache is set to use port 80/443 and could not be moved: "+err.Error())
+		} else {
+			res.Notes = append(res.Notes, "Apache was set to use port 80/443 — moved it to "+apacheBackendAddr+" so Nginx can start")
+		}
+	}
+
 	// Validate whatever we ended up with. Startup safety: if the test fails we
 	// keep the existing files and do NOT reload/restart Nginx.
 	out, err := exec.Command("nginx", "-t").CombinedOutput()

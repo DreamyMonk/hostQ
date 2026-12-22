@@ -30,7 +30,7 @@ func (a *App) databases(w http.ResponseWriter, r *http.Request) {
 
 // listDatabases returns all panel-managed databases.
 func (a *App) listDatabases() []DatabaseInfo {
-	out, _ := exec.Command("mysql", "-N", "-B", "-e", "SHOW DATABASES").Output()
+	out, _ := exec.Command(mysqlBin(), "-N", "-B", "-e", "SHOW DATABASES").Output()
 	dbs := []DatabaseInfo{}
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line)
@@ -84,7 +84,7 @@ func (a *App) listDBUsers(db string) []DBUser {
 		return nil
 	}
 	sql := fmt.Sprintf("SELECT DISTINCT User, Host FROM mysql.db WHERE Db=%s", sqlString(db))
-	out, err := exec.Command("mysql", "-N", "-B", "-e", sql).Output()
+	out, err := exec.Command(mysqlBin(), "-N", "-B", "-e", sql).Output()
 	if err != nil {
 		return nil
 	}
@@ -163,7 +163,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 				sqlIdent(name), sqlString(user), sqlString(password), sqlString(user), sqlString(password), sqlIdent(name), sqlString(user))
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				a.rememberCred(user, password, site)
 				if site != "" {
 					_ = a.attachDBToSite(site, name)
@@ -183,7 +183,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s; DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(target), sqlString(user))
 			status := "failure"
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				status = "success"
 				a.forgetCred(user)
 			}
@@ -200,7 +200,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			sql := fmt.Sprintf("CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
 				sqlString(user), sqlString(pass), sqlString(user), sqlString(pass), sqlIdent(db), sqlString(user))
 			status := "failure"
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				status = "success"
 				a.rememberCred(user, pass, site)
 			}
@@ -214,7 +214,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if user != "" && len(pass) >= 8 {
 			sql := fmt.Sprintf("ALTER USER %s@'localhost' IDENTIFIED BY %s; FLUSH PRIVILEGES;", sqlString(user), sqlString(pass))
 			status := "failure"
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				status = "success"
 				a.rememberCred(user, pass, site)
 			}
@@ -232,7 +232,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			sql += fmt.Sprintf("DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlString(user))
 			status := "failure"
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				status = "success"
 				a.forgetCred(user)
 			}
@@ -264,7 +264,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		if user != "" && db != "" {
 			sql := fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(db), sqlString(user))
 			status := "failure"
-			if err := exec.Command("mysql", "-e", sql).Run(); err == nil {
+			if err := exec.Command(mysqlBin(), "-e", sql).Run(); err == nil {
 				status = "success"
 			}
 			a.audit("database.user-grant", status, db+"/"+user)

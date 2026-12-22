@@ -29,6 +29,10 @@ type Site struct {
 	Backend    string // "nginx" (default) or "apache" (hybrid backend behind Nginx)
 	SizeBytes  int64
 	SizeHuman  string
+	// Presentation helpers so a site renders the same identity avatar
+	// everywhere (site cards, manager hero) without recomputing in templates.
+	HeroHue    int    // stable 0-359 hue derived from the domain
+	HeroLetter string // uppercase first character of the domain
 }
 
 type LaravelInfo struct {
@@ -142,6 +146,11 @@ type BackupPolicy struct {
 	Hour      int    `json:"hour"`
 	MaxLoad   string `json:"maxLoad"`
 	LastRun   string `json:"lastRun"`
+	// Off-site copy (offsite.go). Destination is a BackupDest ID; empty = local only.
+	Destination   string `json:"destination,omitempty"`
+	RemoteKeep    int    `json:"remoteKeep,omitempty"`
+	LastUpload    string `json:"lastUpload,omitempty"`
+	LastUploadErr string `json:"lastUploadErr,omitempty"`
 }
 
 type CronJob struct {

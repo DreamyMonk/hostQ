@@ -27,10 +27,17 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	// security, account, audit, server-wide PHP/Redis) get their own
 	// scope without changing the overall sidebar look.
 	switch view {
-	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron":
+	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "backupstorage":
 		data["IsAdmin"] = true
 	default:
 		data["IsAdmin"] = false
+	}
+	if view != "login" {
+		// Sidebar badge: count of critical web-stack issues, from the cache
+		// only (never blocks the render).
+		if rep, ok := a.peekStackReport(); ok && rep.Supported {
+			data["SecBad"] = rep.Bad
+		}
 	}
 	if _, ok := data["PaletteSites"]; !ok && view != "login" {
 		data["PaletteSites"] = a.listSites()

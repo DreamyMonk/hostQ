@@ -18,7 +18,7 @@ func main() {
 			DataDir:       env("HOSTQ_DATA_DIR", "/etc/hostq"),
 			WebRoot:       env("WEB_ROOT", "/var/www"),
 			NginxSitesDir: env("HOSTQ_NGINX_AVAILABLE", "/etc/nginx/sites-available"),
-			JWTSecret:     env("JWT_SECRET", "change_this_hostq_secret"),
+			JWTSecret:     env("JWT_SECRET", ""),
 		},
 		cache: newMemCache(),
 	}
@@ -114,6 +114,57 @@ func main() {
 				fmt.Println(l)
 			}
 			return
+		case "pma-repair":
+			// Fix the "phpMyAdmin configuration storage is not completely
+			// configured" / controluser access-denied error.
+			if err := app.ensurePMAControlStorage(); err != nil {
+				fmt.Println("phpMyAdmin control storage repair failed: " + err.Error())
+				os.Exit(1)
+			}
+			fmt.Println("phpMyAdmin control user + configuration storage verified.")
+			return
+		case "install-apache":
+			// Install Apache (if missing) and bind it to 127.0.0.1:8080 behind
+			// Nginx. Sites opt in one by one from their Nginx tab.
+			var err error
+			app.withConfigLock(func() { err = app.installApache() })
+			if err != nil {
+				fmt.Println("Apache setup failed: " + err.Error())
+				os.Exit(1)
+			}
+			fmt.Println("Apache is ready on " + apacheBackendAddr + " behind Nginx.")
+			fmt.Println("Switch a site over in the panel: open the site > Nginx > Switch to Apache (.htaccess).")
+			return
+		case "upgrade-mariadb":
+			// Explicit only: dump everything, then move to the MariaDB LTS series.
+			if err := runMariaDBUpgrade(os.Args[2:]); err != nil {
+				os.Exit(1)
+			}
+			return
+		case "security":
+			// Read-only: installed nginx/PHP/OpenSSL vs. first-fixed versions,
+			// risky nginx directives, hardening status. Exit 1 on critical.
+			rep := app.stackReport()
+			printStackReport(os.Stdout, rep)
+			if rep.Bad > 0 {
+				os.Exit(1)
+			}
+			return
+		case "harden":
+			// Hardening only (server_tokens off, PHP-FPM hardening ini); no
+			// package changes. Each file is kept only if its config test passes.
+			app.withConfigLock(func() { app.runHarden(os.Stdout) })
+			return
+		case "security-update":
+			// Explicit only: upgrade installed nginx/PHP/OpenSSL packages from
+			// apt (keeping config files), apply hardening, validate, reload.
+			var err error
+			app.withConfigLock(func() { err = app.runSecurityUpdate(os.Stdout) })
+			if err != nil {
+				fmt.Println("security update failed: " + err.Error())
+				os.Exit(1)
+			}
+			return
 		}
 	}
 	app.tpl = template.Must(template.New("hostq").Funcs(template.FuncMap{
@@ -124,6 +175,8 @@ func main() {
 		},
 		"humanBytes": humanSize,
 	}).Parse(layoutTemplate))
+
+	app.ensureSessionSecret()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.requireAuth(app.dashboard))
@@ -153,6 +206,8 @@ func main() {
 	mux.HandleFunc("/security", app.requireAuth(app.requireAdminAllow(app.security)))
 	mux.HandleFunc("/malfix", app.requireAuth(app.requireAdminAllow(app.malfix)))
 	mux.HandleFunc("/firewall", app.requireAuth(app.requireAdminAllow(app.firewall)))
+	mux.HandleFunc("/backup-storage", app.requireAuth(app.requireAdminAllow(app.backupStorage)))
+	mux.HandleFunc("/security-updates", app.requireAuth(app.requireAdminAllow(app.securityUpdates)))
 	mux.HandleFunc("/pma-login", app.requireAuth(app.pmaLogin))
 	// When the user types /phpmyadmin/ on the panel host (typically :8090
 	// for direct setup access), Go's catch-all "/" route would render the
@@ -194,6 +249,16 @@ func main() {
 		log.Printf("pma setup skipped: %v", err)
 	} else {
 		log.Printf("pma setup verified: snippet + default vhost in place")
+	}
+
+	// Best-effort: reconcile the phpMyAdmin control user + configuration
+	// storage so the pma__* extended features and controluser connection work
+	// even when dbconfig-common's provisioning failed (common on MariaDB with
+	// unix_socket root auth). No-ops when phpMyAdmin or MySQL aren't present.
+	if err := app.ensurePMAControlStorage(); err != nil {
+		log.Printf("pma control storage skipped: %v", err)
+	} else {
+		log.Printf("pma control storage verified")
 	}
 
 	// Boot-time nginx safety (crash recovery + self-heal):
