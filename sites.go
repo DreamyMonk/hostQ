@@ -39,7 +39,7 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		if _, err := os.Stat(index); err != nil {
 			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
 		}
-		a.writeNginxSite(domain, root, false, "8.4")
+		a.writeNginxSite(domain, root, false, defaultPHPVersion())
 		a.audit("site.create", "success", domain)
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
@@ -88,7 +88,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		out, err := a.installLaravel(LaravelInstallParams{
 			Domain:     domain,
 			ProjectDir: root,
-			PHPVersion: "8.4",
+			PHPVersion: defaultPHPVersion(),
 		})
 		if err != nil {
 			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Laravel install failed", "Domain": domain, "Output": out})
@@ -104,7 +104,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		if _, err := os.Stat(index); err != nil {
 			_ = os.WriteFile(index, []byte("<h1>"+template.HTMLEscapeString(domain)+"</h1><p>Managed by hostQ</p>"), 0644)
 		}
-		a.writeNginxSite(domain, root, false, "8.4")
+		a.writeNginxSite(domain, root, false, defaultPHPVersion())
 		a.audit("site.create", "success", domain)
 		http.Redirect(w, r, "/site?domain="+domain, http.StatusSeeOther)
 		return
@@ -113,7 +113,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	// WordPress one-shot: create the site shell, then run wp-cli through the
 	// shared installer (DB + core + config) and surface its log on the WP
 	// page if anything fails.
-	a.writeNginxSite(domain, root, false, "8.4")
+	a.writeNginxSite(domain, root, false, defaultPHPVersion())
 	a.audit("site.create", "success", domain)
 	wpTitle := strings.TrimSpace(r.FormValue("wp_title"))
 	if wpTitle == "" {
@@ -276,6 +276,13 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		a.writeNginxSite(site.Domain, site.Root, true, site.PHPVersion)
 	case "cache-off":
 		a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
+	case "refresh-vhost":
+		msg := "Nginx config refreshed. New errors will show up here."
+		if err := a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
+			msg = "Nginx config was not changed: " + err.Error()
+		}
+		http.Redirect(w, r, "/site?domain="+domain+"&tab=logs&output="+queryEscape(msg), http.StatusSeeOther)
+		return
 	case "backend-apache":
 		if !apacheInstalled() {
 			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Install Apache from Services & Packages first."), http.StatusSeeOther)
@@ -625,7 +632,7 @@ func (a *App) listSites() []Site {
 			domain = entry.Name()
 		}
 		if phpVersion == "" {
-			phpVersion = "8.4"
+			phpVersion = defaultPHPVersion()
 		}
 		if backend == "" {
 			backend = "nginx"
@@ -670,7 +677,7 @@ func firstMatch(text, expr string) string {
 
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
 	if !phpVersionRe.MatchString(phpVersion) {
-		phpVersion = "8.4"
+		phpVersion = defaultPHPVersion()
 	}
 	// Commit the source-of-truth record first (begin transaction). The Nginx
 	// vhost below is a disposable artifact regenerated from this metadata by
@@ -715,7 +722,7 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 	if hasUserLocationSlash(a.loadExtraNginx(domain)) {
 		defaultLocationSlash = "    # location / is overridden by the site's custom Nginx config.\n"
 	}
-	accessLog := fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n", domain)
+	accessLog := fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	// Per-site PHP_VALUE overrides — populated from /etc/hostq/sites/<domain>.php.ini
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.

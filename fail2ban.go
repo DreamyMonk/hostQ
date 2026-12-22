@@ -133,13 +133,18 @@ func (a *App) firewall(w http.ResponseWriter, r *http.Request) {
 		state.Jails = listFail2banJails()
 	}
 	a.render(w, "firewall", map[string]any{
-		"Title":  "Firewall · fail2ban",
+		"Title":  "Firewall",
+		"UFW":    ufwState(),
 		"State":  state,
 		"Output": r.URL.Query().Get("output"),
 	})
 }
 
 func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.FormValue("action"), "ufw-") {
+		http.Redirect(w, r, "/firewall?output="+queryEscape(a.ufwAction(r)), http.StatusSeeOther)
+		return
+	}
 	output := ""
 	switch r.FormValue("action") {
 	case "install":

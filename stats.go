@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -49,6 +50,39 @@ func (a *App) systemStats() SystemStats {
 		}
 	}
 	return stats
+}
+
+// cpuTimes holds the previous /proc/stat totals; only the sampling goroutine
+// touches it.
+var cpuTimes struct{ busy, total float64 }
+
+// serverSample returns CPU %, memory %, 1-minute load and disk %. CPU is the
+// average since the previous call, so the very first call reports nothing.
+func (a *App) serverSample() ([4]float64, bool) {
+	var v [4]float64
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return v, false
+	}
+	busy, total := parseCPULine(strings.SplitN(string(data), "\n", 2)[0])
+	prev := cpuTimes
+	cpuTimes.busy, cpuTimes.total = busy, total
+	if prev.total == 0 || total <= prev.total {
+		return v, false
+	}
+	v[0] = math.Max(0, math.Min(100, (busy-prev.busy)*100/(total-prev.total)))
+	if memTotal, free, ok := readMemKB(); ok {
+		v[1] = float64(memTotal-free) * 100 / float64(memTotal)
+	}
+	if load, err := os.ReadFile("/proc/loadavg"); err == nil {
+		if f := strings.Fields(string(load)); len(f) > 0 {
+			v[2], _ = strconv.ParseFloat(f[0], 64)
+		}
+	}
+	if used, size, ok := diskUsage(a.cfg.WebRoot); ok {
+		v[3] = float64(used) * 100 / float64(size)
+	}
+	return v, true
 }
 
 func readMemKB() (int64, int64, bool) {

@@ -139,7 +139,7 @@ func (a *App) rebuildFromMetadata() []RebuildResult {
 	for _, m := range a.listSiteMeta() {
 		php := m.PHPVersion
 		if !phpVersionRe.MatchString(php) {
-			php = "8.4"
+			php = defaultPHPVersion()
 		}
 		err := a.writeNginxSite(m.Domain, m.Root, m.Cache, php)
 		r := RebuildResult{Domain: m.Domain, OK: err == nil}

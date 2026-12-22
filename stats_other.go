@@ -19,3 +19,6 @@ func (a *App) systemStats() SystemStats {
 		Hostname: h, CPUCount: runtime.NumCPU(),
 	}
 }
+
+// serverSample needs /proc, so there are no server graphs off Linux.
+func (a *App) serverSample() ([4]float64, bool) { return [4]float64{}, false }

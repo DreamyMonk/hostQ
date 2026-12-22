@@ -88,6 +88,7 @@ const layoutTemplate = `
   --shadow-lg:0 6px 20px rgba(20,35,55,.10);
 }
 [data-theme="dark"]{
+  color-scheme:dark;
   --card:#0f1729;--card-line:#1c2640;--card-line-2:#243153;--ink:#e6eaf2;--ink-muted:#8e9bb5;
   --page:#070b15;--surface:#0f1729;--surface-2:#121b31;--surface-hover:#172033;--link:#5fbde8;
   --shadow:0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(255,255,255,.02);
@@ -151,7 +152,7 @@ main.main{min-width:0}
 .card h2{margin:0 0 2px;font-size:13.5px;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
 .card h3{margin:0 0 8px;font-size:10.5px;font-weight:700;color:var(--ink-muted);text-transform:uppercase;letter-spacing:.08em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
-.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:10px}
 
 /* stat cards */
 .stat{display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--card-line);border-radius:10px;padding:12px 14px;box-shadow:var(--shadow);transition:border-color .12s;color:var(--ink)}
@@ -737,6 +738,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
   .shell{grid-template-columns:1fr}
   aside.side{position:relative;height:auto}
 }
+.tabs{overflow-y:hidden}
 </style>
 </head><body>
 {{if eq .View "login"}}
@@ -756,6 +758,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
     <div class="navgroup">Server</div>
     <nav class="nav">
       <a href="/services" class="{{if eq .View "services"}}active{{end}}">{{icon "server"}}<span>Services &amp; Packages</span></a>
+      <a href="/monitoring" class="{{if eq .View "monitoring"}}active{{end}}">{{icon "bar"}}<span>Monitoring</span></a>
       <a href="/php" class="{{if eq .View "php"}}active{{end}}">{{icon "cpu"}}<span>PHP Versions</span></a>
       <a href="/ssl" class="{{if eq .View "ssl"}}active{{end}}">{{icon "lock"}}<span>SSL/TLS Certificates</span></a>
       <a href="/redis" class="{{if eq .View "redis"}}active{{end}}">{{icon "activity"}}<span>Redis Cache</span></a>
@@ -809,6 +812,7 @@ details.wz-card:not([open]) .wz-head .chev{transform:rotate(180deg)}
       {{else if eq .View "audit"}}{{template "audit" .}}
       {{else if eq .View "redis"}}{{template "redis" .}}
       {{else if eq .View "firewall"}}{{template "firewall" .}}
+      {{else if eq .View "monitoring"}}{{template "monitoring" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}
@@ -1062,10 +1066,12 @@ document.addEventListener('keydown',function(e){
   <div class="pk-dom-pane" data-pane="security" hidden><div class="tool-grid">
       <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{icon "lock"}}</span><span class="t-txt">SSL/TLS Certificates<small>Let&#39;s Encrypt for this site</small></span></a>
       <a class="tool" href="/site?domain={{.Domain}}&tab=security"><span class="t-ic ic-salmon">{{icon "alert"}}</span><span class="t-txt">Malware Scan<small>Scan &amp; quarantine files</small></span></a>
-      <a class="tool" href="/firewall"><span class="t-ic ic-purple">{{icon "shield"}}</span><span class="t-txt">Firewall<small>fail2ban jails &amp; bans</small></span></a>
+      <a class="tool" href="/firewall"><span class="t-ic ic-purple">{{icon "shield"}}</span><span class="t-txt">Firewall<small>Open ports &amp; blocked IPs</small></span></a>
       <a class="tool" href="/security-updates"><span class="t-ic ic-blue">{{icon "refresh"}}</span><span class="t-txt">Security Updates<small>Nginx &amp; PHP patches</small></span></a>
   </div></div>
   <div class="pk-dom-pane" data-pane="stats" hidden><div class="tool-grid">
+      <a class="tool" href="/site?domain={{.Domain}}&tab=usage"><span class="t-ic ic-teal">{{icon "activity"}}</span><span class="t-txt">Usage Graphs<small>Requests, traffic, errors, disk</small></span></a>
+      <a class="tool" href="/site?domain={{.Domain}}&tab=logs"><span class="t-ic ic-indigo">{{icon "file"}}</span><span class="t-txt">Live Logs<small>Access &amp; error log</small></span></a>
       <a class="tool" href="/site?domain={{.Domain}}&tab=analytics"><span class="t-ic ic-blue">{{icon "bar"}}</span><span class="t-txt">Analytics<small>Visits, traffic &amp; status codes</small></span></a>
       <a class="tool" href="/files?path=/{{.Domain}}"><span class="t-ic ic-amber">{{icon "hardDrive"}}</span><span class="t-txt">Disk Usage<small>Browse the site&#39;s storage</small></span></a>
   </div></div>
@@ -1241,7 +1247,9 @@ document.addEventListener('keydown',function(e){
   <a href="/site?domain={{.Site.Domain}}&tab=ssl"       class="{{if eq .Tab "ssl"}}active{{end}}">{{icon "shield"}} SSL</a>
   <a href="/site?domain={{.Site.Domain}}&tab=php"       class="{{if eq .Tab "php"}}active{{end}}">{{icon "cpu"}} PHP</a>
   <a href="/site?domain={{.Site.Domain}}&tab=cache"     class="{{if eq .Tab "cache"}}active{{end}}">{{icon "activity"}} Cache</a>
-  <a href="/site?domain={{.Site.Domain}}&tab=analytics" class="{{if eq .Tab "analytics"}}active{{end}}">{{icon "activity"}} Analytics</a>
+  <a href="/site?domain={{.Site.Domain}}&tab=analytics" class="{{if eq .Tab "analytics"}}active{{end}}">{{icon "bar"}} Analytics</a>
+  <a href="/site?domain={{.Site.Domain}}&tab=usage"     class="{{if eq .Tab "usage"}}active{{end}}">{{icon "activity"}} Usage</a>
+  <a href="/site?domain={{.Site.Domain}}&tab=logs"      class="{{if eq .Tab "logs"}}active{{end}}">{{icon "file"}} Logs</a>
   <a href="/files?path=/{{.Site.Domain}}/htdocs">{{icon "folderOpen"}} Files</a>
   <a href="/site?domain={{.Site.Domain}}&tab=nginx"     class="{{if eq .Tab "nginx"}}active{{end}}">{{icon "server"}} Nginx</a>
   <a href="/site?domain={{.Site.Domain}}&tab=security"  class="{{if eq .Tab "security"}}active{{end}}">{{icon "shield"}} Security</a>
@@ -1259,6 +1267,8 @@ document.addEventListener('keydown',function(e){
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=php"><span class="t-ic ic-indigo">{{icon "cpu"}}</span><span class="t-txt">PHP Settings<small>Version, limits &amp; extensions</small></span></a>
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=domains"><span class="t-ic ic-teal">{{icon "globe"}}</span><span class="t-txt">Domains &amp; Aliases<small>Extra hostnames for this site</small></span></a>
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=cache"><span class="t-ic ic-green">{{icon "activity"}}</span><span class="t-txt">Caching<small>FastCGI page cache</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=usage"><span class="t-ic ic-teal">{{icon "activity"}}</span><span class="t-txt">Usage Graphs<small>Requests, traffic, errors, disk</small></span></a>
+      <a class="tool" href="/site?domain={{.Site.Domain}}&tab=logs"><span class="t-ic ic-indigo">{{icon "file"}}</span><span class="t-txt">Live Logs<small>Access &amp; error log</small></span></a>
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=analytics"><span class="t-ic ic-blue">{{icon "bar"}}</span><span class="t-txt">Analytics<small>Visits, traffic &amp; status codes</small></span></a>
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=nginx"><span class="t-ic ic-purple">{{icon "server"}}</span><span class="t-txt">Nginx Settings<small>Custom directives, validated</small></span></a>
       <a class="tool" href="/site?domain={{.Site.Domain}}&tab=security"><span class="t-ic ic-salmon">{{icon "alert"}}</span><span class="t-txt">Malware Scan<small>Scan &amp; quarantine files</small></span></a>
@@ -1371,6 +1381,13 @@ document.addEventListener('keydown',function(e){
   </div>
 {{end}}
 
+{{if eq .Tab "logs"}}{{template "sitelogs" .}}{{end}}
+
+{{if eq .Tab "usage"}}
+  {{template "graphs" (dict "Domain" .Site.Domain)}}
+  <p class="muted">Sites share the server's PHP workers, so processor and memory use can only be measured for the whole server. See <a href="/monitoring" style="color:var(--link)">Monitoring</a>.</p>
+{{end}}
+
 {{if eq .Tab "analytics"}}
   <div class="toolbar">
     <div class="muted">{{.Analytics.Window}} · parsed from <span class="mono">/var/log/nginx/{{.Site.Domain}}.access.log</span></div>
@@ -1465,7 +1482,7 @@ document.addEventListener('keydown',function(e){
         <button class="btn primary" name="action" value="alias-add" style="align-self:flex-end">{{icon "plus"}} Add alias</button>
       </div>
     </form>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">After adding an alias, point its DNS A record at this server and (if you want HTTPS on the alias) re-run SSL with both hostnames: <span class="mono">certbot --nginx --expand -d {{.Site.Domain}} -d &lt;alias&gt;</span>.</p>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">After adding an alias, point its DNS A record at this server and for HTTPS, click <b>Install SSL</b> again on the SSL tab. The new certificate covers the alias too.</p>
   </div>
 
   <div class="card">
@@ -3164,7 +3181,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 {{define "firewall"}}
 <div class="page-head">
-  <div><h1>{{icon "shield"}} Firewall · fail2ban</h1><p>Live status of every fail2ban jail, with the current banned IPs and one-click unban.</p></div>
+  <div><h1>{{icon "shield"}} Firewall</h1><p>Choose which ports are open, and see who fail2ban has blocked for repeated attacks.</p></div>
   <div class="actions">
     {{if .State.Installed}}
       {{if .State.Running}}
@@ -3181,8 +3198,10 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 {{if .Output}}<div class="card credentials">{{icon "info"}} {{.Output}}</div>{{end}}
 
+{{template "ufwcard" .UFW}}
+
 <div class="card">
-  <h2>{{icon "info"}} Service</h2>
+  <h2>{{icon "shield"}} Fail2ban</h2>
   <div class="row" style="gap:12px;margin-top:4px">
     <div>fail2ban-client: {{if .State.Installed}}<span class="badge ok">{{icon "check"}} installed</span>{{else}}<span class="badge bad">not installed</span>{{end}}</div>
     <div>Daemon: {{if .State.Running}}<span class="badge ok">{{icon "check"}} active</span>{{else}}<span class="badge">inactive</span>{{end}}</div>

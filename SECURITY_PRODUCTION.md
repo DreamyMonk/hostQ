@@ -4,7 +4,7 @@ hostQ runs as one native service behind Nginx.
 
 ## Supported Base OS
 
-- Ubuntu 22.04 LTS or 24.04 LTS
+- Ubuntu 22.04, 24.04 or 26.04 LTS
 - Debian 12
 - 1 GB RAM / 1 vCPU minimum for small sites
 
@@ -52,7 +52,7 @@ hostQ runs as one native service behind Nginx.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.15.0
+sudo hostq-update v0.15.1
 ```
 
 ## Validation

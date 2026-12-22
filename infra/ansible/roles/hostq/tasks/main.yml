@@ -3,7 +3,7 @@
     that:
       - ansible_facts.os_family == "Debian"
       - ansible_facts.distribution in ["Ubuntu", "Debian"]
-    fail_msg: "hostQ production deploy supports Ubuntu 22.04/24.04 and Debian 12."
+    fail_msg: "hostQ production deploy supports Ubuntu 22.04/24.04/26.04 and Debian 12."
 
 - name: Install baseline packages
   ansible.builtin.apt:

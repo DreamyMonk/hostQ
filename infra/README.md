@@ -61,13 +61,13 @@ The hostQ installer prints the first admin username and generated password in SS
 ## 3. Update hostQ Later
 
 ```bash
-ansible-playbook -i inventory.ini playbook.yml --tags update -e hostq_version=v0.15.0
+ansible-playbook -i inventory.ini playbook.yml --tags update -e hostq_version=v0.15.1
 ```
 
 Or SSH directly:
 
 ```bash
-sudo hostq-update v0.15.0
+sudo hostq-update v0.15.1
 ```
 
 ## Production Notes

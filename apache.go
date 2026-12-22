@@ -143,7 +143,7 @@ func (a *App) writeApacheSite(domain, root, phpVersion string) error {
 		return fmt.Errorf("invalid domain")
 	}
 	if !phpVersionRe.MatchString(phpVersion) {
-		phpVersion = "8.4"
+		phpVersion = defaultPHPVersion()
 	}
 	serverAlias := "www." + domain
 	if aliases := a.loadAliases(domain); len(aliases) > 0 {

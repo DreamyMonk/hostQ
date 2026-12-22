@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -76,13 +77,13 @@ func (a *App) siteAnalytics(domain string, days int) SiteAnalytics {
 
 	result := SiteAnalytics{Window: "last " + strconv.Itoa(days) + " days"}
 
-	base := "/var/log/nginx/" + domain + ".access.log"
+	base := siteLogPath(domain, "access")
 	files := []string{base}
-	if entries, err := os.ReadDir("/var/log/nginx/"); err == nil {
+	if entries, err := os.ReadDir(nginxLogDir); err == nil {
 		prefix := domain + ".access.log."
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), prefix) {
-				files = append(files, "/var/log/nginx/"+e.Name())
+				files = append(files, filepath.Join(nginxLogDir, e.Name()))
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 #!/bin/bash
 # hostQ - VPS setup script
-# Target: Ubuntu 22.04/24.04 LTS or Debian 12, run as root.
+# Target: Ubuntu 22.04/24.04/26.04 LTS or Debian 12, run as root.
 #
 # Options (environment variables):
 #   HOSTQ_ASSUME_YES=true    do not ask for confirmation
@@ -45,7 +45,7 @@ export DEBIAN_FRONTEND=noninteractive
 header "Updating system"
 apt-get update -qq
 apt-get upgrade -y -qq
-apt-get install -y -qq ca-certificates curl gnupg lsb-release software-properties-common unzip rsync git build-essential openssl cron
+apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git build-essential openssl cron
 log "System updated"
 
 header "Installing build toolchain"
@@ -70,8 +70,41 @@ MYSQL_CLI="$(command -v mariadb || command -v mysql)"
 log "MariaDB $("$MYSQL_CLI" -N -B -e 'SELECT VERSION()' 2>/dev/null || echo '(version unknown)') ready"
 
 header "Installing supported PHP versions"
-add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true
-apt-get update -qq
+# PHP 8.2-8.5 side by side come from Ondrej Sury, who maintains PHP for Debian.
+# His Launchpad PPA has no packages for newer Ubuntu releases such as 26.04, and
+# none for Debian, so those use his own repository.
+has_php84() { apt-cache show php8.4-fpm 2>/dev/null | grep '^Package: php8.4-fpm$' >/dev/null; }
+setup_php_repo() {
+  local os codename deb
+  os="$(. /etc/os-release && echo "${ID:-}")"
+  codename="$(. /etc/os-release && echo "${VERSION_CODENAME:-}")"
+  if [[ "$os" == "ubuntu" ]]; then
+    apt-get install -y -qq software-properties-common
+    add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true
+    apt-get update -qq || true
+    if has_php84; then return 0; fi
+    add-apt-repository -y --remove ppa:ondrej/php >/dev/null 2>&1 || true
+  fi
+  deb="$(mktemp)"
+  if curl -fsSL --retry 2 -m 60 -o "$deb" https://packages.sury.org/debsuryorg-archive-keyring.deb \
+     && dpkg -i "$deb" >/dev/null; then
+    cat > /etc/apt/sources.list.d/php.sources <<EOF
+Types: deb
+URIs: https://packages.sury.org/php/
+Suites: ${codename}
+Components: main
+Signed-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
+EOF
+  fi
+  rm -f "$deb"
+  apt-get update -qq || true
+  if ! has_php84; then
+    warn "No repository offers every PHP version for ${os} ${codename}; using what the OS ships"
+    rm -f /etc/apt/sources.list.d/php.sources
+    apt-get update -qq || true
+  fi
+}
+setup_php_repo
 for VER in 8.2 8.3 8.4 8.5; do
   if apt-get install -y -qq \
     php${VER} php${VER}-fpm php${VER}-cli php${VER}-common \
@@ -90,8 +123,13 @@ header "Configuring PHP OPcache"
 for VER in 8.2 8.3 8.4 8.5; do
   CONF="/etc/php/${VER}/mods-available/opcache.ini"
   if [[ -f "$CONF" ]]; then
-    cat > "$CONF" <<'EOF'
-zend_extension=opcache.so
+    # Newer PHP has OPcache built in, and loading it again only logs warnings.
+    if "php${VER}" -n -m 2>/dev/null | grep -i '^Zend OPcache$' >/dev/null; then
+      : > "$CONF"
+    else
+      echo "zend_extension=opcache.so" > "$CONF"
+    fi
+    cat >> "$CONF" <<'EOF'
 opcache.enable=1
 opcache.enable_cli=0
 opcache.memory_consumption=96
@@ -383,7 +421,7 @@ echo "Useful commands:"
 echo "  systemctl status hostq-panel --no-pager -l"
 echo "  journalctl -u hostq-panel -f"
 echo "  sudo hostq-update            # latest GitHub release (asks first)"
-echo "  sudo hostq-update v0.15.0    # a specific release"
+echo "  sudo hostq-update v0.15.1    # a specific release"
 echo "  hostq status        # health snapshot (nginx, php-fpm, panel, ssl, sites)"
 echo "  hostq validate      # nginx -t + php-fpm config test (read-only)"
 echo "  sudo hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"

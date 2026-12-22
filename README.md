@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.0` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.15.1` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -13,6 +13,8 @@ WordPress and backups from the browser.
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
 - [Security updates](#security-updates)
+- [Firewall](#firewall)
+- [Logs and graphs](#logs-and-graphs)
 - [Backups](#backups)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
@@ -24,12 +26,12 @@ A **fresh** VPS with root access, 1 vCPU, 1 GB RAM and 10 GB disk or more.
 
 | Operating system | Status | PHP versions |
 |---|---|---|
+| **Ubuntu 26.04 LTS** | Supported, new in v0.15.1 | 8.2, 8.3, 8.4, 8.5 |
 | **Ubuntu 24.04 LTS** | Supported, recommended | 8.2, 8.3, 8.4, 8.5 |
 | **Ubuntu 22.04 LTS** | Supported | 8.2, 8.3, 8.4, 8.5 |
-| **Debian 12** | Supported | 8.2 (the version Debian ships) |
+| **Debian 12** | Supported | 8.2, 8.3, 8.4, 8.5 |
 
-On Debian, new sites start on PHP 8.4, so choose 8.2 on the site's **PHP** tab.
-Other releases, including Ubuntu 26.04 and Debian 13, have not been tested.
+Other releases, including Debian 13, have not been tested.
 
 ## Install
 
@@ -43,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.0 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.15.1 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -98,7 +100,8 @@ Initial hostQ admin login:
 1. **Account & Access**: set your own password.
 2. Point your domain's DNS **A record** at the server's IP.
 3. **Websites & Domains**: add the domain.
-4. Open the site, go to **SSL**, and issue a free Let's Encrypt certificate.
+4. Open the site, go to **SSL**, and issue a free Let's Encrypt certificate. It
+   covers `www` and any aliases that point to the server, and renews itself.
 5. **Account & Access**: give the panel its own hostname with HTTPS, then close
    the setup port:
 
@@ -191,14 +194,15 @@ hostQ **never updates itself**. You decide when:
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.0    # a specific release
+sudo hostq-update v0.15.1    # a specific release
 ```
 
 It asks first and saves the old version to
 `/var/backups/hostq/panel-<timestamp>.tar.gz`. Your sites, databases and login
 live outside `/opt/hostq` and are not touched.
 
-After updating from v0.14 or older, run this once to refresh the site configs:
+After updating from v0.15.0 or older, run this once. It refreshes the site
+configs and turns on the per-site error logs:
 
 ```bash
 sudo hostq doctor && sudo hostq rebuild
@@ -226,6 +230,25 @@ sudo hostq security-update   # install the fixes and harden settings
 ```
 
 See [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md) for the production checklist.
+
+## Firewall
+
+Open **Firewall** in the panel to turn the UFW firewall on or off, open a port
+(for everyone or one IP address), block an IP address, or remove a rule. hostQ
+refuses to remove the last rule for SSH, ports 80 and 443, or the panel port you
+are using. The same page lists and unbans addresses blocked by Fail2ban.
+
+If your hosting provider has its own firewall, open the port there too.
+
+## Logs and graphs
+
+- **Site → Logs** follows the access and error logs live, with a filter.
+- **Site → Usage** graphs requests, traffic, failed requests and disk space.
+- **Monitoring** graphs processor, memory, load and disk for the whole server.
+
+Graphs cover the last hour, 24 hours, 7 days or 30 days, and start recording
+when the panel starts. Sites share PHP workers, so processor and memory use are
+only measured for the whole server.
 
 ## Backups
 
@@ -318,11 +341,11 @@ The panel is one flat Go package, with files grouped by feature:
 | Websites | `sites.go`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `files.go`, `analytics.go` |
 | Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
 | Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
-| PHP and apps | `php.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
+| PHP and apps | `php.go`, `phpdefault.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
 | Backups | `backups.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
-| Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go` |
-| Server | `services.go`, `packages.go`, `redis.go`, `stats*.go` |
-| Interface | `ui_templates.go`, `types.go`, `gzip.go`, `cache.go` |
+| Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
+| Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
+| Interface | `ui_templates.go`, `monitor_ui.go`, `types.go`, `gzip.go`, `cache.go` |
 | Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh` |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).

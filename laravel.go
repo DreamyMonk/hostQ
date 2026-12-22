@@ -39,7 +39,7 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 		return "Composer is not installed. Install it from Services & Packages first.", fmt.Errorf("composer missing")
 	}
 	if !phpVersionRe.MatchString(p.PHPVersion) {
-		p.PHPVersion = "8.4"
+		p.PHPVersion = defaultPHPVersion()
 	}
 	if p.ProjectDir == "" {
 		p.ProjectDir = filepath.Join(a.cfg.WebRoot, p.Domain, "htdocs")

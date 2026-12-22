@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -43,7 +44,11 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 		email := strings.TrimSpace(r.FormValue("email"))
 		if domain != "" && email != "" {
 			repair := a.removeBrokenNginxSSL(domain)
-			result, err = exec.Command("certbot", "--nginx", "-d", domain, "--email", email, "--agree-tos", "--non-interactive").CombinedOutput()
+			args := []string{"--nginx", "--cert-name", domain, "--renew-with-new-domains", "--email", email, "--agree-tos", "--non-interactive"}
+			for _, name := range certHostnames(domain, a.loadAliases(domain), net.LookupHost) {
+				args = append(args, "-d", name)
+			}
+			result, err = exec.Command("certbot", args...).CombinedOutput()
 			if err == nil {
 				a.audit("ssl.issue", "success", domain)
 			} else {
@@ -78,6 +83,41 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, "/ssl", http.StatusSeeOther)
+}
+
+// certHostnames lists the names one certificate should cover: the domain, plus
+// its www name and aliases when their DNS points at the same server. Nginx
+// serves all of them over HTTPS, so any name left out shows visitors a
+// certificate warning; but one name without working DNS would make Let's
+// Encrypt refuse the whole request.
+func certHostnames(domain string, aliases []string, lookup func(string) ([]string, error)) []string {
+	names := []string{domain}
+	main, err := lookup(domain)
+	if err != nil {
+		return names
+	}
+	same := map[string]bool{}
+	for _, ip := range main {
+		same[ip] = true
+	}
+	seen := map[string]bool{domain: true}
+	for _, name := range append([]string{"www." + domain}, aliases...) {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		ips, err := lookup(name)
+		if err != nil {
+			continue
+		}
+		for _, ip := range ips {
+			if same[ip] {
+				names = append(names, name)
+				break
+			}
+		}
+	}
+	return names
 }
 
 func (a *App) certExists(domain string) bool {

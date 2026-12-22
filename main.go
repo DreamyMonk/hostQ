@@ -167,14 +167,7 @@ func main() {
 			return
 		}
 	}
-	app.tpl = template.Must(template.New("hostq").Funcs(template.FuncMap{
-		"now":  time.Now,
-		"icon": icon,
-		"hasPrefix": func(s, prefix string) bool {
-			return strings.HasPrefix(s, prefix)
-		},
-		"humanBytes": humanSize,
-	}).Parse(layoutTemplate))
+	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates))
 
 	app.ensureSessionSecret()
 
@@ -191,6 +184,8 @@ func main() {
 	mux.HandleFunc("/backups", app.requireAuth(app.backups))
 	mux.HandleFunc("/files", app.requireAuth(app.files))
 	mux.HandleFunc("/file-edit", app.requireAuth(app.fileEdit))
+	mux.HandleFunc("/api/site-logs", app.requireAuth(app.apiSiteLogs))
+	mux.HandleFunc("/api/metrics", app.requireAuth(app.apiMetrics))
 	mux.HandleFunc("/api/dirs", app.requireAuth(app.apiDirs))
 	mux.HandleFunc("/databases", app.requireAuth(app.databases))
 	mux.HandleFunc("/wordpress", app.requireAuth(app.wordpress))
@@ -205,6 +200,7 @@ func main() {
 	mux.HandleFunc("/redis", app.requireAuth(app.requireAdminAllow(app.redis)))
 	mux.HandleFunc("/security", app.requireAuth(app.requireAdminAllow(app.security)))
 	mux.HandleFunc("/malfix", app.requireAuth(app.requireAdminAllow(app.malfix)))
+	mux.HandleFunc("/monitoring", app.requireAuth(app.requireAdminAllow(app.monitoring)))
 	mux.HandleFunc("/firewall", app.requireAuth(app.requireAdminAllow(app.firewall)))
 	mux.HandleFunc("/backup-storage", app.requireAuth(app.requireAdminAllow(app.backupStorage)))
 	mux.HandleFunc("/security-updates", app.requireAuth(app.requireAdminAllow(app.securityUpdates)))
@@ -272,6 +268,8 @@ func main() {
 	app.seedConfBackups()
 	app.nginxStartupHeal()
 
+	go app.runMetrics()
+
 	log.Printf("hostQ panel listening on http://%s", app.cfg.Addr)
 	log.Fatal(http.ListenAndServe(app.cfg.Addr, gzipMiddleware(securityHeaders(mux))))
 }
@@ -281,4 +279,23 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// templateFuncs are the helpers every page template can call.
+func templateFuncs() template.FuncMap {
+	return template.FuncMap{
+		"now":  time.Now,
+		"icon": icon,
+		"hasPrefix": func(s, prefix string) bool {
+			return strings.HasPrefix(s, prefix)
+		},
+		"humanBytes": humanSize,
+		"dict": func(kv ...interface{}) map[string]interface{} {
+			m := map[string]interface{}{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[fmt.Sprint(kv[i])] = kv[i+1]
+			}
+			return m
+		},
+	}
 }

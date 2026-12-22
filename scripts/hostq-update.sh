@@ -1,7 +1,7 @@
 #!/bin/bash
 # hostQ SSH updater. Usage:
 #   sudo hostq-update            # update to the latest GitHub release
-#   sudo hostq-update v0.15.0    # update to a specific release
+#   sudo hostq-update v0.15.1    # update to a specific release
 
 set -euo pipefail
 

@@ -283,7 +283,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 			return strings.Join(append(logs, "Failed: "+err.Error()), "\n"), err
 		}
 	}
-	a.writeNginxSite(p.Domain, p.Root, false, "8.4")
+	a.writeNginxSite(p.Domain, p.Root, false, defaultPHPVersion())
 	_ = exec.Command("chown", "-R", "www-data:www-data", filepath.Join(a.cfg.WebRoot, p.Domain)).Run()
 	a.audit("wordpress.install", "success", p.Domain)
 	logs = append(logs, "WordPress installed for "+p.Domain)
