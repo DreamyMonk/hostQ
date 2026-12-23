@@ -13,7 +13,7 @@ func (a *App) redis(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "redis", map[string]any{
-		"Title": "Redis",
+		"Title": "Redis Cache",
 		"Stats": a.redisStats(),
 	})
 }

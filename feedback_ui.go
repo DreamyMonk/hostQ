@@ -87,7 +87,7 @@ const feedbackTemplates = `
 
 {{define "ssl"}}
 <div class="page-head">
-  <div><h1>SSL Certificates</h1><p>Free certificates from Let's Encrypt. They renew by themselves.</p></div>
+  <div><h1>SSL/TLS Certificates</h1><p>Free certificates from Let's Encrypt. They renew by themselves.</p></div>
   <form method="post" action="/ssl" data-busy="Checking…"><button class="btn" name="action" value="renew">{{icon "refresh"}} Renew all that are due</button></form>
 </div>
 {{template "sslpanel" (dict "Domain" .Prefill "From" "" "Result" .SSLResult "NeedEmail" .NeedEmail "Certificates" .Certificates)}}
@@ -105,7 +105,7 @@ const feedbackTemplates = `
   function forget(id){ save(load().filter(function(j){ return j.id!==id; })); }
   function here(){ return location.pathname+location.search; }
   function el(tag,cls,parent,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; if(parent) parent.appendChild(e); return e; }
-  function buttons(f){ return Array.prototype.slice.call(f.querySelectorAll('button:not([type=button]),input[type=submit]')); }
+  function buttons(f){ return Array.prototype.filter.call(f.elements,function(x){ return x.type==='submit'; }); }
 
   function mark(f,b){
     f.dataset.running='1';

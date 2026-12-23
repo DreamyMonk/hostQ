@@ -23,7 +23,7 @@ func TestSwapScript(t *testing.T) {
 		{"has swap", "", header + "/dev/sda2 partition 1 0 -2\n", "20000", "0", false, true, false},
 		{"container", "", header, "20000", "0", true, true, false},
 		{"turned off", "0", header, "20000", "0", false, true, false},
-		{"disk nearly full", "", header, "3000", "0", false, false, false},
+		{"disk nearly full", "", header, "2000", "0", false, false, false},
 		{"swapon refused", "", header, "20000", "1", false, false, false},
 		{"bad size", "2G; id", header, "20000", "0", false, false, false},
 	} {

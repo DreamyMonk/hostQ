@@ -4,7 +4,7 @@ A lightweight hosting control panel for small VPS servers: one Go binary and one
 systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
 WordPress and backups from the browser.
 
-**Current release:** `v0.15.5` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.16.0` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -45,7 +45,7 @@ ssh root@your-server-ip
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.15.5 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --branch v0.16.0 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 ```
 
@@ -130,7 +130,7 @@ Visitor ──> Nginx :80/:443 ──┬──> PHP-FPM                         
 ### Turn it on
 
 **1. Install Apache.** Skip this if you installed with `HOSTQ_WITH_APACHE=true`.
-Either open **Services & Packages** in the panel and install
+Either open **Services** in the panel and install
 **Apache (hybrid backend)**, or run:
 
 ```bash
@@ -210,7 +210,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.15.5    # a specific release
+sudo hostq-update v0.16.0    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -267,6 +267,20 @@ Graphs cover the last hour, 24 hours, 7 days or 30 days, and start recording
 when the panel starts. Sites share PHP workers, so processor and memory use are
 only measured for the whole server.
 
+## Customers
+
+Open **Customers** in the panel to give somebody a login for their own websites.
+hostQ makes the password and shows it once. They sign in on the same page as you.
+
+| A customer can | A customer cannot |
+|---|---|
+| See status, visitors, usage and logs | See other websites or anything about the server |
+| Install HTTPS, turn page caching on or off | Open files, databases or WordPress tools |
+| Make a backup, change their own password | Restore, download or delete backups, or delete a website |
+
+Files, databases and WordPress stay with the administrator for now. All websites
+share one Linux user, so those tools could reach a neighbour's website.
+
 ## Backups
 
 Each site can be backed up by hand or on a daily, weekly or monthly schedule,
@@ -301,7 +315,7 @@ token it prints into hostQ.
 | `sudo hostq security` | Check Nginx, PHP and OpenSSL for known problems |
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
-| `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none |
+| `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
@@ -358,6 +372,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Area | Files |
 |---|---|
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `audit.go` |
+| Customers | `customers.go`, `customers_ui.go` |
 | Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `analytics.go` |
 | Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
 | Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
@@ -365,7 +380,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Backups | `backups.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
 | Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
-| Interface | `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
+| Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
 | Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
 | Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh` |

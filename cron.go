@@ -21,7 +21,7 @@ func (a *App) cron(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "cron", map[string]any{
-		"Title":  "Cron Manager",
+		"Title":  "Scheduled Tasks",
 		"Jobs":   a.listCronJobs(),
 		"Output": r.URL.Query().Get("output"),
 	})
@@ -138,7 +138,7 @@ func writeManagedCronJobs(jobs []CronJob) error {
 	var b strings.Builder
 	b.WriteString("SHELL=/bin/bash\n")
 	b.WriteString("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n")
-	b.WriteString("# Managed by hostQ. Edit from the Cron Manager.\n")
+	b.WriteString("# Managed by hostQ. Edit it on the Scheduled Tasks page.\n")
 	for _, job := range jobs {
 		if job.Source != "managed" {
 			continue

@@ -24,7 +24,7 @@ func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
 	}
 	site := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("site")))
 	a.render(w, "ssl", map[string]any{
-		"Title":        "SSL",
+		"Title":        "SSL/TLS Certificates",
 		"Certificates": a.listCertificates(),
 		"Sites":        a.listSites(),
 		"SSLResult":    sslResultFor(site),
@@ -98,7 +98,7 @@ func (a *App) issueCert(domain, email string) SSLResult {
 	res := SSLResult{Domain: domain, Title: "The certificate was not issued"}
 	if _, err := exec.LookPath("certbot"); err != nil {
 		res.Reason = "Certbot is not installed on this server."
-		res.Steps = []string{"Install Certbot on the Services & Packages page, then try again."}
+		res.Steps = []string{"Install Certbot on the Services page, then try again."}
 		return res
 	}
 	args := []string{"--nginx", "--cert-name", domain, "--renew-with-new-domains", "--agree-tos"}

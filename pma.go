@@ -266,7 +266,7 @@ func (a *App) ensurePMAControlStorage() error {
 
 // ensurePMASnippet writes /etc/nginx/snippets/hostq-pma.conf when missing.
 // install.sh wrote this on first boot, but operators who install phpMyAdmin
-// later (via the Services & Packages page or apt directly) won't get the
+// later (via the Services page or apt directly) won't get the
 // snippet automatically — and without the snippet every /phpmyadmin/ request
 // 404s.
 //

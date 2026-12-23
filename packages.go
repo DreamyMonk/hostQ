@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"sort"
 	"strings"
 )
 
@@ -124,13 +123,7 @@ func (a *App) listPackagesInfo() []PackageInfo {
 		}
 		out = append(out, info)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Group != out[j].Group {
-			return out[i].Group < out[j].Group
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out
+	return out // in the order above: web server, database, PHP, then the rest
 }
 
 func (a *App) findPackageDef(id string) (PackageDef, bool) {

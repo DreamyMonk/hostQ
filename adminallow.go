@@ -37,6 +37,7 @@ var adminScopePrefixes = []string{
 	"/security",
 	"/malfix",
 	"/account",
+	"/customers",
 	"/audit",
 	"/php",
 	"/redis",

@@ -6,7 +6,7 @@ const monitorTemplates = `
 {{define "ufwcard"}}
 <div class="card">
   <div class="toolbar" style="margin:0 0 6px">
-    <h2 style="margin:0">{{icon "lock"}} Ports {{if .Installed}}{{if .Active}}<span class="badge ok">{{icon "check"}} firewall on</span>{{else}}<span class="badge bad">{{icon "alert"}} firewall off</span>{{end}}{{end}}</h2>
+    <h2 style="margin:0">Open ports {{if .Installed}}{{if .Active}}<span class="badge ok">{{icon "check"}} firewall on</span>{{else}}<span class="badge bad">{{icon "alert"}} firewall off</span>{{end}}{{end}}</h2>
     {{if not .Installed}}
       <form method="post" action="/firewall"><button class="btn primary" name="action" value="ufw-install">{{icon "download"}} Install firewall</button></form>
     {{else if .Active}}
@@ -32,9 +32,9 @@ const monitorTemplates = `
     </tbody>
   </table>
   </div>
-  <div class="grid-2" style="margin-top:16px">
+  <div class="actions" style="margin-top:16px"><button type="button" class="btn primary" onclick="openModal('m-port')">{{icon "plus"}} Open a port</button><button type="button" class="btn" onclick="openModal('m-block')">{{icon "x"}} Block an address</button></div>
+  <div class="modal-bg" id="m-port"><div class="modal"><h3>Open a port</h3><p class="muted">Lets traffic from the internet reach a service on this server.</p>
     <form method="post" action="/firewall">
-      <h3>Open a port</h3>
       <div class="row">
         <div class="field"><label for="fw-port">Port or range</label><input class="input" id="fw-port" name="port" placeholder="3306 or 6000-6010" required></div>
         <div class="field"><label for="fw-proto">Protocol</label><select class="input" id="fw-proto" name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
@@ -43,15 +43,16 @@ const monitorTemplates = `
         <div class="field"><label for="fw-from">Only from this IP (optional)</label><input class="input" id="fw-from" name="from" placeholder="Anyone"></div>
         <div class="field"><label for="fw-note">Note (optional)</label><input class="input" id="fw-note" name="comment" maxlength="60"></div>
       </div>
-      <button class="btn primary" name="action" value="ufw-open">{{icon "check"}} Open port</button>
+      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-port')">Cancel</button><button class="btn primary" name="action" value="ufw-open">Open port</button></div>
     </form>
+  </div></div>
+  <div class="modal-bg" id="m-block"><div class="modal"><h3>Block an address</h3><p class="muted">Stops an address from reaching this server at all.</p>
     <form method="post" action="/firewall">
-      <h3>Block an IP address</h3>
       <div class="field"><label for="fw-ip">IP address or range</label><input class="input" id="fw-ip" name="ip" placeholder="203.0.113.7 or 203.0.113.0/24" required></div>
-      <button class="btn danger" name="action" value="ufw-block">{{icon "x"}} Block</button>
       <p class="muted" style="margin-top:8px">Blocks every port for that address. If your sites are behind Cloudflare, block visitors in Cloudflare instead, because the server only sees Cloudflare's addresses.</p>
+      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-block')">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
     </form>
-  </div>
+  </div></div>
   {{else}}<p class="muted" style="margin:0">The ufw firewall is not installed on this server.</p>{{end}}
 </div>
 {{end}}
@@ -129,8 +130,9 @@ const monitorTemplates = `
 
 {{define "monitoring"}}
 <div class="page-head">
-  <div><h1>{{icon "activity"}} Monitoring</h1><p>Processor, memory, load and disk for the whole server, recorded every minute.</p></div>
+  <div><h1>Monitoring</h1><p>The whole server, recorded every minute.</p></div>
 </div>
+{{if .NoSwap}}{{template "noswap"}}{{end}}
 {{template "graphs" (dict "Domain" "")}}
 <div class="grid-2 srv">
   <div class="pk-box"><div class="pk-box-h">Server details</div><div class="pk-box-b"><table class="kv"><tbody>{{range .Machine}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</tbody></table></div></div>

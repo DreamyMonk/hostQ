@@ -36,7 +36,7 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 		return "Invalid domain", fmt.Errorf("invalid domain")
 	}
 	if !composerAvailable() {
-		return "Composer is not installed. Install it from Services & Packages first.", fmt.Errorf("composer missing")
+		return "Composer is not installed. Install it on the Services page first.", fmt.Errorf("composer missing")
 	}
 	if !phpVersionRe.MatchString(p.PHPVersion) {
 		p.PHPVersion = defaultPHPVersion()

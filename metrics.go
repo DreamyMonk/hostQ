@@ -391,6 +391,14 @@ func parseCPULine(line string) (busy, total float64) {
 }
 
 func (a *App) monitoring(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		if r.FormValue("action") == "swap" {
+			a.addSwap(w, r)
+			return
+		}
+		http.Redirect(w, r, "/monitoring", http.StatusSeeOther)
+		return
+	}
 	machine, software := a.serverFacts()
-	a.render(w, "monitoring", map[string]any{"Title": "Monitoring", "Sites": a.listSites(), "Machine": machine, "Software": software})
+	a.render(w, "monitoring", map[string]any{"Title": "Monitoring", "Sites": a.listSites(), "Machine": machine, "Software": software, "NoSwap": swapMissing()})
 }

@@ -122,7 +122,13 @@ func (a *App) sign(value string) string {
 }
 
 func (a *App) sessionCookie(username string) *http.Cookie {
-	payload := fmt.Sprintf("%s:%d:%s", username, time.Now().Add(24*time.Hour).Unix(), randomToken())
+	return a.signedSession(username, randomToken())
+}
+
+// signedSession makes a session whose last part says whose it is: customer
+// sessions carry a customerTag, the admin's a random token.
+func (a *App) signedSession(username, tag string) *http.Cookie {
+	payload := fmt.Sprintf("%s:%d:%s", username, time.Now().Add(24*time.Hour).Unix(), tag)
 	return &http.Cookie{
 		Name:     "hostq_session",
 		Value:    base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + a.sign(payload),
@@ -158,18 +164,45 @@ func (a *App) verifySession(r *http.Request) bool {
 	return err == nil && time.Now().Unix() < expires
 }
 
+// sessionFields returns the parts of a session cookie without checking them;
+// verifySession does that.
+func sessionFields(r *http.Request) []string {
+	cookie, err := r.Cookie("hostq_session")
+	if err != nil {
+		return nil
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.Split(cookie.Value, ".")[0])
+	if err != nil {
+		return nil
+	}
+	return strings.Split(string(raw), ":")
+}
+
 func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.verifySession(r) {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		if a.lockedForUpdate(w, r) {
+		// From here on a customer can only reach customerPortal, never the
+		// admin handler of this route.
+		handler := next
+		if c, isCustomer, valid := a.sessionCustomer(r); isCustomer {
+			if !valid {
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return
+			}
+			if a.updateState().Running() {
+				http.Error(w, "The control panel is being updated. Your websites stay online. Try again in a few minutes.", http.StatusServiceUnavailable)
+				return
+			}
+			handler = func(w http.ResponseWriter, r *http.Request) { a.customerPortal(w, r, c) }
+		} else if a.lockedForUpdate(w, r) {
 			return
 		}
 		if r.Method == http.MethodPost {
 			// Counted, so that an update cannot interrupt it.
-			run := counted(next)
+			run := counted(handler)
 			if r.Header.Get(jobHeader) != "" {
 				runAsJob(w, r, run)
 				return
@@ -177,7 +210,7 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			run(w, r)
 			return
 		}
-		next(w, r)
+		handler(w, r)
 	}
 }
 
@@ -193,6 +226,14 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	username := r.FormValue("username")
 	password := r.FormValue("password")
+	if c, ok := a.findCustomer(strings.ToLower(strings.TrimSpace(username))); ok && username != account.Username {
+		if bcrypt.CompareHashAndPassword([]byte(c.PasswordHash), []byte(password)) == nil {
+			http.SetCookie(w, a.signedSession(c.Username, a.customerTag(c)))
+			a.audit("auth.login", "success", c.Username+" (customer)")
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+	}
 	if username != account.Username || bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(password)) != nil {
 		a.audit("auth.login", "failure", username)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Wrong username or password.", "Username": username, "Host": r.Host})

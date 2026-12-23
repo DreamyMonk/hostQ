@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestLayoutTemplateParses(t *testing.T) {
-	if _, err := template.New("hostq-test").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates); err != nil {
+	if _, err := template.New("hostq-test").Funcs(templateFuncs()).Parse(uiTemplates); err != nil {
 		t.Fatalf("layout template must parse: %v", err)
 	}
 }
@@ -77,6 +78,38 @@ func TestPanelIncludesCoreHostingModules(t *testing.T) {
 	for _, needle := range required {
 		if !strings.Contains(source, needle) {
 			t.Fatalf("panel missing %q", needle)
+		}
+	}
+}
+
+// A form inside a form is dropped by browsers, which silently disconnects the
+// buttons after it.
+func TestNoNestedForms(t *testing.T) {
+	for _, def := range strings.Split(layoutTemplate+monitorTemplates+feedbackTemplates, "{{define ")[1:] {
+		depth := 0
+		for _, part := range strings.SplitAfter(def, ">") {
+			if strings.Contains(part, "<form") {
+				depth++
+			}
+			if strings.Contains(part, "</form>") {
+				depth--
+			}
+			if depth > 1 {
+				t.Fatalf("nested form in %.40q near %q", def, part)
+			}
+		}
+	}
+}
+
+func TestStylesCoverToolIcons(t *testing.T) {
+	for _, m := range regexp.MustCompile(`{{tico "([a-z]+)"}}`).FindAllStringSubmatch(layoutTemplate, -1) {
+		if toolIcons[m[1]] == "" {
+			t.Errorf("no tool icon %q", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`{{icon "([a-zA-Z]+)"}}`).FindAllStringSubmatch(layoutTemplate+monitorTemplates+feedbackTemplates+updateTemplates, -1) {
+		if lucideIcons[m[1]] == "" {
+			t.Errorf("no icon %q", m[1])
 		}
 	}
 }

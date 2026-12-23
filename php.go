@@ -15,7 +15,7 @@ func (a *App) php(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "php", map[string]any{
-		"Title": "PHP",
+		"Title": "PHP Versions",
 		"PHP":   a.listPHP(),
 		"Sites": a.listSites(),
 	})
@@ -54,7 +54,7 @@ func (a *App) phpAction(w http.ResponseWriter, r *http.Request) {
 	msg, status := domain+" now runs on PHP "+version+".", "success"
 	var err error
 	if _, statErr := os.Stat("/usr/sbin/php-fpm" + version); statErr != nil {
-		err = errors.New("PHP " + version + " is not installed. Install it on the Services & Packages page first")
+		err = errors.New("PHP " + version + " is not installed. Install it on the Services page first")
 	} else {
 		err = a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
 	}

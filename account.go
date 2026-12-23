@@ -207,7 +207,7 @@ func (a *App) account(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, _ := a.readAccount()
 	a.render(w, "account", map[string]any{
-		"Title":     "Account",
+		"Title":     "Account & Access",
 		"Account":   acc,
 		"Output":    r.URL.Query().Get("output"),
 		"PanelHost": a.loadPanelHostState(),
@@ -297,5 +297,5 @@ func (a *App) auditLog(w http.ResponseWriter, r *http.Request) {
 			Status: row["status"], Target: row["target"],
 		})
 	}
-	a.render(w, "audit", map[string]any{"Title": "Audit Log", "Entries": entries})
+	a.render(w, "audit", map[string]any{"Title": "Activity Log", "Entries": entries})
 }

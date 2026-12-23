@@ -2,7 +2,7 @@
 # hostQ updater. Runs only when someone asks for it: from the console, or with
 # the Update button in the panel. Usage:
 #   sudo hostq-update            # update to the latest GitHub release
-#   sudo hostq-update v0.15.5    # update to a specific release
+#   sudo hostq-update v0.16.0    # update to a specific release
 #   --yes skips the question (the panel has already asked it).
 #
 # The new version is built before anything is replaced. If it does not start,

@@ -181,9 +181,13 @@ func main() {
 				os.Exit(1)
 			}
 			return
+		default:
+			// Never fall through to starting a second panel.
+			fmt.Fprintf(os.Stderr, "hostq %s does not know the command %q.\nIf it is a new one, update first: sudo hostq-update\n", panelVersion, os.Args[1])
+			os.Exit(2)
 		}
 	}
-	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates))
+	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(uiTemplates))
 
 	app.ensureSessionSecret()
 
@@ -212,6 +216,7 @@ func main() {
 	// optional IP allowlist (managed on /account) also gates them.
 	mux.HandleFunc("/cron", app.requireAuth(app.requireAdminAllow(app.cron)))
 	mux.HandleFunc("/services", app.requireAuth(app.requireAdminAllow(app.services)))
+	mux.HandleFunc("/customers", app.requireAuth(app.requireAdminAllow(app.customers)))
 	mux.HandleFunc("/account", app.requireAuth(app.requireAdminAllow(app.account)))
 	mux.HandleFunc("/audit", app.requireAuth(app.requireAdminAllow(app.auditLog)))
 	mux.HandleFunc("/redis", app.requireAuth(app.requireAdminAllow(app.redis)))
@@ -305,6 +310,7 @@ func templateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"now":  time.Now,
 		"icon": icon,
+		"tico": toolIcon,
 		"hasPrefix": func(s, prefix string) bool {
 			return strings.HasPrefix(s, prefix)
 		},

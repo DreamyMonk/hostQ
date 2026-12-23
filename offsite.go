@@ -481,7 +481,7 @@ func rcloneInstalled() bool {
 
 func (a *App) rclone(timeout time.Duration, args ...string) (string, error) {
 	if !rcloneInstalled() {
-		return "", errors.New("rclone is not installed — install it from Services & Packages")
+		return "", errors.New("rclone is not installed. Install it on the Services page")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()

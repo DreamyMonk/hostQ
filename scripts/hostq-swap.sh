@@ -13,7 +13,7 @@ SIZE_MB="${1:-2048}"
 FILE="/hostq.swap"
 FSTAB="/etc/fstab"
 SWAPS="/proc/swaps"
-RESERVE_MB=2048 # keep this much disk space free
+RESERVE_MB=1024 # keep this much disk space free
 
 if [[ ! "$SIZE_MB" =~ ^[0-9]{1,6}$ ]]; then
   echo "The swap size must be a number of MB, such as 2048." >&2
@@ -41,6 +41,11 @@ fi
 old_mb=0
 [[ ! -f "$FILE" ]] || old_mb="$(du -m "$FILE" | cut -f1)"
 free_mb="$(df -Pm "$(dirname "$FILE")" | awk 'NR==2 {print $4}')"
+# On a small disk, 1 GB of swap is still far better than none.
+if ((SIZE_MB > 1024 && free_mb + old_mb < SIZE_MB + RESERVE_MB && free_mb + old_mb >= 1024 + RESERVE_MB)); then
+  echo "Only ${free_mb} MB of disk space is free, so the swap file gets 1024 MB."
+  SIZE_MB=1024
+fi
 if ((free_mb + old_mb < SIZE_MB + RESERVE_MB)); then
   echo "Not enough disk space for ${SIZE_MB} MB of swap: ${free_mb} MB is free and ${RESERVE_MB} MB must stay free. Nothing was changed." >&2
   exit 1
@@ -50,22 +55,25 @@ undo() {
   local code=$?
   trap - EXIT
   if [[ $code -ne 0 ]]; then
+    [[ ! -s "$ERRORS" ]] || cat "$ERRORS" >&2
     swapoff "$FILE" 2>/dev/null || true
     rm -f "$FILE"
     echo "The swap file could not be created. Nothing was changed." >&2
   fi
+  rm -f "$ERRORS"
   exit "$code"
 }
+ERRORS="$(mktemp)"
 trap undo EXIT
 
 rm -f "$FILE"
 # Swap can hold passwords from memory, so only root may read it.
 umask 077
-fallocate -l "${SIZE_MB}M" "$FILE" 2>/dev/null || dd if=/dev/zero of="$FILE" bs=1M count="$SIZE_MB" status=none
+fallocate -l "${SIZE_MB}M" "$FILE" 2>"$ERRORS" || dd if=/dev/zero of="$FILE" bs=1M count="$SIZE_MB" status=none
 chmod 0600 "$FILE"
 mkswap "$FILE" >/dev/null
 # Some filesystems refuse a file made with fallocate; a written-out one works.
-if ! swapon "$FILE" 2>/dev/null; then
+if ! swapon "$FILE" 2>"$ERRORS"; then
   rm -f "$FILE"
   dd if=/dev/zero of="$FILE" bs=1M count="$SIZE_MB" status=none
   chmod 0600 "$FILE"

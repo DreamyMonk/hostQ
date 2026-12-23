@@ -71,7 +71,7 @@ func TestReleases(t *testing.T) {
 }
 
 func updateTestApp(t *testing.T) *App {
-	tpl := template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates))
+	tpl := template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(uiTemplates))
 	return &App{cfg: Config{NginxSitesDir: t.TempDir(), DataDir: t.TempDir(), WebRoot: t.TempDir(), JWTSecret: "x"}, cache: newMemCache(), tpl: tpl}
 }
 

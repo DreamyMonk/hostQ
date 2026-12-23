@@ -20,11 +20,12 @@ func (a *App) dashboard(w http.ResponseWriter, _ *http.Request) {
 	sites := a.listSites()
 	services := a.listServices()
 	a.render(w, "dashboard", map[string]any{
-		"Title":    "Dashboard",
+		"Title":    "Home",
 		"Sites":    sites,
 		"Services": services,
 		"Stats":    a.systemStats(),
 		"Stack":    stackPeek(a),
+		"NoSwap":   swapMissing(),
 	})
 }
 
@@ -32,7 +33,7 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
 		if !domainRe.MatchString(domain) {
-			a.render(w, "sites", map[string]any{"Title": "Sites", "Sites": a.listSites(), "Error": "Invalid domain"})
+			a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.listSites(), "Error": "Invalid domain"})
 			return
 		}
 		root := filepath.Join(a.cfg.WebRoot, domain, "htdocs")
@@ -49,7 +50,7 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."), http.StatusSeeOther)
 		return
 	}
-	a.render(w, "sites", map[string]any{"Title": "Sites", "Sites": a.listSites()})
+	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.listSites()})
 }
 
 // docrootRe accepts a relative path under the site's parent like "htdocs",
@@ -158,8 +159,16 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	if tab == "" {
 		tab = "overview"
 	}
+	if tab == "backups" {
+		target := "/backups?site=" + queryEscape(site.Domain)
+		if out := r.URL.Query().Get("output"); out != "" {
+			target += "&output=" + queryEscape(out)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
 	data := map[string]any{
-		"Title":    "Manage " + site.Domain,
+		"Title":    site.Domain,
 		"Site":     site,
 		"Tab":      tab,
 		"Output":   r.URL.Query().Get("output"),
@@ -196,7 +205,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		hue, letter := siteIdentity(site.Domain)
 		data["HeroHue"] = hue
 		data["HeroLetter"] = letter
-		data["ServerHostname"] = a.systemStats().Hostname
+		data["Health"] = a.siteHealth(site)
 	}
 	switch tab {
 	case "database":
@@ -237,9 +246,6 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["Certificates"] = a.listCertificates()
 		data["SSLResult"] = sslResultFor(site.Domain)
 		data["NeedEmail"] = !letsEncryptAccount()
-	case "backups":
-		data["Backups"] = a.listBackups(site.Domain)
-		data["Policy"] = a.backupPolicy(site.Domain)
 	case "php":
 		data["PHP"] = a.listPHP()
 		data["PHPExtensions"] = phpExtensions(site.PHPVersion)
@@ -325,7 +331,7 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "backend-apache":
 		if !apacheInstalled() {
-			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Install Apache from Services & Packages first."), http.StatusSeeOther)
+			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Install Apache on the Services page first."), http.StatusSeeOther)
 			return
 		}
 		if err := a.ensureApacheHybrid(); err != nil {
@@ -425,6 +431,7 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		// Remove the source-of-truth record and the good-config backup so the
 		// site isn't resurrected by a rebuild/self-heal after deletion.
 		a.removeSiteMeta(domain)
+		a.forgetCustomerSite(domain)
 		_ = os.Remove(filepath.Join(a.nginxConfBackupDir(), domain))
 		// Tear down the Apache backend + persisted backend choice, if any.
 		a.removeApacheSite(domain)
@@ -729,6 +736,10 @@ func (a *App) listSites() []Site {
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),
 			HeroHue: hue, HeroLetter: letter,
 		})
+		if size := int64(metrics.size(domain)); size > 0 {
+			last := &sites[len(sites)-1]
+			last.SizeBytes, last.SizeHuman = size, humanSize(size)
+		}
 	}
 	sort.Slice(sites, func(i, j int) bool { return sites[i].Domain < sites[j].Domain })
 	a.cache.set("sites", sites, 3*time.Second)

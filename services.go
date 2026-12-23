@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// services renders the unified Services & Packages page. Every entry in
+// services renders the unified Services page. Every entry in
 // managedPackages() shows up here with the right action set based on its
 // current state (not installed → Install; installed + has service → start/
 // stop/restart + Uninstall; installed + no service → Uninstall only).
@@ -16,7 +16,7 @@ func (a *App) services(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.render(w, "services", map[string]any{
-		"Title":    "Services & Packages",
+		"Title":    "Services",
 		"Services": a.listManagedUnits(),
 	})
 }
