@@ -108,8 +108,11 @@ func TestCustomerCannotTouchOtherSites(t *testing.T) {
 func TestCustomerPagesShowNothingElse(t *testing.T) {
 	a, c := customerTestApp(t)
 	cookie := a.signedSession(c.Username, a.customerTag(c))
-	for _, p := range []string{"/", "/account", "/site?domain=mine.com", "/site?domain=mine.com&tab=ssl", "/site?domain=mine.com&tab=backups", "/site?domain=mine.com&tab=cache",
-		"/site?domain=mine.com&tab=analytics", "/site?domain=mine.com&tab=usage", "/site?domain=mine.com&tab=logs", "/site?domain=mine.com&tab=nginx"} {
+	if w, _ := ask(a, cookie, "GET", "/site?domain=mine.com&tab=nginx", nil); w.Code != http.StatusSeeOther {
+		t.Errorf("the web server page opens without website tools: %d", w.Code)
+	}
+	for _, p := range []string{"/account", "/site?domain=mine.com", "/site?domain=mine.com&tab=ssl", "/site?domain=mine.com&tab=backups", "/site?domain=mine.com&tab=cache",
+		"/site?domain=mine.com&tab=analytics", "/site?domain=mine.com&tab=usage", "/site?domain=mine.com&tab=logs", "/site?domain=mine.com&tab=unknown"} {
 		w, _ := ask(a, cookie, "GET", p, nil)
 		body := w.Body.String()
 		if w.Code != 200 || !strings.Contains(body, "</html>") {
@@ -132,7 +135,7 @@ func TestCustomerSessions(t *testing.T) {
 			t.Errorf("%s: code %d, admin %v", name, w.Code, admin)
 		}
 	}
-	if w, _ := ask(a, good, "GET", "/", nil); w.Code != 200 {
+	if w, _ := ask(a, good, "GET", "/account", nil); w.Code != 200 {
 		t.Fatalf("a good session: %d", w.Code)
 	}
 	signedOut("unknown customer", a.signedSession("ghost", a.customerTag(c)))

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,7 +14,7 @@ import (
 	"time"
 )
 
-const hostqCronFile = "/etc/cron.d/hostq-user-jobs"
+var hostqCronFile = "/etc/cron.d/hostq-user-jobs"
 
 var (
 	cronPartRe = regexp.MustCompile(`^(?:\*|(\d{1,2})(?:-(\d{1,2}))?)(?:/(\d{1,2}))?$`)
@@ -39,18 +40,12 @@ func (a *App) cronAction(w http.ResponseWriter, r *http.Request) {
 	output := ""
 	switch action {
 	case "create":
-		job := CronJob{
-			ID:       fmt.Sprintf("%d", time.Now().UnixNano()),
-			Name:     cleanCronName(r.FormValue("name")),
-			Schedule: cleanCronSchedule(r.FormValue("minute"), r.FormValue("hour"), r.FormValue("day"), r.FormValue("month"), r.FormValue("weekday")),
-			User:     cleanCronUser(r.FormValue("user")),
-			Command:  cleanCronCommand(r.FormValue("command")),
-			Source:   "managed",
-		}
-		if job.Name == "" || job.Command == "" || job.Schedule == "" {
-			output = "Failed: a task needs a name, a command, and a valid schedule. Minutes go from 0 to 59, hours 0 to 23, days 1 to 31, months 1 to 12, weekdays 0 to 7."
+		job, err := cronJobFrom(r)
+		if err != nil {
+			output = "Failed: " + err.Error()
 			break
 		}
+		job.User = cleanCronUser(r.FormValue("user"))
 		if err := a.addCronJob(job); err != nil {
 			output = "Cron save failed: " + err.Error()
 		} else {
@@ -145,11 +140,39 @@ func (a *App) addCronJob(job CronJob) error {
 	return editCronJobs(func(jobs []CronJob) []CronJob { return append(jobs, job) })
 }
 
+// maxCronCommand: cron gives up on the whole file at a line of about 1000.
+const maxCronCommand = 800
+
+// cronJobFrom reads a new task from a form, without its user.
+func cronJobFrom(r *http.Request) (CronJob, error) {
+	job := CronJob{
+		ID:       fmt.Sprintf("%d", time.Now().UnixNano()),
+		Name:     cleanCronName(r.FormValue("name")),
+		Schedule: cleanCronSchedule(r.FormValue("minute"), r.FormValue("hour"), r.FormValue("day"), r.FormValue("month"), r.FormValue("weekday")),
+		Command:  cleanCronCommand(r.FormValue("command")),
+		Source:   "managed",
+	}
+	if job.Name == "" || job.Command == "" || job.Schedule == "" {
+		return job, errors.New("a task needs a name, a command, and a valid schedule. Minutes go from 0 to 59, hours 0 to 23, days 1 to 31, months 1 to 12, weekdays 0 to 7")
+	}
+	if len(strings.ReplaceAll(job.Command, "%", `\%`)) > maxCronCommand || len(job.Name) > 60 {
+		return job, errors.New("the command is too long. Put it in a script and run that")
+	}
+	return job, nil
+}
+
 func (a *App) deleteCronJob(id string) error {
+	return dropCronJobs(func(job CronJob) bool { return job.ID == id })
+}
+
+func dropCronJobs(gone func(CronJob) bool) error {
+	if !fileExists(hostqCronFile) {
+		return nil
+	}
 	return editCronJobs(func(jobs []CronJob) []CronJob {
 		kept := []CronJob{}
 		for _, job := range jobs {
-			if job.ID != id {
+			if !gone(job) {
 				kept = append(kept, job)
 			}
 		}
@@ -235,9 +258,12 @@ func cleanCronUser(value string) string {
 
 func cleanCronCommand(value string) string {
 	value = strings.TrimSpace(value)
-	value = strings.ReplaceAll(value, "\r", "")
-	value = strings.ReplaceAll(value, "\n", "")
-	return value
+	return strings.Map(func(c rune) rune {
+		if c < ' ' && c != '\t' || c == 0x7f {
+			return -1
+		}
+		return c
+	}, value)
 }
 
 // cronJobOf reports whether a task belongs to a website: its command names the

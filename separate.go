@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -51,10 +53,32 @@ func poolPath(phpVersion, domain string) string {
 	return filepath.Join("/etc/php", phpVersion, "fpm/pool.d", "hostq-"+domain+".conf")
 }
 
+// poolWorkers is how many visitors PHP answers at once for one separated website.
+// Each website has its own limit, so that none can take the place of another.
+func poolWorkers(memMB int) int {
+	if memMB <= 0 {
+		return 5
+	}
+	return minInt(maxInt(memMB/450, 2), 5)
+}
+
+// sharedLimitRe finds the limit that an earlier beta set for all websites
+// together. On a small server it left some of them without PHP.
+var sharedLimitRe = regexp.MustCompile(`(?m)^\[global\]\nprocess\.max = \d+\n`)
+
+func dropSharedLimit(phpVersion string) {
+	pool, _, _ := phpTuneFiles(phpVersion)
+	if text := readServer(pool); strings.Contains(text, tuneMark) && sharedLimitRe.MatchString(text) {
+		if err := writeFileAtomic(onServer(pool), []byte(sharedLimitRe.ReplaceAllString(text, "")), 0644); err != nil {
+			log.Printf("shared PHP limit: %v", err)
+		}
+	}
+}
+
 // poolConf starts PHP only when a visitor comes, so that a separated website
 // that is idle costs no memory.
-func poolConf(domain, phpVersion, user string) string {
-	return fmt.Sprintf(`; hostQ managed: %s runs as its own user.
+func poolConf(domain, phpVersion, user string, workers int, extensions ...string) string {
+	conf := fmt.Sprintf(`; hostQ managed: %s runs as its own user.
 [%s]
 user = %s
 group = %s
@@ -63,10 +87,19 @@ listen.owner = www-data
 listen.group = www-data
 listen.mode = 0660
 pm = ondemand
-pm.max_children = 5
-pm.process_idle_timeout = 20s
+pm.max_children = %d
+pm.process_idle_timeout = 10s
 pm.max_requests = 500
-`, domain, user, user, user, phpSocket(phpVersion, user))
+; Compiled PHP is kept in memory that all websites share. This makes PHP check
+; that the website may read a file before it uses the stored copy.
+php_admin_value[opcache.validate_permission] = 1
+`, domain, user, user, user, phpSocket(phpVersion, user), workers)
+	for _, name := range extensions {
+		if phpExtRe.MatchString(name) {
+			conf += "php_admin_value[extension] = " + name + ".so\n"
+		}
+	}
+	return conf
 }
 
 // ensurePool makes sure that a separated website's user and PHP pool exist
@@ -81,7 +114,7 @@ func (a *App) ensurePool(m SiteMeta) error {
 		}
 	}
 	sock := phpSocket(m.PHPVersion, m.User)
-	path, want := poolPath(m.PHPVersion, m.Domain), poolConf(m.Domain, m.PHPVersion, m.User)
+	path, want := poolPath(m.PHPVersion, m.Domain), poolConf(m.Domain, m.PHPVersion, m.User, poolWorkers(serverMemMB()), a.loadedExtensions(m)...)
 	old, err := os.ReadFile(path)
 	if err == nil && string(old) == want && pathTaken(sock) {
 		return nil
@@ -92,13 +125,22 @@ func (a *App) ensurePool(m SiteMeta) error {
 	if err := writeFileAtomic(path, []byte(want), 0644); err != nil {
 		return err
 	}
+	// A pool that worked before comes back when the new one is refused.
+	undo := func() {
+		if err == nil {
+			_ = writeFileAtomic(path, old, 0644)
+		} else {
+			_ = os.Remove(path)
+		}
+	}
+	dropSharedLimit(m.PHPVersion)
 	unit := "php" + m.PHPVersion + "-fpm"
 	if err := testServiceConfig(unit); err != nil {
-		_ = os.Remove(path)
+		undo()
 		return err
 	}
 	if out, err := exec.Command("systemctl", "reload-or-restart", unit).CombinedOutput(); err != nil {
-		_ = os.Remove(path)
+		undo()
 		_ = exec.Command("systemctl", "restart", unit).Run()
 		return commandError(out, err)
 	}
@@ -134,6 +176,9 @@ func (a *App) separateSite(site Site, on bool) error {
 	}
 	if on == (m.User != "") {
 		return nil
+	}
+	if !on && len(a.fileUsers(site.Domain)) > 0 {
+		return errors.New("delete the SFTP logins of this website first")
 	}
 	top := filepath.Join(a.cfg.WebRoot, site.Domain)
 	if on {
@@ -203,6 +248,8 @@ func (a *App) removeSiteUser(domain string) {
 		return
 	}
 	a.dropPools(domain, "")
+	// One task of a user that is gone makes cron ignore the whole file.
+	_ = dropCronJobs(func(j CronJob) bool { return j.User == name })
 	_ = exec.Command("pkill", "-KILL", "-u", name).Run()
 	_ = os.RemoveAll(webHomeOf(name))
 	_ = exec.Command("userdel", name).Run()
@@ -215,7 +262,7 @@ func (a *App) moveCronJobs(domain, from, to string) {
 	}
 	_ = editCronJobs(func(jobs []CronJob) []CronJob {
 		for i := range jobs {
-			if jobs[i].User == from && cronJobOf(jobs[i], domain) {
+			if jobs[i].User == from && (strings.HasPrefix(from, siteUserPrefix) || cronJobOf(jobs[i], domain)) {
 				jobs[i].User = to
 			}
 		}
@@ -317,6 +364,9 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 	real, err := a.realPath(base)
 	if err != nil {
 		return err
+	}
+	if top, err := filepath.EvalSymlinks(siteTop(base)); runnerName(base) != "" && (err != nil || real != top && !strings.HasPrefix(real, top+string(os.PathSeparator))) {
+		return errors.New("this link leads out of the website")
 	}
 	if err := giveToSite(real); err != nil {
 		return err

@@ -27,6 +27,9 @@ func setScriptRule(w http.ResponseWriter, source string) {
 }
 
 func (a *App) writePage(w http.ResponseWriter, data map[string]any) error {
+	if v := data["View"]; v != "login" && v != "updating" {
+		data["Nav"] = buildNav(data)
+	}
 	var page bytes.Buffer
 	if err := a.tpl.ExecuteTemplate(&page, "layout", data); err != nil {
 		return err

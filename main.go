@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -158,6 +159,15 @@ func main() {
 			fmt.Println("Apache is ready on " + apacheBackendAddr + " behind Nginx.")
 			fmt.Println("Switch a site over in the panel: open the site > Nginx > Switch to Apache (.htaccess).")
 			return
+		case "update-rclone":
+			// Explicit only: replaces a version that Cloudflare R2 refuses.
+			msg, err := app.updateRclone()
+			if err != nil {
+				fmt.Println("rclone was not updated: " + err.Error())
+				os.Exit(1)
+			}
+			fmt.Println(msg)
+			return
 		case "allowlist-off":
 			list := app.loadAdminAllowlist()
 			list.Enabled = false
@@ -225,6 +235,7 @@ func main() {
 	app.tpl = template.Must(parsePages())
 
 	app.ensureSessionSecret()
+	crashes.file = filepath.Join(app.cfg.DataDir, "crashes.json")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.requireAuth(app.dashboard))
@@ -235,9 +246,9 @@ func main() {
 	mux.HandleFunc("/sites/add", app.requireAuth(app.siteAdd))
 	mux.HandleFunc("/site", app.requireAuth(app.siteManager))
 	mux.HandleFunc("/site-action", app.requireAuth(app.siteAction))
+	mux.HandleFunc("/site-tool", app.requireAuth(app.siteTool))
 	mux.HandleFunc("/site-doctor", app.requireAuth(app.siteDoctor))
 	mux.HandleFunc("/site-nginx", app.requireAuth(app.siteNginx))
-	mux.HandleFunc("/site-php-ext", app.requireAuth(app.sitePhpExt))
 	mux.HandleFunc("/backups", app.requireAuth(app.backups))
 	mux.HandleFunc("/files", app.requireAuth(app.files))
 	mux.HandleFunc("/file-edit", app.requireAuth(app.fileEdit))
@@ -268,8 +279,9 @@ func main() {
 	mux.HandleFunc("/pma-login", app.requireAuth(app.pmaLogin))
 	// Under the panel's hostname Nginx serves phpMyAdmin; on the direct port the
 	// panel passes it on, for signed-in administrators only.
-	mux.HandleFunc("/phpmyadmin", app.requireAuth(app.pmaProxy()))
-	mux.HandleFunc("/phpmyadmin/", app.requireAuth(app.pmaProxy()))
+	app.pma = app.pmaProxy()
+	mux.HandleFunc("/phpmyadmin", app.requireAuth(app.pma))
+	mux.HandleFunc("/phpmyadmin/", app.requireAuth(app.pma))
 	// /packages was merged into /services in v0.11. Keep a redirect for
 	// bookmarks and old release notes.
 	mux.HandleFunc("/packages", func(w http.ResponseWriter, r *http.Request) {
@@ -308,10 +320,13 @@ func main() {
 	app.seedConfBackups()
 	app.nginxStartupHeal()
 	app.refreshPanelVhost()
+	app.refreshDefaultAnswer()
+	ensureRealIP()
 
 	go app.runMetrics()
+	go app.watchAttacks()
 
-	log.Fatal(app.servePanel(gzipMiddleware(securityHeaders(ownFormsOnly(mux)))))
+	log.Fatal(app.servePanel(gzipMiddleware(securityHeaders(ownFormsOnly(catchCrashes(mux))))))
 }
 
 func env(key, fallback string) string {
@@ -324,9 +339,12 @@ func env(key, fallback string) string {
 // templateFuncs are the helpers every page template can call.
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"now":  time.Now,
-		"icon": icon,
-		"tico": toolIcon,
+		"now":     time.Now,
+		"icon":    icon,
+		"tico":    toolIcon,
+		"has":     hasString,
+		"missing": missingProgram,
+		"svcicon": serviceIcon,
 		"hasPrefix": func(s, prefix string) bool {
 			return strings.HasPrefix(s, prefix)
 		},

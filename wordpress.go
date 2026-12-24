@@ -20,26 +20,15 @@ func (a *App) wordpress(w http.ResponseWriter, r *http.Request) {
 		a.wordpressAction(w, r)
 		return
 	}
-	installs := a.listWordPress()
-	manageDomain := strings.TrimSpace(r.URL.Query().Get("manage"))
-	var manage *WordPressInfo
-	var users []WordPressUser
-	if manageDomain != "" {
-		for i := range installs {
-			if installs[i].Domain == manageDomain {
-				manage = &installs[i]
-				users = a.listWPUsers(installs[i].Path)
-				break
-			}
-		}
+	if d := strings.TrimSpace(r.URL.Query().Get("manage")); d != "" { // the address of older versions
+		http.Redirect(w, r, "/site?domain="+url.QueryEscape(d)+"&tab=wordpress", http.StatusSeeOther)
+		return
 	}
 	a.render(w, "wordpress", map[string]any{
 		"Title":    "WordPress",
-		"Installs": installs,
+		"Installs": a.listWordPress(),
 		"Output":   r.URL.Query().Get("output"),
 		"Site":     strings.TrimSpace(r.URL.Query().Get("site")),
-		"Manage":   manage,
-		"Users":    users,
 	})
 }
 
@@ -90,6 +79,11 @@ func wpCommand(timeout time.Duration, path string, args ...string) (*exec.Cmd, f
 	full := append([]string{"--path=" + path, "--skip-themes", "--skip-plugins", "--no-color"}, args...)
 	return webCommand(timeout, path, "wp", full...)
 }
+
+// wpForgetLinks makes WordPress build its link rules again on the next visit.
+// "rewrite flush" would build them here, without the plugins and the theme, and
+// the pages of a shop would be gone.
+var wpForgetLinks = []string{"option", "update", "rewrite_rules", ""}
 
 var errNoWebUser = errors.New("the www-data user is missing on this server")
 
@@ -207,7 +201,9 @@ func (a *App) wordpressAction(w http.ResponseWriter, r *http.Request) {
 	// Locate install path
 	site, ok := a.findSite(domain)
 	root := ""
-	if ok {
+	if wp, found := a.siteWP(site); ok && found {
+		root = wp // perhaps a folder of the website, such as blog
+	} else if ok {
 		root = site.Root
 	} else {
 		root = filepath.Join(a.cfg.WebRoot, domain, "htdocs")
@@ -220,51 +216,13 @@ func (a *App) wordpressAction(w http.ResponseWriter, r *http.Request) {
 	output := ""
 	auditTag := "wordpress." + action
 	auditStatus := "success"
-	redirect := "/wordpress?manage=" + domain + "&"
-	// run stops at the first step that fails.
-	run := func(steps ...[]string) {
-		for _, step := range steps {
-			out, err := wpExec(root, step...)
-			output = strings.TrimSpace(output + "\n" + cleanWPOutput(out))
-			if err != nil {
-				auditStatus = "failure"
-				output = strings.TrimSpace("Failed: " + output)
-				return
-			}
-		}
-	}
+	redirect := "/site?domain=" + domain + "&tab=wordpress&"
 	switch action {
-	case "update-core":
-		run([]string{"core", "update"}, []string{"core", "update-db"})
-	case "flush-cache":
-		run([]string{"cache", "flush"}, []string{"rewrite", "flush"})
-	case "reset-pass":
-		user := safeName(r.FormValue("user"))
-		newPass := strings.TrimSpace(r.FormValue("password"))
-		if user == "" || len(newPass) < 8 {
-			output = "Provide an existing username and a password of 8+ characters."
-			auditStatus = "failure"
-			break
-		}
-		output = "Password updated for user '" + user + "'."
-		if out, err := wpSecret(root, "user_pass", newPass, "user", "update", user, "--skip-email"); err != nil {
-			auditStatus, output = "failure", "Failed: "+cleanWPOutput(out)
-		}
-	case "change-url":
-		newURL := strings.TrimSpace(r.FormValue("url"))
-		if u, err := url.Parse(newURL); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-			output = "Provide a target URL like https://example.com"
-			auditStatus = "failure"
-			break
-		}
-		newURL = strings.TrimRight(newURL, "/")
-		old := strings.TrimRight(wpValue(root, "option", "get", "siteurl"), "/")
-		steps := [][]string{{"option", "update", "siteurl", newURL}, {"option", "update", "home", newURL}}
-		if old != "" && old != newURL {
-			steps = append(steps, []string{"search-replace", old, newURL, "--all-tables-with-prefix", "--skip-columns=guid", "--report-changed-only"})
-		}
-		run(append(steps, []string{"cache", "flush"})...)
 	case "delete":
+		if !typedName(r, domain) {
+			output, auditStatus = "Failed: "+errTypeName.Error(), "failure"
+			break
+		}
 		// Remove WP files + drop the matching database. Keep nginx vhost.
 		if !a.canMutateWebPath(root) {
 			output = "Refusing to delete: path not under web root."
@@ -310,7 +268,7 @@ func (a *App) wordpressAction(w http.ResponseWriter, r *http.Request) {
 			auditStatus = "failure"
 			output = "Failed: not every file could be deleted: " + err.Error() + "." + dbNote
 		}
-		redirect = "/wordpress?"
+		redirect = "/site?domain=" + domain + "&"
 	default:
 		output = "Unknown action: " + action
 		auditStatus = "failure"
@@ -346,7 +304,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 		return what + ": " + err.Error(), err
 	}
 	// An existing website keeps its folder, PHP version and cache setting.
-	cache, php, scheme := false, defaultPHPVersion(), "http"
+	cache, php, scheme := false, a.newSitePHP(), "http"
 	a.cache.invalidate("sites")
 	site, existed := a.findSite(p.Domain)
 	if !existed {

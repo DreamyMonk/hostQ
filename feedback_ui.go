@@ -4,29 +4,24 @@ package main
 // keeps a button in its loading state until the server has finished. It is
 // parsed together with layoutTemplate.
 const feedbackTemplates = `
+{{define "lghost"}}{{if .Host}}<p class="lg-host">to the server <b class="mono">{{.Host}}</b></p>{{end}}{{end}}
+
 {{define "login"}}
 <script>document.documentElement.dataset.theme=localStorage.getItem('hostq-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');</script>
 <div class="lg-page">
   <section class="lg-side">
-    <div class="brand"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></div>
-    <svg class="lg-rack" viewBox="0 0 320 236" aria-hidden="true">
-      <g class="unit"><rect x="1" y="1" width="318" height="50" rx="4"/><path d="M24 18h96M24 26h96M24 34h96"/><circle class="led b" cx="270" cy="26" r="4"/><circle class="led" cx="290" cy="26" r="4"/></g>
-      <g class="unit on"><rect x="1" y="62" width="318" height="50" rx="4"/><path class="bar" d="M2.5 66v42"/><path d="M24 79h96M24 87h96M24 95h96"/><circle class="led c" cx="250" cy="87" r="4"/><circle class="led b" cx="270" cy="87" r="4"/><circle class="led" cx="290" cy="87" r="4"/></g>
-      <g class="unit"><rect x="1" y="123" width="318" height="50" rx="4"/><path d="M24 140h30v16H24zM62 140h30v16H62zM100 140h30v16h-30zM138 140h30v16h-30z"/><circle class="led c" cx="290" cy="148" r="4"/></g>
-      <g class="unit"><rect x="1" y="184" width="318" height="50" rx="4"/><path d="M24 201h96M24 209h96M24 217h96"/><circle class="led" cx="270" cy="209" r="4"/><circle class="led b" cx="290" cy="209" r="4"/></g>
-    </svg>
-    {{if .Host}}<p class="lg-host">You are signing in to<b class="mono">{{.Host}}</b></p>{{end}}
+    {{template "logoart"}}
   </section>
   <main class="lg-main">
     {{if .Step}}<form method="post" action="/login" class="lg-form">
-      <h1>Type your code</h1>
+      <h1>Type your code</h1>{{template "lghost" .}}
       {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
       <div class="field"><label for="lg-code">Six digits from your authenticator app</label><input class="input mono" id="lg-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
       <button class="btn primary" type="submit">Sign in</button>
       <details><summary>Lost your phone?</summary><p>Run this on the server over SSH. It turns two-step login off.</p><code class="mono">sudo hostq 2fa-off</code></details>
       <p><a href="/login">Use another account</a></p>
     </form>{{else}}<form method="post" action="/login" class="lg-form" id="lg-form">
-      <h1>Sign in</h1>
+      <h1>Sign in</h1>{{template "lghost" .}}
       {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
       <div class="pk-alert warn" id="lg-plain" hidden>{{icon "alert"}}<div class="grow"><b>This connection is not encrypted.</b> Your password could be read on the way. Open the panel with https:// instead.</div></div>
       <div class="field"><label for="lg-user">Username</label><input class="input" id="lg-user" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required {{if not .Username}}autofocus{{end}}></div>

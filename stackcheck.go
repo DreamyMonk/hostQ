@@ -28,6 +28,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -690,6 +691,20 @@ func runLogged(w io.Writer, name string, args ...string) error {
 	return cmd.Run()
 }
 
+// aptUpdate reads the package lists. Its lock has no waiting time of its own, so
+// this tries again while another program holds it.
+func aptUpdate(w io.Writer) error {
+	for try := 1; ; try++ {
+		var said bytes.Buffer
+		err := runLogged(io.MultiWriter(w, &said), "apt-get", "update")
+		if err == nil || try == 20 || !strings.Contains(said.String(), "Could not get lock") {
+			return err
+		}
+		fmt.Fprintln(w, "Another program is updating the system. Waiting…")
+		time.Sleep(15 * time.Second)
+	}
+}
+
 // runSecurityUpdate upgrades the installed web-stack packages in place and
 // applies the hardening files. Existing config files are always kept
 // (--force-confold), so hostQ's nginx.conf / php.ini edits survive.
@@ -701,14 +716,14 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		return fmt.Errorf("must run as root (sudo hostq security-update)")
 	}
 	fmt.Fprintf(w, "hostQ security update — %s\n", time.Now().Format(time.RFC1123))
-	if err := runLogged(w, "apt-get", "update"); err != nil {
+	if err := aptUpdate(w); err != nil {
 		return fmt.Errorf("apt-get update failed: %w", err)
 	}
 	pkgs := stackPackages()
 	if len(pkgs) == 0 {
 		fmt.Fprintln(w, "No nginx/PHP/OpenSSL packages installed.")
 	} else {
-		args := append([]string{"install", "-y", "--only-upgrade",
+		args := append([]string{"-o", aptWait, "install", "-y", "--only-upgrade",
 			"-o", "Dpkg::Options::=--force-confdef",
 			"-o", "Dpkg::Options::=--force-confold"}, pkgs...)
 		if err := runLogged(w, "apt-get", args...); err != nil {

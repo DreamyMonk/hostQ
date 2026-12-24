@@ -36,9 +36,9 @@ const doctorTemplates = `
     <form method="post" action="/site-doctor" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}">{{if $on}}<button class="btn" name="action" value="debug-off">Stop recording</button>{{else}}<button class="btn" name="action" value="debug-on">Record error details</button>{{end}}</form></div>{{end}}
 </div>
 
-<div class="pk-box"><div class="pk-box-h">Disk space of this server <span class="muted" style="font-size:13px;font-weight:400">{{.DiskUsed}} of {{.DiskTotal}} used ({{.DiskPercent}}%)</span></div>
+{{if not .Customer}}<div class="pk-box"><div class="pk-box-h">Disk space of this server <span class="muted" style="font-size:13px;font-weight:400">{{.DiskUsed}} of {{.DiskTotal}} used ({{.DiskPercent}}%)</span></div>
   {{if .Clean}}<table><tbody>{{range .Clean}}<tr><td>{{.Name}}</td><td class="right-col">{{.Human}}</td></tr>{{end}}</tbody></table>
   <div class="pk-box-b"><form method="post" action="/site-doctor" data-busy="Cleaning…" data-confirm="Remove the files in this list? Websites, databases and backups are not touched."><input type="hidden" name="domain" value="{{$d}}"><button class="btn{{if gt .DiskPercent 80}} primary{{end}}" name="action" value="clean">{{icon "trash"}} Clean up</button></form></div>
-  {{else}}<div class="pk-box-b muted">There is nothing to clean up.</div>{{end}}</div>
+  {{else}}<div class="pk-box-b muted">There is nothing to clean up.</div>{{end}}</div>{{end}}
 {{end}}
 `

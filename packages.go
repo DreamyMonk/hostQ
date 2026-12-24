@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -90,17 +91,41 @@ func aptInstall(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"install", "-y", "-qq"}, strings.Fields(apt)...)
+	args := append([]string{"-o", aptWait, "install", "-y", "-qq"}, strings.Fields(apt)...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
+}
+
+// aptWait makes apt wait while another program, such as Ubuntu's own automatic
+// updates, installs something. By default it gives up at once.
+const aptWait = "DPkg::Lock::Timeout=600"
+
+// realPackages returns the installed packages that hold the program itself. On
+// Ubuntu 22.04 nginx and mariadb-server are only empty packages that point at
+// them, so removing just those would leave the program running.
+func realPackages(name, installed string) []string {
+	want := map[string]*regexp.Regexp{
+		"nginx":          regexp.MustCompile(`^nginx-(?:core|full|light|extras)$`),
+		"mariadb-server": regexp.MustCompile(`^mariadb-server-\d+\.\d+$`),
+	}[name]
+	var found []string
+	for _, line := range strings.Split(installed, "\n") {
+		if f := strings.Split(line, "\t"); want != nil && len(f) == 2 && want.MatchString(f[0]) && strings.TrimSpace(f[1]) == "install ok installed" {
+			found = append(found, f[0])
+		}
+	}
+	return found
 }
 
 func aptRemove(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"purge", "-y", "-qq"}, strings.Fields(apt)...)
+	names := strings.Fields(apt)
+	out, _ := exec.Command("dpkg-query", "-W", "-f=${Package}\t${Status}\n").Output()
+	names = append(names, realPackages(names[0], string(out))...)
+	args := append([]string{"-o", aptWait, "purge", "-y", "-qq"}, names...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()

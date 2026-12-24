@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -135,6 +136,8 @@ func (a *App) ensureApacheHybrid() error {
 	return nil
 }
 
+var errApacheCache = errors.New("the page cache works only with Nginx, and this website runs through Apache")
+
 // writeApacheSite renders the loopback VirtualHost for a domain and enables it.
 // PHP is handed to the same php-fpm socket Nginx would have used, so switching
 // backends never changes the PHP runtime — only who interprets .htaccess.
@@ -151,6 +154,10 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 		serverAlias += " " + strings.Join(aliases, " ")
 	}
 	conf := renderApacheVhost(domain, serverAlias, root, phpSocket(phpVersion, m.User))
+	if m.User != "" {
+		// Apache can read every website, so links must lead to files of this one.
+		conf = strings.Replace(conf, "+FollowSymLinks", "+SymLinksIfOwnerMatch", 1)
+	}
 
 	dir := "/etc/apache2/sites-available"
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -189,6 +196,16 @@ func renderApacheVhost(domain, serverAlias, root, socket string) string {
         Options -Indexes +FollowSymLinks
         AllowOverride All
         Require all granted
+        # The same rule as with Nginx, so that links keep working after a switch.
+        # Rules in the website's own .htaccess replace it.
+        <IfModule mod_rewrite.c>
+            RewriteEngine On
+            RewriteRule .* - [E=HTTP_AUTHORIZATION:%%{HTTP:Authorization}]
+            RewriteRule ^index\.php$ - [L]
+            RewriteCond %%{REQUEST_FILENAME} !-f
+            RewriteCond %%{REQUEST_FILENAME} !-d
+            RewriteRule . /index.php [L]
+        </IfModule>
     </Directory>
 
     <FilesMatch \.php$>

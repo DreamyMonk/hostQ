@@ -30,6 +30,7 @@ type DoctorCheck struct {
 	Text   string
 	Detail string // the technical part
 	Fixes  []DoctorFix
+	Server bool // about the server, not this website
 }
 
 type DoctorReport struct {
@@ -143,14 +144,21 @@ func (a *App) lastPHPError(site Site, wp string) (last PHPError, ok bool) {
 		}
 	}
 	if wp != "" {
-		for _, p := range []string{debugLogPath(wp), filepath.Join(wp, "wp-content", "debug.log")} {
-			if a.staysInWebRoot(p) {
-				if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
-					if chunk, err := readLog(p, -1); err == nil {
-						lines = append(lines, chunk.Lines...)
+		read := func() {
+			for _, p := range []string{debugLogPath(wp), filepath.Join(wp, "wp-content", "debug.log")} {
+				if a.staysInWebRoot(p) {
+					if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
+						if chunk, err := readLog(p, -1); err == nil {
+							lines = append(lines, chunk.Lines...)
+						}
 					}
 				}
 			}
+		}
+		if a.ownUser(site.Domain) { // its folders can be links to those of another website
+			_ = asFileOwner(site.Root, read)
+		} else {
+			read()
 		}
 	}
 	for _, line := range lines {
@@ -362,7 +370,7 @@ func (a *App) doctorReport(site Site) DoctorReport {
 		add(DoctorCheck{Level: "info", Title: "The website is suspended", Text: "Visitors cannot open it until you activate it on the overview."})
 	}
 	if err := testServiceConfig("nginx"); err != nil {
-		add(DoctorCheck{Level: "bad", Title: "The web server has a configuration error", Text: "Websites stay online with the old settings, but no change is applied until this is fixed.", Detail: err.Error(),
+		add(DoctorCheck{Level: "bad", Title: "The web server has a configuration error", Text: "Websites stay online with the old settings, but no change is applied until this is fixed.", Detail: err.Error(), Server: true,
 			Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=nginx", Label: "Open web server settings"}}})
 	}
 
@@ -386,6 +394,10 @@ func (a *App) doctorReport(site Site) DoctorReport {
 			add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("Visitors see an error page (%d)", code), Text: "The PHP error below usually shows the cause."})
 		default:
 			good("The front page opens")
+		}
+		if !loop && site.SSL && loopsAtCloudflare(site.Domain) {
+			add(DoctorCheck{Level: "bad", Title: "Visitors are sent in a circle at Cloudflare", Text: "This server answers correctly, but browsers say \"too many redirects\". The SSL mode at Cloudflare is probably Flexible. It has to be Full (strict).",
+				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=cloudflare", Label: "Open Cloudflare settings"}}})
 		}
 	}
 
@@ -452,7 +464,7 @@ func (a *App) doctorReport(site Site) DoctorReport {
 
 	if used := a.systemStats().DiskPercent; used > 80 {
 		add(DoctorCheck{Level: map[bool]string{true: "bad", false: "warn"}[used > 92], Title: fmt.Sprintf("The disk is %d%% full", used),
-			Text: "A full disk stops databases, uploads and backups. The clean-up below removes only files that nobody needs."})
+			Text: "A full disk stops databases, uploads and backups. The clean-up below removes only files that nobody needs.", Server: true})
 	}
 	return r
 }
@@ -633,11 +645,7 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 			return "", nil, err
 		}
 		if hasWP {
-			step := []string{"rewrite", "flush"}
-			if site.Backend == "apache" {
-				step = append(step, "--hard") // also writes .htaccess
-			}
-			if err := wpDo(step); err != nil {
+			if err := wpDo(wpForgetLinks); err != nil {
 				return "", nil, err
 			}
 		}
@@ -715,15 +723,28 @@ func (a *App) siteDoctor(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
 	}
+	a.doctorWork(w, r, site)
+}
+
+// doctorWork does the work. The caller has checked that the website may be used.
+func (a *App) doctorWork(w http.ResponseWriter, r *http.Request, site Site) {
+	who := site.Domain
+	customer, isCustomer := customerOf(r)
+	if isCustomer {
+		who += " by " + customer.Username
+	}
 	target := "/site?domain=" + site.Domain + "&tab=doctor"
 	if action := r.FormValue("action"); action != "check" {
 		msg, secrets, err := a.doctorFix(site, action, strings.TrimSpace(r.FormValue("value")))
 		status := "success"
 		if err != nil {
+			if isCustomer {
+				err = a.customerError(err)
+			}
 			status, msg = "failure", "Failed: "+err.Error()
 			w.Header().Set(resultHeader, "failed")
 		}
-		a.audit("doctor."+action, status, site.Domain)
+		a.audit("doctor."+action, status, who)
 		target += "&output=" + queryEscape(msg)
 		if secrets != nil {
 			target += "&note=" + keepSecretNote(secrets)

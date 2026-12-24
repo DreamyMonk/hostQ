@@ -35,10 +35,13 @@ func lookupRunner(string) (siteRunner, bool)  { return siteRunner{}, false }
 func chownTree(string, siteRunner) error      { return errNoWebUser }
 func giveToSite(string) error                 { return nil }
 func runnerName(string) string                { return "" }
+func folderRunsAs(string, string) bool        { return true }
+func shutFolder(string) bool                  { return true }
 func chownToRunner(string, string)            {}
 func asFileOwner(_ string, fn func()) error   { fn(); return nil }
 func asPanel(fn func())                       { fn() }
 func gently(fn func())                        { fn() }
+func goLast()                                 {}
 func asWebUser(*exec.Cmd) bool                { return true }
 func chownToWebUser(string)                   {}
 func killTogether(context.Context, *exec.Cmd) {}

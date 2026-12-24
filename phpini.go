@@ -60,6 +60,15 @@ var phpIniLineRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*\s*=[^$]*$`)
 
 // setSitePHPIni applies PHP settings, or leaves the old ones when Nginx refuses:
 // a bad line that stays saved would make every later change fail too.
+// phpSaved says what saving did. Apache hands requests to PHP itself, without
+// these settings.
+func phpSaved(site Site) string {
+	if site.Backend == "apache" {
+		return "Saved, but this website runs through Apache. Only the web server's upload limit follows this page. Put PHP settings in a .user.ini file in the website folder."
+	}
+	return "PHP settings saved."
+}
+
 func (a *App) setSitePHPIni(site Site, content string) error {
 	for _, line := range phpIniLines(content) {
 		if !phpIniLineRe.MatchString(line) {

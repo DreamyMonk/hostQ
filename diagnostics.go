@@ -155,6 +155,17 @@ func (a *App) diagnostics() string {
 			fmt.Fprintf(&b, "%s: %s\n", s.Service, state)
 		}
 	}
+	b.WriteString("\nCrashes\n")
+	list := crashList()
+	if len(list) == 0 {
+		b.WriteString("none\n")
+	}
+	for _, c := range list {
+		fmt.Fprintf(&b, "%s, %d times, in %s\n  %s\n", c.When.UTC().Format("2006-01-02 15:04 MST"), c.Count, c.Where, c.What)
+		for _, at := range c.Stack {
+			b.WriteString("    at " + at + "\n")
+		}
+	}
 	b.WriteString("\nRecent problems in the panel's log\n")
 	trouble := recentTrouble()
 	if len(trouble) == 0 {
@@ -167,5 +178,14 @@ func (a *App) diagnostics() string {
 }
 
 func (a *App) support(w http.ResponseWriter, r *http.Request) {
-	a.render(w, "support", map[string]any{"Title": "Help and diagnostics", "Report": a.diagnostics()})
+	if r.Method == http.MethodPost {
+		msg := "The list of crashes is empty now."
+		if err := clearCrashes(); err != nil {
+			w.Header().Set(resultHeader, "failed")
+			msg = "Failed: the list was not deleted"
+		}
+		http.Redirect(w, r, "/support?output="+queryEscape(msg), http.StatusSeeOther)
+		return
+	}
+	a.render(w, "support", map[string]any{"Title": "Send a report", "Report": a.diagnostics(), "Crashes": crashList(), "Output": r.URL.Query().Get("output")})
 }

@@ -74,7 +74,9 @@ func (a *App) checkWordPressFiles(site Site) MalfixReport {
 		When:          start.Format(time.RFC3339),
 		PluginsFailed: map[string][]string{},
 	}
-	if _, err := os.Stat(filepath.Join(site.Root, "wp-config.php")); err != nil {
+	if wp, ok := a.siteWP(site); ok {
+		site.Root, report.Path = wp, wp
+	} else if _, err := os.Stat(filepath.Join(site.Root, "wp-config.php")); err != nil {
 		report.Summary = "Not a WordPress install."
 		report.Took = time.Since(start).Round(time.Millisecond).String()
 		_ = a.saveMalfixReport(report)
@@ -151,6 +153,9 @@ var wpVersionRe = regexp.MustCompile(`^\d+(\.\d+){1,3}([.-][A-Za-z0-9]+)*$`)
 // without wp-content (so themes, plugins and uploads stay). wp-config.php is not
 // part of the download. Taking the latest version instead would be an update.
 func (a *App) repairCore(site Site) (string, error) {
+	if wp, ok := a.siteWP(site); ok {
+		site.Root = wp
+	}
 	args := []string{"core", "download", "--force", "--skip-content"}
 	info := wpValue(site.Root, "core", "version", "--extra")
 	version := firstMatch(info, `WordPress version:\s*(\S+)`)
@@ -168,6 +173,9 @@ func (a *App) repairCore(site Site) (string, error) {
 func (a *App) repairPlugin(site Site, slug string) (string, error) {
 	if !pluginSlugRe.MatchString(slug) {
 		return "Invalid plugin name.", errors.New("invalid name")
+	}
+	if wp, ok := a.siteWP(site); ok {
+		site.Root = wp
 	}
 	args := []string{"plugin", "install", slug, "--force"}
 	if v := wpValue(site.Root, "plugin", "get", slug, "--field=version"); wpVersionRe.MatchString(v) {

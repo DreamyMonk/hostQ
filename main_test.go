@@ -85,7 +85,7 @@ func TestPanelIncludesCoreHostingModules(t *testing.T) {
 // A form inside a form is dropped by browsers, which silently disconnects the
 // buttons after it.
 func TestNoNestedForms(t *testing.T) {
-	for _, def := range strings.Split(layoutTemplate+monitorTemplates+feedbackTemplates, "{{define ")[1:] {
+	for _, def := range strings.Split(uiTemplates, "{{define ")[1:] {
 		depth := 0
 		for _, part := range strings.SplitAfter(def, ">") {
 			if strings.Contains(part, "<form") {
@@ -103,12 +103,12 @@ func TestNoNestedForms(t *testing.T) {
 
 func TestStylesCoverToolIcons(t *testing.T) {
 	for _, m := range regexp.MustCompile(`{{tico "([a-z]+)"}}`).FindAllStringSubmatch(layoutTemplate, -1) {
-		if toolIcons[m[1]] == "" {
+		if toolIcons[m[1]] == "" && brandIcons[m[1]] == "" {
 			t.Errorf("no tool icon %q", m[1])
 		}
 	}
-	for _, m := range regexp.MustCompile(`{{icon "([a-zA-Z]+)"}}`).FindAllStringSubmatch(layoutTemplate+monitorTemplates+feedbackTemplates+updateTemplates, -1) {
-		if lucideIcons[m[1]] == "" {
+	for _, m := range regexp.MustCompile(`{{icon "([a-zA-Z]+)"}}`).FindAllStringSubmatch(uiTemplates, -1) {
+		if lucideIcons[m[1]] == "" && brandIcons[m[1]] == "" {
 			t.Errorf("no icon %q", m[1])
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -108,7 +109,19 @@ var scanMu sync.Mutex
 func (a *App) runSiteScan(site Site) (report ScanReport) {
 	scanMu.Lock()
 	defer scanMu.Unlock()
-	gently(func() { report = a.scanSite(site) })
+	if a.ownUser(site.Domain) {
+		// With the website's own rights: it could swap a folder for a link while
+		// the scan runs, and its customer reads the report.
+		if err := asFileOwner(site.Root, func() {
+			goLast() // not gently: it would start another thread, with root's rights
+			report = a.scanSite(site)
+		}); err != nil {
+			log.Printf("scan of %s: %v", site.Domain, err)
+		}
+	} else {
+		gently(func() { report = a.scanSite(site) })
+	}
+	_ = a.saveScanReport(report)
 	return report
 }
 
@@ -216,7 +229,6 @@ func (a *App) scanSite(site Site) ScanReport {
 		return report.Findings[i].Path < report.Findings[j].Path
 	})
 	report.Took = time.Since(start).Round(time.Millisecond).String()
-	_ = a.saveScanReport(report)
 	return report
 }
 

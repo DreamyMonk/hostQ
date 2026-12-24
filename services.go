@@ -93,6 +93,13 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		} else {
 			output = def.Name + " installed."
 		}
+		if def.ID == "rclone" { // the one of Ubuntu 22.04 is too old
+			if done, err := a.updateRclone(); err != nil {
+				output += " It is too old for Cloudflare R2, and the update failed: " + err.Error()
+			} else {
+				output = done
+			}
+		}
 		a.audit("packages.install", "success", id)
 		a.cache.invalidate("services", "php")
 	case "uninstall":

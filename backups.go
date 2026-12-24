@@ -176,8 +176,10 @@ func (a *App) copyOffsite(domain, path string) {
 	inBackground(func() { gently(func() { _, _ = a.offsiteCopy(domain, path) }) })
 }
 
+var siteBackupDir = "/var/backups/hostq/sites"
+
 func (a *App) backupRoot(domain string) string {
-	return filepath.Join("/var/backups/hostq/sites", domain)
+	return filepath.Join(siteBackupDir, domain)
 }
 
 func (a *App) backupPath(domain, name string) string {

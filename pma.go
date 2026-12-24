@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -266,6 +268,9 @@ func (a *App) ensurePMAControlStorage() error {
 		if err := os.WriteFile(pmaConfDPath, []byte(pmaControlConfD(user, db, pass)), 0640); err != nil {
 			return err
 		}
+		if run, ok := lookupRunner("www-data"); ok { // phpMyAdmin has to read it
+			_ = os.Chown(pmaConfDPath, 0, run.GID)
+		}
 	}
 	a.audit("pma.storage", "success", "control user '"+user+"' + pmadb '"+db+"' verified")
 	return nil
@@ -338,6 +343,41 @@ location = /phpmyadmin { return 301 /phpmyadmin/; }
 	}
 	a.audit("pma.snippet", "success", "auto-created using "+sock)
 	return nil
+}
+
+// defaultAnswerRe finds the line that answers visitors who use no website's name.
+var defaultAnswerRe = regexp.MustCompile(`(?m)^[ \t]*(?:if \(\$host ~ "[^"\n]*"\) \{ return 302 https://\$host:\d+\$request_uri; \}\n[ \t]*)?return 404 "hostQ default vhost\.[^"\n]*";`)
+
+// defaultAnswer sends whoever types only the server's IP address to the panel, as
+// long as the panel is open to the outside.
+func defaultAnswer(addr string) string {
+	answer := `        return 404 "hostQ default vhost. Add a site or use a real domain.\n";`
+	host, port, err := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); err != nil || host == "localhost" || ip != nil && ip.IsLoopback() {
+		return answer
+	}
+	return `        if ($host ~ "^([0-9.]+|\[.*\])$") { return 302 https://$host:` + port + `$request_uri; }` + "\n" + answer
+}
+
+// refreshDefaultAnswer follows a change of the panel's address.
+func (a *App) refreshDefaultAnswer() {
+	const path = "/etc/nginx/sites-available/hostq-default"
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	conf := defaultAnswerRe.ReplaceAllLiteralString(string(old), defaultAnswer(a.cfg.Addr))
+	if conf == string(old) {
+		return
+	}
+	if err = writeFileAtomic(path, []byte(conf), 0644); err == nil {
+		if err = testAndReloadNginx(); err != nil {
+			_ = writeFileAtomic(path, old, 0644)
+		}
+	}
+	if err != nil {
+		log.Printf("the answer to the bare IP address was not changed: %v", err)
+	}
 }
 
 // ensurePMADefaultVhost writes /etc/nginx/sites-available/hostq-default the
@@ -458,7 +498,7 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	// CSRF token + session cookie.
 	token, cookies := fetchPMASession(isHTTPS(r))
 	for _, c := range cookies {
-		c.Path = "/"
+		c.Path = "/phpmyadmin/" // as phpMyAdmin does, or its older cookie would win
 		http.SetCookie(w, c)
 	}
 

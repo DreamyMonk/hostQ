@@ -79,6 +79,15 @@ func cleanDocroot(docroot string) (string, bool) {
 // back with a later website of the same name. Backups and databases are kept.
 func (a *App) deleteSite(site Site) (string, error) {
 	domain := site.Domain
+	if c := a.loadCF(domain); c.On() { // nobody would turn these off later
+		if !c.AttackUntil.IsZero() {
+			_, _ = a.cfAttackOff(domain, c)
+		}
+		if c.Edge {
+			_ = c.dropEdgeRule(domain)
+		}
+	}
+	a.dropFileUsers(domain) // before the website's user, whose number they share
 	_ = os.Remove(a.enabledLinkPath(domain))
 	live := filepath.Join(a.cfg.NginxSitesDir, domain)
 	_ = os.Remove(live)
@@ -88,7 +97,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 	_ = os.Remove(filepath.Join(a.nginxConfBackupDir(), domain))
 	a.removeApacheSite(domain)
 	_ = a.setSiteBackend(domain, "nginx")
-	for _, p := range []string{a.siteAliasesPath(domain), a.sitePHPIniPath(domain), a.extraNginxPath(domain), a.siteDBLinksPath(domain)} {
+	for _, p := range []string{a.siteAliasesPath(domain), a.sitePHPIniPath(domain), a.extraNginxPath(domain), a.webRulesPath(domain), a.ownRulesPath(domain), a.siteDBLinksPath(domain), a.cfPath(domain)} {
 		_ = os.Remove(p)
 	}
 	a.cache.invalidate("sites")

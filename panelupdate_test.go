@@ -126,7 +126,7 @@ func TestUpdatesPage(t *testing.T) {
 	defer func() { releases.mu.Lock(); releases.list, releases.checked = nil, time.Time{}; releases.mu.Unlock() }()
 	w := httptest.NewRecorder()
 	a.panelUpdates(w, httptest.NewRequest("GET", "/updates", nil))
-	for _, want := range []string{"2 updates available", "Update to v99.0.1", "&lt;b&gt;x", ">Installed</span>", `title="Updates available">2<`} {
+	for _, want := range []string{"2 updates available", "Update to v99.0.1", "&lt;b&gt;x", ">Installed</span>", `<span class="cnt up">2<`} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("page lacks %q", want)
 		}

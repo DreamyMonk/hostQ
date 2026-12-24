@@ -110,6 +110,18 @@ func makePlan(in tuneInput) TunePlan {
 		p.BufferPoolMB -= less
 		free += less
 	}
+	// One WordPress takes about 20 MB of compiled code. When the room is full, PHP
+	// does not throw anything out: every website that came later is compiled again
+	// for each visitor, and is several times slower. So it grows with the websites,
+	// as long as three workers are left, or more with several versions of PHP. Memory is only taken when it is filled.
+	most := minInt(in.MemMB/4, 512)
+	for i, u := range uses {
+		s := &p.PHP[i]
+		for !u.Admin && s.OPcacheMB < u.Sites*24+16 && s.OPcacheMB+32 <= most && free-32 >= (len(uses)+2)*p.WorkerMB {
+			s.OPcacheMB += 32
+			free -= 32
+		}
+	}
 	workers := minInt(free/p.WorkerMB, 20*in.CPUs)
 	// Everybody has one. The rest goes, one at a time, to whoever has the most
 	// websites for each worker. phpMyAdmin counts for little.
@@ -190,7 +202,7 @@ const tuneMark = "hostQ managed: written by the tuner (hostq tune). To go back: 
 
 // phpPoolConf changes the standard pool from a second file, which PHP reads as
 // a continuation of the first one. The packaged file stays as it is.
-func (p TunePlan) phpPoolConf(version string, ownPool, separated bool) string {
+func (p TunePlan) phpPoolConf(version string, ownPool bool) string {
 	s, used := p.share(version)
 	if !used {
 		s.Workers = 2 // off; this holds until the tuner shares the memory again
@@ -199,10 +211,8 @@ func (p TunePlan) phpPoolConf(version string, ownPool, separated bool) string {
 	if ownPool {
 		return b + "; www.conf has numbers of its own, so nothing is changed here.\n"
 	}
-	if separated {
-		// One limit for all websites of this version together.
-		b += fmt.Sprintf("[global]\nprocess.max = %d\n", s.Workers)
-	}
+	// No process.max: PHP counts the waiting workers of all separated websites
+	// towards it, and the website that asks last gets none at all.
 	b += "[www]\n"
 	if p.OnDemand || !used || s.Workers < 4 {
 		b += fmt.Sprintf("pm = ondemand\npm.max_children = %d\npm.process_idle_timeout = 30s\n", s.Workers)

@@ -55,13 +55,34 @@ server made its own certificate. Choose **Advanced**, then continue.
 
 1. Where you bought the domain, create an **A record** that points to your
    server's IP address. This can take a few hours to work everywhere.
-2. In hostQ, open **Websites & Domains**, choose **Add website**, and type the
+2. In hostQ, open **Websites**, choose **Add website**, and type the
    domain.
-3. Open the website, choose **Domains & SSL**, and install the free certificate.
-4. For WordPress, open **Files & databases > WordPress** and install it.
+3. Open the website, choose **Domains & HTTPS**, and install the free certificate.
+4. For WordPress, open **WordPress** in the same menu and install it.
 5. Open **Backups** and turn on automatic backups.
 
 You are done.
+
+## If you use Cloudflare
+
+Open the website and choose **Cloudflare**. Follow the four steps to make a token
+and paste it. After that you can do these things without opening Cloudflare:
+
+- **Clear cache**, when visitors still see the old page.
+- **Switch to Full (strict)**, when the browser says "too many redirects".
+- **Turn on for one hour**, when the website is under attack. Visitors see a short
+  check. It turns itself off.
+- Change **DNS records**, or point the domain to this server.
+
+## If you want to use FileZilla
+
+1. Open your website and choose **SFTP & FTP**.
+2. Type a name, such as `anna`, and press **Add login**.
+3. Copy the username and the password. The password is shown only once.
+4. In FileZilla, choose **SFTP** as the protocol, and copy the server and port from
+   the page.
+
+Your website is in the folder `htdocs`.
 
 ## If something goes wrong
 
@@ -71,4 +92,4 @@ You are done.
 | The certificate fails | The domain does not point to your server yet. Wait an hour and try again. |
 | You forgot the panel password | Connect as in step 1 and run `sudo hostq reset-password`. |
 | You lost your phone | Connect as in step 1 and run `sudo hostq 2fa-off`. |
-| Something else | Open **Help & Diagnostics**, copy the report, and paste it into a [GitHub issue](https://github.com/DreamyMonk/hostQ/issues). It leaves out private data. Read it once before you post it. |
+| The panel crashed, or something else is wrong | Open **Send a report** and follow the three steps: say what happened, copy, paste on [GitHub](https://github.com/DreamyMonk/hostQ/issues). hostQ tries to leave out private data. Read the report once before you post it. hostQ never sends anything by itself. |

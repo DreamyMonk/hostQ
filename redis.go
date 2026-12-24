@@ -69,7 +69,7 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 // redisStats shells out to redis-cli once for INFO and once for DBSIZE. Both
 // return immediately when redis is down so the page still renders.
 func (a *App) redisStats() RedisStats {
-	stats := RedisStats{Service: "redis-server", HitRate: "n/a", UptimeDays: "n/a"}
+	stats := RedisStats{Service: "redis-server", HitRate: "n/a", UptimeDays: "n/a", Installed: isAptInstalled("redis-server")}
 	if data, err := exec.Command("systemctl", "is-active", "redis-server").Output(); err == nil {
 		stats.Active = strings.TrimSpace(string(data)) == "active"
 	}

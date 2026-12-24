@@ -33,7 +33,7 @@ What it installs:
 | Nginx | From your OS, with its security patches |
 | MariaDB | 12.3 LTS from MariaDB's own repository |
 | PHP-FPM | 8.2, 8.3, 8.4 and 8.5, where available |
-| Tools | Certbot, phpMyAdmin, WP-CLI, rclone, and Pure-FTPd (installed but turned off) |
+| Tools | Certbot, phpMyAdmin, WP-CLI, rclone, and Pure-FTPd (installed but turned off). SFTP logins use OpenSSH |
 | Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
 
 It turns on UFW and opens 80, 443, 8090 and the ports SSH listens on. Check with
@@ -58,11 +58,11 @@ sudo hostq fingerprint
 
 3. **Account & Access > Admin IP allowlist**: add your address if it does not
    change, then turn the list on.
-4. Per website, **Advanced > Web server > Give it its own user**: a separate Linux
+4. Per website, **Web server > Give it its own user**: a separate Linux
    user and PHP-FPM pool. Otherwise websites share `www-data` and can read each
    other's files. This is new in the beta, so make a backup first.
 5. **Backup Storage**: add a destination outside the server, then choose it on
-   each website's **Backups** tab.
+   each website's **Backups** page.
 6. Check the result:
 
    ```bash

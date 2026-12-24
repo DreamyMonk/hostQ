@@ -66,7 +66,7 @@ func TestDiagnosticsPage(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, report)
 		}
 	}
-	if !strings.Contains(w.Body.String(), "Copy Anonymous Diagnostics") {
+	if !strings.Contains(w.Body.String(), "Copy report") {
 		t.Error("the page has no copy button")
 	}
 }

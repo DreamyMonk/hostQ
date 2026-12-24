@@ -41,6 +41,7 @@ const logCapConf = `# hostQ managed: used every hour, and only for logs above 10
 	endscript
 }
 /var/log/php*-fpm.log {
+	su root adm
 	size 100M
 	rotate 12
 	missingok

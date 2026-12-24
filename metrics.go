@@ -55,6 +55,7 @@ type metricStore struct {
 	series  map[string]*metricSeries
 	cursors map[string]*logCursor // used only by the sampling goroutine
 	sizes   map[string]float64    // latest disk use per site, in bytes
+	months  map[string]monthUse   // traffic of the calendar month, see limits.go
 }
 
 var metrics = &metricStore{series: map[string]*metricSeries{}, cursors: map[string]*logCursor{}, sizes: map[string]float64{}}
@@ -252,6 +253,7 @@ func (a *App) sampleAll(now time.Time) {
 		}
 		p := metricPoint{T: t, Disk: metrics.size(site.Domain)}
 		if c.sampleLog(siteLogPath(site.Domain, "access"), &p) {
+			metrics.addMonth(site.Domain, p.V[1], now)
 			metrics.add(site.Domain, p)
 		}
 	}
@@ -264,6 +266,7 @@ func (a *App) sampleAll(now time.Time) {
 				delete(metrics.series, name)
 				delete(metrics.cursors, name)
 				delete(metrics.sizes, name)
+				delete(metrics.months, name)
 			}
 		}
 		metrics.mu.Unlock()
@@ -360,12 +363,18 @@ func (a *App) saveMetrics() error {
 // runMetrics samples on every full minute and saves every ten.
 func (a *App) runMetrics() {
 	a.loadMetrics()
+	a.loadTraffic()
 	go a.measureSizes()
 	for i := 1; ; i++ {
 		now := time.Now()
 		time.Sleep(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
 		a.sampleAll(time.Now())
+		go a.keepTrafficLimits(time.Now())
+		a.keepFoldersShut()
 		if i%10 == 0 {
+			if err := a.saveTraffic(); err != nil {
+				log.Printf("traffic counters not saved: %v", err)
+			}
 			if err := a.saveMetrics(); err != nil {
 				log.Printf("metrics history not saved: %v", err)
 			}

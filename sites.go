@@ -29,6 +29,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Stack":    stackPeek(a),
 		"NoSwap":   swapMissing(),
 		"Untuned":  a.tuneNotice(),
+		"Crashes":  len(crashList()),
 		"Direct":   r.TLS != nil && a.loadPanelHostState().Hostname == "",
 	})
 }
@@ -60,7 +61,7 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Printf("starter page for %s: %v", domain, err)
 		}
-		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+		if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
 			a.audit("site.create", "failure", domain)
 			http.Redirect(w, r, "/sites?output="+queryEscape("Failed: Nginx did not accept the new site: "+err.Error()), http.StatusSeeOther)
 			return
@@ -149,7 +150,11 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	root := filepath.Join(a.cfg.WebRoot, domain, docroot)
-	_ = os.MkdirAll(root, 0755)
+	if err := a.makeSiteFolder(root); err != nil {
+		a.audit("site.create", "failure", domain)
+		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "The website folder could not be made: " + err.Error(), "Domain": domain})
+		return
+	}
 
 	if mode == "laravel" {
 		// Laravel one-shot: composer scaffold + DB + .env + key. The web
@@ -158,7 +163,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		out, err := a.installLaravel(LaravelInstallParams{
 			Domain:     domain,
 			ProjectDir: root,
-			PHPVersion: defaultPHPVersion(),
+			PHPVersion: a.newSitePHP(),
 		})
 		if err != nil {
 			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Laravel install failed", "Domain": domain, "Output": out})
@@ -170,11 +175,15 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mode == "blank" {
-		if err := writeBlankSite(root, domain); err != nil {
+		var err error
+		if e := asFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
+			err = e
+		}
+		if err != nil {
 			log.Printf("starter page for %s: %v", domain, err)
 		}
 		msg := domain + " is ready. Point its DNS to this server, then install SSL."
-		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+		if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
 			a.audit("site.create", "failure", domain)
 			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 			return
@@ -187,7 +196,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	// WordPress one-shot: create the site shell, then run wp-cli through the
 	// shared installer (DB + core + config) and surface its log on the WP
 	// page if anything fails.
-	if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
+	if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
 		a.audit("site.create", "failure", domain)
 		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 		return
@@ -236,10 +245,11 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := map[string]any{
-		"Title":    site.Domain,
-		"Site":     site,
-		"Tab":      tab,
-		"Output":   r.URL.Query().Get("output"),
+		"Title":  site.Domain,
+		"Site":   site,
+		"Tab":    tab,
+		"Output": r.URL.Query().Get("output"),
+		"Use":    a.siteUse(site.Domain),
 	}
 	addSecretNote(r, data)
 	if tab == "overview" {
@@ -255,9 +265,9 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
-		data["LaravelOnSite"] = siteLaravel
+		data["LaravelOnSite"], data["Blank"] = siteLaravel, siteIsBlank(site.Root)
 		health := a.siteHealth(site)
-		data["Health"], data["Summary"] = health, summarize(site, health, a.siteAnswer(site))
+		data["Health"], data["Summary"] = health, a.summary(site, health)
 	}
 	switch tab {
 	case "database":
@@ -276,23 +286,13 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 				available = append(available, db)
 			}
 		}
-		data["AttachableDBs"] = available
+		data["AttachableDBs"], data["DBLogins"] = available, dbLogins(append(available, dbs...))
 		data["AttachedDBs"] = a.siteAttachedDBs(site.Domain)
 	case "wordpress":
-		installs := a.listWordPress()
-		filtered := []WordPressInfo{}
-		for _, w := range installs {
-			if w.Domain == site.Domain {
-				filtered = append(filtered, w)
-			}
-		}
-		data["Installs"] = filtered
-		if len(filtered) > 0 {
-			data["WPManage"] = &filtered[0]
-			data["WPUsers"] = a.listWPUsers(filtered[0].Path)
-			if report, err := a.loadMalfixReport(site.Domain); err == nil {
-				data["Malfix"] = report
-			}
+		data["Part"] = r.URL.Query().Get("part")
+		a.wpTab(site, data)
+		if report, err := a.loadMalfixReport(site.Domain); err == nil {
+			data["Malfix"] = report
 		}
 	case "ssl":
 		data["Certificates"] = a.listCertificates()
@@ -300,16 +300,14 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["NeedEmail"] = !letsEncryptAccount()
 	case "php":
 		data["PHP"] = a.listPHP()
-		data["PHPExtensions"] = phpExtensions(site.PHPVersion)
-		raw := a.loadSitePHPIni(site.Domain)
-		data["PHPIniRaw"] = raw
-		data["PHPIniValues"] = parseSitePHPIni(raw)
-		data["PHPManagedKeys"] = managedPHPKeys
+		a.phpTab(site, false, data)
+		data["PHPIniRaw"] = a.loadSitePHPIni(site.Domain)
 	case "security":
 		if report, err := a.loadScanReport(site.Domain); err == nil {
 			data["Scan"] = report
 		}
 	case "nginx":
+		a.webTab(r, site, data)
 		data["NginxExtra"] = a.loadExtraNginx(site.Domain)
 		if m, ok := a.loadSiteMeta(site.Domain); ok {
 			data["OwnUser"] = m.User
@@ -317,16 +315,14 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		if vhost, err := os.ReadFile(filepath.Join(a.cfg.NginxSitesDir, site.Domain)); err == nil {
 			data["NginxVhost"] = string(vhost)
 		}
+	case "sftp":
+		a.filesTab(r, site, data)
+	case "cloudflare":
+		a.cfTab(r, site, false, data)
 	case "doctor":
 		a.doctorPage(site, data)
 	case "cron":
-		own := []CronJob{}
-		for _, job := range a.listCronJobs() {
-			if cronJobOf(job, site.Domain) {
-				own = append(own, job)
-			}
-		}
-		data["Jobs"] = own
+		a.cronTab(site, data)
 	case "analytics":
 		data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 	case "cache":
@@ -336,6 +332,14 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["Aliases"] = a.loadAliases(site.Domain)
 	}
 	a.render(w, "site", data)
+}
+
+var errTypeName = errors.New("nothing was deleted. Type the name of the website to confirm")
+
+// typedName reports whether the person typed the name of the website that they are
+// about to delete, so that one wrong click cannot do it.
+func typedName(r *http.Request, domain string) bool {
+	return domain != "" && strings.EqualFold(strings.TrimSpace(r.FormValue("typed")), domain)
 }
 
 func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
@@ -355,13 +359,6 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
-	}
-	// suspend records whether the site is meant to be offline, so that no
-	// later change or repair puts it back online.
-	suspend := func(off bool) error {
-		m, _ := a.siteMetaOf(domain)
-		m.Suspended = off
-		return a.saveSiteMeta(m)
 	}
 	// done sends the user back to where they clicked, with the outcome.
 	done := func(tab, ok string, err error) {
@@ -385,30 +382,25 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		err := a.separateSite(site, on)
 		a.retunePHP()
 		done("nginx", msg, err)
+		return
 	case "enable":
-		link := a.enabledLinkPath(domain)
-		_ = os.Remove(link)
-		err := os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), link)
-		if err == nil {
-			if err = testAndReloadNginx(); err != nil {
-				_ = os.Remove(link) // a broken site must not stop the others
-			} else {
-				err = suspend(false)
-			}
+		msg := domain + " is online."
+		m, _ := a.siteMetaOf(domain)
+		err := a.setOffline(domain, false, false)
+		if err == nil && m.Paused {
+			err = a.letTrafficGoOn(domain, time.Now())
+			msg += " Its traffic limit counts again next month."
 		}
-		done("overview", domain+" is online.", err)
+		done("overview", msg, err)
 		return
 	case "disable":
-		err := suspend(true)
-		if err == nil {
-			err = os.Remove(a.enabledLinkPath(domain))
-		}
-		if err == nil || os.IsNotExist(err) {
-			err = testAndReloadNginx()
-		}
-		done("overview", domain+" is suspended. Its files are kept.", err)
+		done("overview", domain+" is suspended. Its files are kept.", a.setOffline(domain, true, false))
 		return
 	case "cache-on":
+		if site.Backend == "apache" {
+			done("cache", "", errApacheCache)
+			return
+		}
 		done("cache", "Page cache is on.", a.writeNginxSite(site.Domain, site.Root, true, site.PHPVersion))
 		return
 	case "cache-off":
@@ -418,66 +410,18 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("logs", "Nginx config refreshed. New errors will show up here.", a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion))
 		return
 	case "backend-apache":
-		if !apacheInstalled() {
-			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Install Apache on the Services page first."), http.StatusSeeOther)
-			return
-		}
-		if err := a.ensureApacheHybrid(); err != nil {
-			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Apache setup failed: "+err.Error()), http.StatusSeeOther)
-			return
-		}
-		// Both halves must succeed before the site counts as switched;
-		// otherwise put it back on Nginx and say what went wrong. FastCGI cache
-		// is an Nginx-FastCGI concept, so it is forced off for Apache.
-		m, _ := a.siteMetaOf(site.Domain)
-		err := a.writeApacheSite(m)
-		if err == nil {
-			if err = a.setSiteBackend(domain, "apache"); err == nil {
-				err = a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
-			}
-		}
-		if err != nil {
-			_ = a.setSiteBackend(domain, "nginx")
-			a.removeApacheSite(domain)
-			_ = a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion)
-			a.audit("site.backend-apache", "failure", domain)
-			http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Could not switch to Apache, so the site stays on Nginx: "+err.Error()), http.StatusSeeOther)
-			return
-		}
-		a.cache.invalidate("sites")
-		a.audit("site.backend-apache", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Switched "+domain+" to the Apache backend — .htaccess is now active."), http.StatusSeeOther)
+		done("nginx", "Switched "+domain+" to Apache. Its .htaccess files work now.", a.setBackend(site, "apache"))
 		return
 	case "backend-nginx":
-		// Nginx takes over first. Without its Apache vhost, a site that Nginx still
-		// sends to Apache would show another website.
-		err := a.setSiteBackend(domain, "nginx")
-		if err == nil {
-			if err = a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
-				_ = a.setSiteBackend(domain, "apache")
-				err = fmt.Errorf("the site stays on Apache: %w", err)
-			} else {
-				a.removeApacheSite(domain)
-			}
-		}
-		done("nginx", "Switched "+domain+" back to the Nginx backend.", err)
+		done("nginx", "Switched "+domain+" back to Nginx.", a.setBackend(site, "nginx"))
 		return
 	case "permissions":
 		err := a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", "644")
 		done("doctor", "Permissions fixed: folders 755, files 644, owned by the website.", err)
 		return
-	case "php-save-managed":
-		_ = r.ParseForm()
-		form := map[string]string{}
-		for _, m := range managedPHPKeys {
-			form[m.Key] = r.FormValue("php_" + m.Key)
-		}
-		content := buildSitePHPIniFromForm(a.loadSitePHPIni(domain), form)
-		done("php", "PHP settings saved.", a.setSitePHPIni(site, content))
-		return
 	case "php-save-full":
 		content := r.FormValue("ini")
-		done("php", "PHP settings saved.", a.setSitePHPIni(site, content))
+		done("php", phpSaved(site), a.setSitePHPIni(site, content))
 		return
 	case "alias-add":
 		alias := strings.ToLower(strings.TrimSpace(r.FormValue("alias")))
@@ -502,8 +446,8 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	case "purge-cache":
 		tab := "overview"
-		if r.FormValue("back") == "cache" {
-			tab = "cache"
+		if v := r.FormValue("back"); v == "cache" || v == "cloudflare" {
+			tab = v
 		}
 		msg, err := a.purgeSiteCache(site)
 		done(tab, msg, err)
@@ -513,6 +457,10 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("backups", "Backup created: "+filepath.Base(path), err)
 		return
 	case "delete":
+		if !typedName(r, domain) {
+			done("overview", "", errTypeName)
+			return
+		}
 		msg, err := a.deleteSite(site)
 		status := "success"
 		if err != nil {
@@ -843,7 +791,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "4"
+const siteConfigVersion = "5"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -859,7 +807,8 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 // write, `nginx -t`, automatic rollback, reload only on success; see
 // nginxsafe.go) and records the settings once Nginx has accepted them.
 func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
-	started := unitWasOff(m.PHPVersion)
+	before, known := a.loadSiteMeta(m.Domain)
+	share := unitWasOff(m.PHPVersion) || !known || before.PHPVersion != m.PHPVersion
 	if err := startPHP(m.PHPVersion); err != nil {
 		log.Printf("%s: %v", m.Domain, err)
 	}
@@ -887,7 +836,7 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 	if m.User != "" {
 		a.dropPools(m.Domain, m.PHPVersion)
 	}
-	if started {
+	if share { // another number of websites needs another share of the memory
 		a.retunePHP()
 	}
 	return nil
@@ -978,6 +927,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if cache {
 		cacheBlock = `
         fastcgi_cache HOSTQ_FASTCGI;
+        open_file_cache off; # or a cleared page is served some seconds longer
         fastcgi_cache_valid 200 301 302 10m;
         fastcgi_cache_bypass $hostq_skip;
         fastcgi_no_cache $hostq_skip;
@@ -986,20 +936,29 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
         fastcgi_cache_background_update on;
         add_header X-hostQ-Cache $upstream_cache_status always;`
 	}
+	edgeMap := ""
+	if cache && backend != "apache" && a.loadCF(domain).Edge {
+		cacheBlock += "\n        add_header Cloudflare-CDN-Cache-Control " + cfEdgeVar(domain) + ";"
+		edgeMap = cfEdgeMap(domain)
+	}
 	extraInclude := ""
 	if extraPath := a.extraNginxPath(domain); extraPath != "" {
 		if data, err := os.ReadFile(extraPath); err == nil && len(strings.TrimSpace(string(data))) > 0 {
 			extraInclude = fmt.Sprintf("    # hostQ custom rules for %s\n    include %s;\n", domain, extraPath)
 		}
 	}
-	extra := a.loadExtraNginx(domain)
+	extra, own := a.loadExtraNginx(domain), ""
+	if data, err := os.ReadFile(a.ownRulesPath(domain)); err == nil {
+		own = strings.ReplaceAll(string(data), `"`, "")
+		extraInclude += "    include " + a.ownRulesPath(domain) + ";\n"
+	}
 	// If the user supplies their own `location /` block in extra.conf, suppress
 	// the panel default so nginx doesn't reject "duplicate location" and so
 	// the user can choose, e.g., $uri.php fallback over /index.php front
 	// controller. Anything more nuanced (regex location overrides, etc.) the
 	// user can paste freely.
 	defaultLocationSlash := "    location / { try_files $uri $uri/ /index.php?$query_string; }\n"
-	if hasUserLocationSlash(extra) {
+	if hasUserLocationSlash(extra) || hasUserLocationSlash(own) {
 		defaultLocationSlash = "    # location / is overridden by the site's custom Nginx config.\n"
 	}
 	limits, dotRule := "", ""
@@ -1012,6 +971,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	}
 	accessLog := limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	accessLog += dotRule
+	if m.User != "" {
+		// Nginx can read every website. A link that this website makes to a file
+		// of another one must therefore not work.
+		accessLog += "    disable_symlinks if_not_owner from=" + siteFolder(a.cfg.WebRoot, domain) + ";\n"
+	}
 	// Per-site PHP_VALUE overrides — populated from /etc/hostq/sites/<domain>.php.ini
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.
@@ -1019,8 +983,16 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if cache && backend != "apache" {
 		accessLog += cacheRules
 	}
+	web := a.loadWebRules(domain)
+	accessLog += web.nginx(hasSSL)
+	if cache {
+		// A header of its own makes a block forget those of the server.
+		for _, line := range web.headerLines(hasSSL) {
+			cacheBlock += "\n        " + line
+		}
+	}
 	static := ""
-	if !ownStaticRe.MatchString(extra) {
+	if !ownStaticRe.MatchString(extra) && !ownStaticRe.MatchString(own) {
 		static = staticRules
 	}
 	siteBody := fmt.Sprintf(`%s    root %s;
@@ -1097,6 +1069,6 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 %s%s}
 `, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, sslIncludes, siteBody)
 	}
-	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s",
-		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443)
+	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s",
+		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443, edgeMap)
 }

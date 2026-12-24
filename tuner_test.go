@@ -56,6 +56,18 @@ func TestPlansFitTheServer(t *testing.T) {
 	}
 }
 
+func TestCompiledCodeGrowsWithTheWebsites(t *testing.T) {
+	for _, c := range []struct{ mem, sites, least int }{{957, 1, 64}, {957, 3, 88}, {957, 5, 136}, {957, 9, 224}, {1980, 10, 256}, {3900, 15, 376}, {480, 3, 64}} {
+		p := makePlan(tuneInput{MemMB: c.mem, CPUs: 1, PHP: []phpUse{{Version: "8.4", Sites: c.sites}}})
+		if s := p.PHP[0]; s.OPcacheMB < c.least || s.OPcacheMB > c.mem/4 || s.Workers < 3 || p.TotalMB() > c.mem {
+			t.Errorf("%d MB with %d websites: %+v", c.mem, c.sites, s)
+		}
+	}
+	if s := makePlan(tuneInput{MemMB: 957, CPUs: 1, PHP: []phpUse{{Version: "8.4", Admin: true, Sites: 0}}}).PHP[0]; s.OPcacheMB != 16 {
+		t.Errorf("phpMyAdmin alone gets %d MB", s.OPcacheMB)
+	}
+}
+
 func TestPlanOfOneGB(t *testing.T) {
 	p := makePlan(tuneInput{MemMB: 957, CPUs: 1, PHP: []phpUse{{Version: "8.4", Sites: 3}, {Version: "8.3", Admin: true}}})
 	site, _ := p.share("8.4")
@@ -82,7 +94,7 @@ func TestConfigFilesHaveNoEmptyValues(t *testing.T) {
 	for _, mem := range []int{460, 957, 1960, 3900, 7900} {
 		p := makePlan(tuneInput{MemMB: mem, CPUs: 1, Redis: true, Apache: true, PHP: []phpUse{{Version: "8.4", Sites: 2}, {Version: "8.3", Admin: true}}})
 		none := map[string]bool{}
-		for _, text := range []string{p.phpPoolConf("8.4", false, true), p.phpPoolConf("8.3", false, false), p.phpPoolConf("8.2", false, false), p.phpIni("8.4", none), p.mariadbConf(none), p.nginxConf(none), p.apacheConf(), p.redisConf("allkeys-lru", p.RedisMB)} {
+		for _, text := range []string{p.phpPoolConf("8.4", false), p.phpPoolConf("8.3", false), p.phpPoolConf("8.2", false), p.phpIni("8.4", none), p.mariadbConf(none), p.nginxConf(none), p.apacheConf(), p.redisConf("allkeys-lru", p.RedisMB)} {
 			if !strings.Contains(text, tuneMark) {
 				t.Errorf("not marked as hostQ's: %s", text)
 			}
@@ -90,13 +102,13 @@ func TestConfigFilesHaveNoEmptyValues(t *testing.T) {
 				t.Errorf("%d MB: %q in\n%s", mem, bad, text)
 			}
 		}
-		pool := p.phpPoolConf("8.4", false, false)
+		pool := p.phpPoolConf("8.4", false)
 		if mem < 2800 != strings.Contains(pool, "pm = ondemand") {
 			t.Errorf("%d MB: %s", mem, pool)
 		}
 	}
 	p := makePlan(tuneInput{MemMB: 957})
-	if text := p.phpPoolConf("8.4", true, true); strings.Contains(text, "[") {
+	if text := p.phpPoolConf("8.4", true); strings.Contains(text, "[") {
 		t.Errorf("the operator's own pool was changed: %s", text)
 	}
 	if text := p.mariadbConf(map[string]bool{"innodb_buffer_pool_size": true}); strings.Contains(text, "innodb_buffer_pool_size") || !strings.Contains(text, "max_connections") {
@@ -298,6 +310,31 @@ func TestFailedPartGoesBack(t *testing.T) {
 	}
 }
 
+// The firewall's table of connections must not turn visitors away.
+func TestRoomForConnections(t *testing.T) {
+	a, calls, _ := tuneServerForTest(t)
+	put(t, onServer("/proc/sys/net/netfilter/nf_conntrack_max"), "8192\n")
+	put(t, onServer("/proc/sys/net/netfilter/nf_conntrack_tcp_timeout_time_wait"), "120\n")
+	if rep, err := a.tuneServer(); err != nil || rep.Failed {
+		t.Fatal(err, rep)
+	}
+	if s := readServer(sysctlTuneFile); !strings.Contains(s, "nf_conntrack_max = 65536") || !strings.Contains(s, "time_wait = 30") || !strings.Contains(readServer(modulesTuneFile), "\nnf_conntrack\n") {
+		t.Error(s, readServer(modulesTuneFile))
+	}
+	if !called(calls, "sysctl -q -w net.netfilter.nf_conntrack_max=65536") {
+		t.Error(*calls)
+	}
+	if rep := a.untuneServer(); rep.Failed || fileExists(onServer(modulesTuneFile)) || !called(calls, "sysctl -q -w net.netfilter.nf_conntrack_max=8192") {
+		t.Error("not undone", rep)
+	}
+	put(t, onServer("/proc/sys/net/netfilter/nf_conntrack_max"), "262144\n")
+	for _, kv := range sysctlWanted() {
+		if strings.HasSuffix(kv[0], "_max") {
+			t.Error("a bigger table was made smaller")
+		}
+	}
+}
+
 func TestOperatorsSettingsWin(t *testing.T) {
 	a, _, _ := tuneServerForTest(t)
 	put(t, onServer("/etc/mysql/mariadb.conf.d/60-mine.cnf"), "[mariadbd]\ninnodb-buffer-pool-size=200M\n")
@@ -346,6 +383,23 @@ func TestSwitchedOffPHPStartsForAWebsite(t *testing.T) {
 	a.retunePHP()
 	if s := readServer("/etc/php/8.2/fpm/pool.d/zz-hostq-tuning.conf"); !strings.Contains(s, "max_children") || !called(calls, "systemctl reload-or-restart php8.4-fpm") {
 		t.Error("the memory was not shared again:", s)
+	}
+}
+
+func TestNewWebsiteGetsRoomForItsCode(t *testing.T) {
+	a, _, _ := tuneServerForTest(t)
+	if _, err := a.tuneServer(); err != nil {
+		t.Fatal(err)
+	}
+	a.retunePHP()
+	was := readServer("/etc/php/8.4/fpm/conf.d/99-hostq-tuning.ini")
+	for _, d := range []string{"n1.com", "n2.com", "n3.com", "n4.com", "n5.com"} {
+		addTestSite(t, a, SiteMeta{Domain: d, PHPVersion: "8.4"})
+	}
+	a.cache.invalidate()
+	a.retunePHP()
+	if now := readServer("/etc/php/8.4/fpm/conf.d/99-hostq-tuning.ini"); now == was {
+		t.Error("five more websites, and the same room:", now)
 	}
 }
 

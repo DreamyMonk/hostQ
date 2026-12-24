@@ -3,11 +3,18 @@
 package main
 
 import (
-	"log"
 	"runtime"
-	"runtime/debug"
 	"syscall"
 )
+
+// goLast gives this thread the lowest priority. Only for a locked thread that is
+// thrown away.
+func goLast() {
+	tid := syscall.Gettid()
+	_ = syscall.Setpriority(syscall.PRIO_PROCESS, tid, 19)
+	// Class 2 (best effort), level 7 (last). The idle class could wait for ever.
+	_, _, _ = syscall.RawSyscall(syscall.SYS_IOPRIO_SET, 1, uintptr(tid), 2<<13|7)
+}
 
 // gently runs heavy work, such as a backup or a malware scan, at the lowest
 // priority for processor and disk, so that visitors of the websites go first.
@@ -20,14 +27,11 @@ func gently(fn func()) {
 		defer func() {
 			p := recover()
 			if p != nil {
-				log.Printf("background work: panic: %v\n%s", p, debug.Stack())
+				noteCrash("background work", p)
 			}
 			failed <- p
 		}()
-		tid := syscall.Gettid()
-		_ = syscall.Setpriority(syscall.PRIO_PROCESS, tid, 19)
-		// Class 2 (best effort), level 7 (last). The idle class could wait for ever.
-		_, _, _ = syscall.RawSyscall(syscall.SYS_IOPRIO_SET, 1, uintptr(tid), 2<<13|7)
+		goLast()
 		fn()
 	}()
 	if p := <-failed; p != nil {

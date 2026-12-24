@@ -31,7 +31,13 @@ type SiteMeta struct {
 	PHPVersion string `json:"php"`
 	Suspended  bool   `json:"suspended,omitempty"`
 	User       string `json:"user,omitempty"` // its own Linux user, see separate.go
-	Updated    string `json:"updated,omitempty"`
+	// Extensions of PHP that only this website loads, see phppolicy.go.
+	Extensions []string `json:"extensions,omitempty"`
+	// Paused: offline because its traffic for this month is used up. The admin can
+	// let it go on for the rest of the month named in TrafficPass. See limits.go.
+	Paused      bool   `json:"paused,omitempty"`
+	TrafficPass string `json:"trafficPass,omitempty"`
+	Updated     string `json:"updated,omitempty"`
 }
 
 // siteMetaPath returns /etc/hostq/sites/<domain>.json for a valid domain.

@@ -32,7 +32,11 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 	}
 	var entries []os.DirEntry
 	infos := map[string]os.FileInfo{}
-	if err := asFileOwner(full, func() {
+	if _, ok := customerOf(r); ok && !a.inWebRoot(full) {
+		http.Redirect(w, r, "/", http.StatusSeeOther) // a link that was changed just now
+		return
+	}
+	if err := asFileOwner(a.safeWebPath(reqPath), func() {
 		entries, _ = os.ReadDir(full)
 		for _, e := range entries {
 			if info, err := e.Info(); err == nil {
@@ -82,13 +86,14 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 			fmSite = s
 		}
 	}
-	a.render(w, "files", map[string]any{
+	a.page(w, r, "files", map[string]any{
 		"Title":  "File Manager",
 		"FMSite": fmSite,
 		"Path":   reqPath,
 		"Items":  items,
 		"Crumbs": breadcrumbs(reqPath),
 		"Output": r.URL.Query().Get("output"),
+		"Site":   fmSite,
 	})
 }
 
@@ -164,11 +169,16 @@ func (a *App) apiDirs(w http.ResponseWriter, r *http.Request) {
 		Up    string `json:"up,omitempty"`
 		Items []item `json:"items"`
 	}{Path: reqPath, Items: []item{}}
-	if reqPath != "/" {
+	_, customer := customerOf(r)
+	if customer && !a.inWebRoot(full) {
+		http.Error(w, "this folder was not found", http.StatusNotFound)
+		return
+	}
+	if reqPath != "/" && !(customer && filepath.Dir(reqPath) == filepath.Dir("/x")) {
 		resp.Up = filepath.ToSlash(filepath.Dir(reqPath))
 	}
 	var entries []os.DirEntry
-	if err := asFileOwner(full, func() { entries, _ = os.ReadDir(full) }); err == nil {
+	if err := asFileOwner(a.safeWebPath(reqPath), func() { entries, _ = os.ReadDir(full) }); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() || blockedFileName(e.Name()) {
 				continue
@@ -245,7 +255,12 @@ func (a *App) fileEdit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Looks like a binary file — download and edit locally"), http.StatusSeeOther)
 		return
 	}
-	a.render(w, "fileedit", map[string]any{
+	var site any
+	if s, ok := a.findSite(pathDomain(reqPath)); ok {
+		site = s
+	}
+	a.page(w, r, "fileedit", map[string]any{
+		"Site":    site,
 		"Title":   "Edit " + info.Name(),
 		"Path":    reqPath,
 		"Parent":  parent,
@@ -361,7 +376,7 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 	}
 	// The work is done with the rights of the website that the files are in.
 	basePath := r.FormValue("path")
-	where := a.readableWebPath(basePath)
+	where := a.safeWebPath(basePath)
 	if t := r.FormValue("target"); t != "" {
 		where = a.safeWebPath(t)
 	}
@@ -655,7 +670,7 @@ func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	files := r.MultipartForm.File["upload"]
 	output := ""
-	if err := asFileOwner(full, func() { output = a.saveUploads(files, full) }); err != nil {
+	if err := asFileOwner(a.safeWebPath(basePath), func() { output = a.saveUploads(files, full) }); err != nil {
 		output = "Failed: " + err.Error()
 	}
 	http.Redirect(w, r, "/files?path="+url.QueryEscape(basePath)+"&output="+queryEscape(output), http.StatusSeeOther)

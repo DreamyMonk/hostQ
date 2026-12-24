@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -139,9 +141,26 @@ type StatusReport struct {
 	Sites        int
 	Certs        int
 	EmptyConfigs int
+	Port         int // of the panel
 	NginxSyntax  bool
 	Healthy      bool
 	DeployLog    string
+}
+
+// panelPort reads the port from the service's settings, which a command in the
+// terminal does not get.
+func (a *App) panelPort() int {
+	addr := a.cfg.Addr
+	if data, err := os.ReadFile(panelEnvFile); err == nil && os.Getenv("HOSTQ_ADDR") == "" {
+		if m := regexp.MustCompile(`(?m)^HOSTQ_ADDR=(\S+)`).FindAllStringSubmatch(string(data), -1); m != nil {
+			addr = m[len(m)-1][1]
+		}
+	}
+	_, port, _ := net.SplitHostPort(addr)
+	if n, err := strconv.Atoi(port); err == nil {
+		return n
+	}
+	return 8090
 }
 
 func (a *App) runStatus() StatusReport {
@@ -150,7 +169,8 @@ func (a *App) runStatus() StatusReport {
 	s.NginxListen[80] = portListening(80)
 	s.NginxListen[443] = portListening(443)
 	s.PanelActive = systemdActive("hostq-panel")
-	s.PanelPort = portListening(8090)
+	s.Port = a.panelPort()
+	s.PanelPort = portListening(s.Port)
 	for _, v := range []string{"8.2", "8.3", "8.4", "8.5"} {
 		if systemdActive("php" + v + "-fpm") {
 			s.PHPFPM = append(s.PHPFPM, "php"+v+"-fpm")
@@ -226,7 +246,7 @@ func printStatus(s StatusReport) {
 	}
 	fmt.Println("hostQ status")
 	fmt.Printf("  nginx          %s (:80 %s, :443 %s)\n", yn(s.NginxActive), yn(s.NginxListen[80]), yn(s.NginxListen[443]))
-	fmt.Printf("  panel          %s (:8090 %s)\n", yn(s.PanelActive || s.PanelPort), yn(s.PanelPort))
+	fmt.Printf("  panel          %s (:%d %s)\n", yn(s.PanelActive || s.PanelPort), s.Port, yn(s.PanelPort))
 	if len(s.PHPFPM) > 0 {
 		fmt.Printf("  php-fpm        %s\n", strings.Join(s.PHPFPM, ", "))
 	} else {

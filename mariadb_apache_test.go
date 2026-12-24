@@ -63,6 +63,8 @@ func TestApacheVhostPassesHTTPSAndClientIP(t *testing.T) {
 		`SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on`,
 		"RemoteIPHeader X-Real-IP",
 		"AllowOverride All",
+		"RewriteCond %{REQUEST_FILENAME} !-f",
+		"RewriteRule . /index.php [L]",
 		"proxy:unix:/run/php/php8.4-fpm.sock|fcgi://localhost",
 		"${APACHE_LOG_DIR}/example.com.error.log",
 	} {

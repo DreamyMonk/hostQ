@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"os/user"
@@ -125,8 +124,8 @@ func asFileOwner(path string, fn func()) error {
 		var err error
 		defer func() {
 			if p := recover(); p != nil {
-				log.Printf("file work in %s: panic: %v", path, p)
-				err = errors.New("hostQ hit an internal error")
+				noteCrash("file work", p)
+				err = errors.New("hostQ crashed while doing this. The administrator can report it under Send a report")
 			}
 			done <- err
 		}()
@@ -303,4 +302,37 @@ func (a *App) tryLock(name string) (release func(), ok bool) {
 		return nil, false
 	}
 	return func() { f.Close() }, true
+}
+
+// folderRunsAs reports whether a website's folder really belongs to its own user.
+func folderRunsAs(top, name string) bool { return name != "" && runnerName(top) == name }
+
+// shutFolder closes the top folder of a website that runs as www-data for the
+// users of separated websites. Nginx and PHP get in as www-data. It reports
+// false for a folder it must leave alone, because another account uses it.
+func shutFolder(top string) bool {
+	web, ok := lookupRunner("www-data")
+	real, err := filepath.EvalSymlinks(top)
+	if !ok || err != nil {
+		return ok // a folder that is gone is not open
+	}
+	info, err := os.Lstat(real)
+	if err != nil || !info.IsDir() {
+		return err != nil
+	}
+	mode := info.Mode().Perm()
+	st, ok := info.Sys().(*syscall.Stat_t)
+	switch {
+	case mode&0007 == 0:
+		return true
+	case !ok:
+		return false
+	case int(st.Uid) == web.UID:
+		return os.Chmod(real, mode&^0007|0500) == nil
+	case int(st.Gid) == web.GID:
+		return os.Chmod(real, mode&^0007|0050) == nil
+	case st.Uid == 0:
+		return os.Chown(real, 0, web.GID) == nil && os.Chmod(real, mode&^0007|0050) == nil
+	}
+	return false
 }

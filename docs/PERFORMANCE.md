@@ -25,11 +25,16 @@ These are the starting points. Redis and Apache only count when installed.
 
 | Memory | MariaDB pool | OPcache | Redis | Kept for the system | PHP starts workers |
 |---|---|---|---|---|---|
-| below 700 MB | 48 MB | 32 MB | 24 MB | 150 MB | when a visitor comes |
-| 1 GB | 128 MB | 64 MB | 64 MB | 200 MB | when a visitor comes |
-| 2 GB | 384 MB | 128 MB | 128 MB | 320 MB | when a visitor comes |
-| 4 GB | 1024 MB | 192 MB | 256 MB | 550 MB | some wait ready |
-| 6 GB and more | 28% | 256 MB | 6%, up to 2 GB | 300 MB and 10% | some wait ready |
+| below 700 MB | 48 MB | from 32 MB | 24 MB | 150 MB | when a visitor comes |
+| 1 GB | 128 MB | from 64 MB | 64 MB | 200 MB | when a visitor comes |
+| 2 GB | 384 MB | from 128 MB | 128 MB | 320 MB | when a visitor comes |
+| 4 GB | 1024 MB | from 192 MB | 256 MB | 550 MB | some wait ready |
+| 6 GB and more | 28% | from 256 MB | 6%, up to 2 GB | 300 MB and 10% | some wait ready |
+
+**OPcache grows with the websites.** One WordPress needs about 20 MB for its
+compiled code. When there is no room, every later website is compiled again for
+each visitor. So hostQ plans 24 MB for each website, up to a quarter of the memory
+and 512 MB, as long as enough PHP workers are left.
 
 What is left goes to PHP workers, at about 56 MB each and at most 20 for each
 processor core. PHP versions with more websites get more of them. If a small
@@ -49,7 +54,7 @@ marked with "hostQ", and `--undo` turns them back.
 | Nginx | `/etc/nginx/conf.d/hostq-tuning.conf`, `/etc/nginx/modules-enabled/99-hostq-tuning.conf`, and `worker_connections` in `nginx.conf` |
 | Redis | `/etc/redis/hostq-tuning.conf`, and one `include` line in `redis.conf` |
 | Apache | `/etc/apache2/conf-enabled/hostq-tuning.conf` |
-| Linux | `/etc/sysctl.d/60-hostq-tuning.conf` |
+| Linux | `/etc/sysctl.d/60-hostq-tuning.conf`, `/etc/modules-load.d/hostq-tuning.conf` |
 | Out of memory | `hostq-tuning.conf` in the systemd folders of MariaDB and PHP |
 
 - **Each part is checked by itself.** hostQ writes the files, runs the test of
@@ -60,6 +65,10 @@ marked with "hostQ", and `--undo` turns them back.
   PHP, Redis or Linux is left alone. A `www.conf` with your own numbers stays in
   charge of its pool. The Apache limits are the exception: they are always set.
 - **Copies** of changed files are in `/var/backups/hostq/tuning-*` (the last five).
+- **Room for connections.** The firewall remembers each connection. With 1 GB,
+  Linux has room for 8,192 of them and keeps closed ones for two minutes, so at
+  about 70 new visitors a second it turns people away while the processor idles.
+  hostQ makes room for 65,536 and forgets closed ones after 30 seconds.
 - **PHP versions that nothing uses are switched off.** They start when a website
   needs them.
 
@@ -92,7 +101,7 @@ websites** on the Websites page, or with `sudo hostq rebuild`.
 
 ## Measure it
 
-No results are published yet. These commands give comparable numbers. Do it on a
+Results are in the [README](../README.md#benchmarks). These commands give comparable numbers. Do it on a
 test server, once before and once after `sudo hostq tune`, each time after a
 restart and five quiet minutes.
 
@@ -143,5 +152,7 @@ sudo grep -h 'max_children' /var/log/php*-fpm.log     # PHP had no free worker
 ```
 
 Lines about `max_children` under heavy load are expected: visitors then wait a
-moment instead of the server running out of memory. If you see them on normal
+moment instead of the server running out of memory. A separated website has a limit
+of its own (2 visitors in PHP at once with 1 GB of memory, 5 from about 2.3 GB), so
+a busy website does not stop the others. If you see them on normal
 days, the server is too small for its websites.

@@ -47,6 +47,22 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
+apt-get() { # waits while Ubuntu's own automatic updates run, instead of failing
+  local try out
+  if [[ "${1:-}" != update ]]; then
+    command apt-get -o DPkg::Lock::Timeout=600 "$@"
+    return
+  fi
+  for try in {1..40}; do
+    if out="$(command apt-get "$@" 2>&1)"; then return 0; fi
+    [[ "$out" == *"Could not get lock"* ]] || break
+    [[ "$try" != 1 ]] || echo "Another program is updating the system. Waiting for it..." >&2
+    sleep 15
+  done
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
 # First, because installing and building can already need the extra memory.
 header "Checking swap"
 if bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-swap.sh" "${HOSTQ_SWAP_MB:-2048}"; then
@@ -141,11 +157,12 @@ for VER in 8.2 8.3 8.4 8.5; do
   CONF="/etc/php/${VER}/mods-available/opcache.ini"
   if [[ -f "$CONF" ]]; then
     # Newer PHP has OPcache built in, and loading it again only logs warnings.
-    if "php${VER}" -n -m 2>/dev/null | grep -i '^Zend OPcache$' >/dev/null; then
-      : > "$CONF"
-    else
-      echo "zend_extension=opcache.so" > "$CONF"
+    # Without the priority, phpenmod adds a second link and PHP loads it twice.
+    echo "; priority=10" > "$CONF"
+    if ! "php${VER}" -n -m 2>/dev/null | grep -i '^Zend OPcache$' >/dev/null; then
+      echo "zend_extension=opcache.so" >> "$CONF"
     fi
+    rm -f "/etc/php/${VER}/"*/conf.d/20-opcache.ini # made by older versions of this script
     cat >> "$CONF" <<'EOF'
 opcache.enable=1
 opcache.enable_cli=0
@@ -176,10 +193,11 @@ header "Installing hosting tools"
 # Not python3-certbot-apache: it depends on the full apache2 server, which then
 # competes with Nginx for port 80 on every boot.
 apt-get install -y -qq certbot python3-certbot-nginx pure-ftpd pure-ftpd-common rclone
-# FTP sends passwords in the clear, so it stays off until somebody starts it on
-# the Services page and opens port 21. A server that already uses it keeps it.
+# FTP stays off until the administrator turns it on, on the "SFTP & FTP" page of a
+# website. SFTP needs nothing of this. A server that already uses it keeps it.
 if ! ufw status 2>/dev/null | grep -q '^21/tcp .*ALLOW'; then
-  systemctl disable --now pure-ftpd >/dev/null 2>&1 || true
+  systemctl disable pure-ftpd >/dev/null 2>&1 || true
+  systemctl stop pure-ftpd >/dev/null 2>&1 || true # "disable --now" does not stop this one
 fi
 
 # WP-CLI is installed only if it matches the checksum its makers publish.
@@ -283,7 +301,10 @@ server {
     }
 }
 NGINX
-ln -sf /etc/nginx/sites-available/hostq-default /etc/nginx/sites-enabled/hostq-default
+# Only one website can be the default. "00-" keeps this one first; the panel
+# uses the same name.
+rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/hostq-default
+ln -sf /etc/nginx/sites-available/hostq-default /etc/nginx/sites-enabled/00-hostq-default
 nginx -t >/dev/null 2>&1 && systemctl reload nginx || warn "Default vhost write triggered nginx -t errors; check 'sudo nginx -t' output"
 log "Default Nginx vhost ready"
 
@@ -340,6 +361,9 @@ ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
 # Security hardening: server_tokens off + PHP-FPM hardening ini
 # (cgi.fix_pathinfo=0 etc.). Each file is kept only if nginx -t / php-fpm -t pass.
 /usr/local/bin/hostq-panel harden || warn "hostq harden reported a problem; run 'sudo hostq security' to review"
+
+# Ubuntu 22.04 has an rclone that is too old for backups to Cloudflare R2.
+/usr/local/bin/hostq-panel update-rclone || warn "Backups to Cloudflare R2 may not work yet; retry with: sudo hostq update-rclone"
 
 # Apache is optional and only ever a loopback backend. If another package pulled
 # it in, this also moves it off port 80 so it cannot block Nginx.
@@ -405,25 +429,9 @@ log "Automatic backup runner installed"
 systemctl disable --now hostq >/dev/null 2>&1 || true
 
 header "Configuring Nginx"
-# The panel is never served over plain HTTP. Visitors without the port are sent
-# to the encrypted one; a hostname with its own certificate comes later, from
-# the Account page.
-PANEL_REDIRECT="return 404;"
-if [[ "$PANEL_IS_PUBLIC" == true ]]; then
-  PANEL_REDIRECT="return 302 https://\$host:${PANEL_PUBLIC_PORT}\$request_uri;"
-fi
-cat > /etc/nginx/sites-available/hostq <<EOF
-server {
-    listen 80;
-    server_name _;
-    location / {
-        ${PANEL_REDIRECT}
-    }
-}
-EOF
-
-ln -sf /etc/nginx/sites-available/hostq /etc/nginx/sites-enabled/hostq
-rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/hostq-go
+# The panel is never served over plain HTTP. When it starts, it makes the default
+# website send visitors of the bare IP address to its own encrypted port.
+rm -f /etc/nginx/sites-enabled/hostq /etc/nginx/sites-available/hostq /etc/nginx/sites-enabled/hostq-go
 nginx -t
 systemctl reload nginx
 log "Nginx configured"

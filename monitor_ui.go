@@ -49,7 +49,7 @@ const monitorTemplates = `
   <div class="modal-bg" id="m-block"><div class="modal"><h3>Block an address</h3><p class="muted">Stops an address from reaching this server at all.</p>
     <form method="post" action="/firewall">
       <div class="field"><label for="fw-ip">IP address or range</label><input class="input" id="fw-ip" name="ip" placeholder="203.0.113.7 or 203.0.113.0/24" required></div>
-      <p class="muted" style="margin-top:8px">Blocks every port for that address. If your sites are behind Cloudflare, block visitors in Cloudflare instead, because the server only sees Cloudflare's addresses.</p>
+      <p class="muted" style="margin-top:8px">Blocks every port for that address. This does not stop visitors who come through Cloudflare. Block those on the Web server page of the website.</p>
       <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-block">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
     </form>
   </div></div>

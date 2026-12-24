@@ -142,7 +142,7 @@ func TestOnlyThePanelsOwnFormsWork(t *testing.T) {
 			t.Errorf("%s: %d", c.name, w.Code)
 		}
 	}
-	if src := readFile(t, "main.go"); !strings.Contains(src, "ownFormsOnly(mux)") {
+	if src := readFile(t, "main.go"); !strings.Contains(src, "ownFormsOnly(catchCrashes(mux))") {
 		t.Error("the check is not in front of every page")
 	}
 }
@@ -258,7 +258,7 @@ func TestAllowlistCoversEveryAdminPage(t *testing.T) {
 			t.Errorf("%s is closed for the listed address", path)
 		}
 	}
-	if code, _ := from("198.51.100.9", a.signedSession(c.Username, a.customerTag(c)), "/"); code != http.StatusOK {
+	if code, _ := from("198.51.100.9", a.signedSession(c.Username, a.customerTag(c)), "/account"); code != http.StatusOK {
 		t.Errorf("the list for administrators stops a customer: %d", code)
 	}
 }

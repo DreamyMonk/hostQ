@@ -222,6 +222,20 @@ func lastOpener(rules []UFWRule, i int, essential []int) int {
 
 var ssListenRe = regexp.MustCompile(`:(\d+)\s.*"sshd"`)
 
+var socketPortRe = regexp.MustCompile(`:(\d+) \(Stream\)`)
+
+// socketPorts reads what systemd listens on: Listen=0.0.0.0:22 (Stream).
+func socketPorts(text string) (ports []int) {
+	seen := map[int]bool{}
+	for _, m := range socketPortRe.FindAllStringSubmatch(text, -1) {
+		if p, err := strconv.Atoi(m[1]); err == nil && !seen[p] {
+			seen[p] = true
+			ports = append(ports, p)
+		}
+	}
+	return ports
+}
+
 // sshPorts returns the ports sshd really listens on, so a custom SSH port gets
 // the same protection as 22. known is false when nothing could tell.
 func sshPorts() (ports []int, known bool) {
@@ -240,6 +254,12 @@ func sshPorts() (ports []int, known bool) {
 			if p, err := strconv.Atoi(m[1]); err == nil {
 				ports = append(ports, p)
 			}
+		}
+	}
+	if len(ports) == 0 { // since Ubuntu 24.04 sshd starts with the first visitor
+		if out, err := exec.Command("systemctl", "is-active", "ssh.socket").Output(); err == nil && strings.TrimSpace(string(out)) == "active" {
+			out, _ = exec.Command("systemctl", "show", "-p", "Listen", "ssh.socket").Output()
+			ports = socketPorts(string(out))
 		}
 	}
 	if len(ports) == 0 {

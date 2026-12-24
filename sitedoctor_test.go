@@ -337,7 +337,7 @@ func TestPurgeKeepsOtherSites(t *testing.T) {
 func TestSummaryIsCalmForNewSites(t *testing.T) {
 	site := Site{Domain: "new.com", Enabled: true}
 	s := summarize(site, SiteHealth{BackupOld: true}, 200)
-	if s.Level != "ok" || s.Trouble || !strings.Contains(strings.Join(s.Lines, " "), "not set up yet") {
+	if s.Level != "ok" || s.Trouble || len(s.Alerts) != 2 || s.Alerts[0].Tab != "ssl" || s.Alerts[1].Tab != "backups" {
 		t.Errorf("%+v", s)
 	}
 	if s := summarize(site, SiteHealth{}, 502); s.Level != "bad" || !s.Trouble {
@@ -362,8 +362,10 @@ func TestWebsiteTabsAndCustomerMenus(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(body, "</html>") {
 			t.Fatalf("%s: %d ends in %q", tab, w.Code, tailCut(body[len(body)-min(len(body), 200):], 200))
 		}
-		if n := strings.Count(body, `aria-label="Website sections"`); n != 1 {
-			t.Errorf("%s has %d menus", tab, n)
+		// The menu holds this website only, with one page marked.
+		menu := body[strings.Index(body, `<div class="side-scroll">`):strings.Index(body, `<div class="side-foot">`)]
+		if n := strings.Count(menu, `aria-current="page"`); n != 1 || !strings.Contains(menu, "Site Doctor") || strings.Contains(menu, "/firewall") {
+			t.Errorf("%s: the menu is wrong, %d active", tab, n)
 		}
 		if strings.Contains(body, "sec-bad") || strings.Contains(body, "Not secure") {
 			t.Errorf("%s alarms about a new website", tab)

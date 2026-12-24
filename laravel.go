@@ -1,7 +1,10 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +32,59 @@ type LaravelInstallParams struct {
 	Domain     string
 	ProjectDir string // e.g. /var/www/<domain>/htdocs — app root, public/ lives under it
 	PHPVersion string
+	Site       *Site // set when the website exists already
 }
+
+// missingProgram names what a one-click installer needs and the server lacks.
+func missingProgram(name string) string {
+	if _, err := exec.LookPath(name); err == nil {
+		return ""
+	}
+	return map[string]string{"wp": "WP-CLI", "composer": "Composer"}[name]
+}
+
+// siteIsBlank reports whether a website holds nothing but hostQ's starter page.
+func siteIsBlank(root string) bool {
+	entries, err := os.ReadDir(root)
+	return err == nil && (len(entries) == 0 || len(entries) == 1 && entries[0].Name() == "index.html" && isBlankSitePage(filepath.Join(root, "index.html")))
+}
+
+// appTool installs Laravel on a website that is still empty.
+func (a *App) appTool(r *http.Request, site Site, customer bool, action string) (res toolResult, err error) {
+	switch {
+	case action != "app-laravel":
+		return res, errUnknownAction
+	case missingProgram("composer") != "" && customer:
+		return res, errors.New("Composer is not installed on this server. Ask your administrator to enable it")
+	case missingProgram("composer") != "":
+		return res, errors.New("Composer is not installed. Install it on the Services page first")
+	case !site.Enabled:
+		return res, errors.New("this website is suspended")
+	case site.Backend == "apache":
+		return res, errors.New("switch this website to Nginx first")
+	}
+	installMu.Lock()
+	defer installMu.Unlock()
+	if !siteIsBlank(site.Root) {
+		return res, errors.New("this website is not empty. Laravel needs an empty folder")
+	}
+	if err := a.roomFor(site.Domain, laravelSize); err != nil {
+		return res, err
+	}
+	out, err := a.installLaravel(LaravelInstallParams{Domain: site.Domain, ProjectDir: site.Root, PHPVersion: site.PHPVersion, Site: &site})
+	a.cache.invalidate("sites")
+	if err != nil {
+		log.Printf("Laravel for %s: %s", site.Domain, out)
+		if customer {
+			err = errors.New("Laravel was not installed. Ask your administrator for help")
+		}
+		return res, err
+	}
+	res.msg = "Laravel is installed. Its files are in htdocs, and visitors see the folder public."
+	return res, nil
+}
+
+const laravelSize = 100 * mb // about what a new project needs
 
 // installLaravel scaffolds a Laravel app and returns the combined log so the
 // caller can surface it on failure.
@@ -118,10 +173,18 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 	// Point the vhost at the app's public/ directory.
 	public := filepath.Join(p.ProjectDir, "public")
 	defer a.lockConfig()()
-	if err := a.checkNewSite(p.Domain); err != nil {
+	cache := false
+	if p.Site != nil {
+		a.cache.invalidate("sites")
+		now, ok := a.findSite(p.Domain) // it may have changed in these minutes
+		if !ok || now.Root != p.ProjectDir {
+			return fail("Laravel is installed, but the website was changed meanwhile", errors.New("set its folder to public"))
+		}
+		cache, p.PHPVersion = now.Cache, now.PHPVersion
+	} else if err := a.checkNewSite(p.Domain); err != nil {
 		return fail("The website was not created", err) // somebody took the name meanwhile
 	}
-	if err := a.writeNginxSite(p.Domain, public, false, p.PHPVersion); err != nil {
+	if err := a.writeNginxSite(p.Domain, public, cache, p.PHPVersion); err != nil {
 		return fail("Laravel is installed, but Nginx did not accept the website", err)
 	}
 	a.audit("laravel.install", "success", p.Domain)

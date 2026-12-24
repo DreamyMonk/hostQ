@@ -135,7 +135,7 @@ func (a *App) wpLoginURL(site Site, want string) (string, error) {
 	}
 	admins := wpAdmins(root)
 	if len(admins) == 0 {
-		return "", errors.New("WordPress did not name an administrator. Open Site Doctor to see what is wrong with it")
+		return "", errors.New("WordPress did not name an administrator, or it does not start")
 	}
 	id := admins[0]
 	if want != "" {
@@ -156,8 +156,14 @@ func (a *App) wpLoginURL(site Site, want string) (string, error) {
 	n, _ := strconv.Atoi(id)
 	name := "hostq-login-" + randomToken() + ".php"
 	php := fmt.Sprintf(wpLoginFile, time.Now().Add(wpLoginTime).Unix(), n)
-	// Older files that nobody opened go first. The mode keeps the new one private.
-	if _, err := asWebShell(root, php, `rm -f -- hostq-login-*.php; umask 077; set -C; cat > "$1"`, name); err != nil {
+	mask := "077"
+	if a.ownUser(site.Domain) {
+		// Nginx opens the file itself here, because it checks who owns it. Other
+		// websites cannot enter the folder.
+		mask = "022"
+	}
+	// Older files that nobody opened go first.
+	if _, err := asWebShell(root, php, `rm -f -- hostq-login-*.php; umask `+mask+`; set -C; cat > "$1"`, name); err != nil {
 		return "", err
 	}
 	time.AfterFunc(2*wpLoginTime, func() { _, _ = asWebShell(root, "", `rm -f -- "$1"`, name) })
@@ -208,6 +214,12 @@ func (a *App) purgeSiteCache(site Site) (string, error) {
 			return "", fmt.Errorf("WordPress did not clear its cache: %w", commandError([]byte(cleanWPOutput(out)), err))
 		}
 		done = append(done, "WordPress objects, also those in Redis")
+	}
+	if a.loadCF(site.Domain).On() {
+		if err := a.cfPurge(site.Domain); err != nil {
+			return "", fmt.Errorf("this server's cache was cleared, but not Cloudflare's: %w", err)
+		}
+		done = append(done, "Cloudflare")
 	}
 	if len(done) == 0 {
 		return "Nothing is cached for this website.", nil
@@ -263,14 +275,40 @@ type SiteSummary struct {
 	Level string // ok, info or bad
 	Title string
 	Lines []string
+	// Alerts are shown as bars of their own, each with a button.
+	Alerts []SiteAlert
 	// Trouble offers Site Doctor.
 	Trouble bool
 }
 
-// summarize never alarms about things a new website simply does not have yet.
+type SiteAlert struct {
+	Level       string // bad or warn
+	Title, Text string
+	Tab, Label  string // the button opens this page of the website
+}
+
+func (a *App) summary(site Site, h SiteHealth) SiteSummary {
+	m, _ := a.loadSiteMeta(site.Domain)
+	h.Paused = m.Paused
+	s := summarize(site, h, a.siteAnswer(site))
+	if warn := a.siteUse(site.Domain).Warnings(); len(warn) > 0 && site.Enabled {
+		for _, w := range warn {
+			s.Alerts = append(s.Alerts, SiteAlert{"warn", w, "", "usage", "Open usage"})
+		}
+	}
+	if c := a.loadCF(site.Domain); !c.AttackUntil.IsZero() {
+		s.Alerts = append(s.Alerts, SiteAlert{"warn", "Under Attack mode is on until " + c.AttackUntil.Local().Format("15:04") + ".", "Visitors see a short check before the website opens.", "cloudflare", "Open Cloudflare"})
+	}
+	return s
+}
+
+const noBackupText = "If something breaks, there is nothing recent to go back to."
+
 func summarize(site Site, h SiteHealth, code int) SiteSummary {
 	s := SiteSummary{Level: "ok", Title: site.Domain + " is online."}
 	switch {
+	case !site.Enabled && h.Paused:
+		return SiteSummary{Level: "bad", Title: site.Domain + " is offline until next month.", Lines: []string{"Its traffic for this month is used up. Nothing was deleted."}}
 	case !site.Enabled:
 		return SiteSummary{Level: "info", Title: site.Domain + " is suspended.", Lines: []string{"Visitors cannot open it. Nothing was deleted."}}
 	case code == 0:
@@ -282,24 +320,22 @@ func summarize(site Site, h SiteHealth, code int) SiteSummary {
 	}
 	switch {
 	case h.HasCert && h.CertDays < 0:
-		s.Level, s.Lines = "bad", append(s.Lines, "The HTTPS certificate has expired.")
+		s.Level = "bad"
+		s.Alerts = append(s.Alerts, SiteAlert{"bad", "The HTTPS certificate has expired.", "Browsers warn visitors before they open this website.", "ssl", "Renew HTTPS"})
 	case h.HasCert && h.CertDays < 14:
-		s.Lines = append(s.Lines, fmt.Sprintf("The HTTPS certificate ends in %d days and should have renewed by now.", h.CertDays))
-		if s.Level == "ok" {
-			s.Level = "info"
-		}
+		s.Alerts = append(s.Alerts, SiteAlert{"warn", fmt.Sprintf("The HTTPS certificate ends in %d days.", h.CertDays), "It should have renewed by now.", "ssl", "Open HTTPS"})
 	case h.HasCert:
 		s.Lines = append(s.Lines, fmt.Sprintf("HTTPS is valid for %d more days and renews by itself.", h.CertDays))
 	case site.SSL:
 		s.Lines = append(s.Lines, "HTTPS is on.")
 	default:
-		s.Lines = append(s.Lines, "HTTPS is not set up yet.")
+		s.Alerts = append(s.Alerts, SiteAlert{"bad", "No HTTPS yet.", "Browsers warn visitors that this website is not secure.", "ssl", "Install HTTPS"})
 	}
 	switch {
 	case h.LastBackup == "":
-		s.Lines = append(s.Lines, "There is no backup yet.")
+		s.Alerts = append(s.Alerts, SiteAlert{"warn", "There is no backup yet.", noBackupText, "backups", "Open backups"})
 	case h.BackupOld:
-		s.Lines = append(s.Lines, "The last backup is from "+h.LastBackup+", more than a week ago.")
+		s.Alerts = append(s.Alerts, SiteAlert{"warn", "The last backup is more than a week old.", noBackupText, "backups", "Open backups"})
 	default:
 		s.Lines = append(s.Lines, "Last backup: "+h.LastBackup+".")
 	}

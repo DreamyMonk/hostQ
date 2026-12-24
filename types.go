@@ -2,6 +2,7 @@ package main
 
 import (
 	"html/template"
+	"net/http"
 	"regexp"
 )
 
@@ -119,15 +120,6 @@ type PHPInfo struct {
 	Status  string
 }
 
-type PHPExtension struct {
-	Name      string // module name as PHP sees it (e.g. "gd", "redis")
-	Apt       string // apt package providing it (e.g. "php8.4-gd")
-	Installed bool   // mods-available/<name>.ini present
-	Enabled   bool   // symlink in fpm/conf.d/
-	Loaded    bool   // actually reported by `php -m`
-	Common    bool   // surfaced as installable even when not yet on disk
-}
-
 type Service struct {
 	ID      string
 	Name    string
@@ -170,6 +162,7 @@ type App struct {
 	cfg   Config
 	tpl   *template.Template
 	cache *memCache
+	pma   http.HandlerFunc // phpMyAdmin, see pmaProxy
 }
 
 type RedisStats struct {
@@ -184,6 +177,7 @@ type RedisStats struct {
 	HitRate     string
 	EvictedKeys string
 	Service     string
+	Installed   bool
 }
 
 var domainRe = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,63}|xn--[a-zA-Z0-9-]{1,59})$`)

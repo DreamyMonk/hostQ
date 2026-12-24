@@ -57,7 +57,7 @@ const updateTemplates = `
 <noscript><meta http-equiv="refresh" content="10"></noscript>
 <main class="up-lock">
   <div class="up-card">
-    <div class="brand"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></div>
+    <div class="brand">{{template "logo" .}}</div>
     <h1>Updating to {{.Update.Target}}</h1>
     <p>The panel is locked until this finishes. Your websites stay online.</p>
     <ol id="up-steps">{{range $i, $s := .Steps}}<li><span class="dot" aria-hidden="true"></span>{{$s}}</li>{{end}}</ol>

@@ -137,7 +137,8 @@ func (a *App) issueCert(domain, email string) SSLResult {
 
 func renewCert(domain string) SSLResult {
 	res := SSLResult{Domain: domain, Title: "The certificate was not renewed"}
-	args := []string{"renew"}
+	// Without a terminal Certbot first waits up to eight minutes.
+	args := []string{"renew", "--no-random-sleep-on-renew"}
 	if domain != "" {
 		args = append(args, "--cert-name", domain)
 	}

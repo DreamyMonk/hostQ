@@ -15,13 +15,29 @@ func (a *App) databases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	siteFilter := strings.TrimSpace(r.URL.Query().Get("site"))
+	all := a.listDatabases()
 	data := map[string]any{
 		"Title":     "Databases",
 		"Databases": a.listDatabasesForSite(siteFilter),
 		"Site":      siteFilter,
+		"DBLogins":  dbLogins(all),
 	}
 	addSecretNote(r, data)
 	a.render(w, "databases", data)
+}
+
+// dbLogins lists the users of these databases, each once.
+func dbLogins(dbs []DatabaseInfo) []string {
+	names := []string{}
+	for _, db := range dbs {
+		for _, u := range db.Users {
+			if safeDBUser(u.Login) == u.Login && !hasString(names, u.Login) {
+				names = append(names, u.Login)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // listDatabases returns all panel-managed databases.
@@ -295,9 +311,15 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 	case "user-grant":
 		user := safeDBUser(r.FormValue("user"))
 		var db string
-		if db, err = existingDB(r.FormValue("target")); err == nil && user != "" {
-			status := "failure"
-			if err = run(grantSQL(db, user)); err == nil {
+		if db, err = existingDB(r.FormValue("target")); err == nil {
+			status, known := "failure", false
+			if known, err = dbUserExists(user); err == nil && (user == "" || !known) {
+				err = errors.New("choose a database user that exists")
+			}
+			if err == nil {
+				err = run(grantSQL(db, user))
+			}
+			if err == nil {
 				status = "success"
 				msg = user + " can now use " + db + "."
 			}

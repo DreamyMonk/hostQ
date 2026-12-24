@@ -421,8 +421,7 @@ func (a *App) phpPart(p TunePlan, v string, undo bool) tunePart {
 	pool, ini, unit := phpTuneFiles(v)
 	files := map[string]string{pool: "", ini: "", unit: ""}
 	if !undo {
-		separated := len(globServer("/etc/php/"+v+"/fpm/pool.d/hostq-*.conf")) > 0
-		files[pool] = p.phpPoolConf(v, ownPHPPool(v), separated)
+		files[pool] = p.phpPoolConf(v, ownPHPPool(v))
 		files[ini] = p.phpIni(v, ownPHP(v))
 		files[unit] = phpUnitConf
 	}
@@ -577,6 +576,15 @@ func (a *App) apachePart(p TunePlan, undo bool) tunePart {
 		}}
 }
 
+// The firewall remembers every connection, also for a while after it ended. With
+// 1 GB Linux has room for 8192 of them, for two minutes each: at about 70 new
+// visitors a second it turns everybody away, SSH too, while the processor idles.
+// A full table of this size takes 16 MB. Linux only knows these settings once the
+// module is loaded, so it has to come before the settings when the server starts.
+const conntrackKey = "net.netfilter.nf_conntrack_"
+
+var modulesTuneFile = "/etc/modules-load.d/hostq-tuning.conf"
+
 // sysctlWanted lists only what would improve this server and what the operator
 // has not set.
 func sysctlWanted() [][2]string {
@@ -592,10 +600,11 @@ func sysctlWanted() [][2]string {
 	}
 	mine := iniKeys(readServer(sysctlTuneFile))
 	set := [][2]string{}
-	for _, kv := range [][2]string{{"vm.swappiness", "10"}, {"net.core.somaxconn", "4096"}} {
+	for _, kv := range [][2]string{{"vm.swappiness", "10"}, {"net.core.somaxconn", "4096"}, {conntrackKey + "max", "65536"}, {conntrackKey + "tcp_timeout_time_wait", "30"}} {
 		now, err := strconv.Atoi(strings.TrimSpace(readServer("/proc/sys/" + strings.ReplaceAll(kv[0], ".", "/"))))
 		want, _ := strconv.Atoi(kv[1])
-		better := err == nil && (kv[0] == "vm.swappiness" && now > want || kv[0] != "vm.swappiness" && now < want)
+		less := kv[0] == "vm.swappiness" || strings.HasSuffix(kv[0], "time_wait")
+		better := err == nil && (less && now > want || !less && now < want)
 		if !own[kv[0]] && (better || mine[kv[0]]) {
 			set = append(set, kv)
 		}
@@ -604,11 +613,14 @@ func sysctlWanted() [][2]string {
 }
 
 func sysctlPart(set [][2]string) tunePart {
-	text := ""
+	text, modules := "", ""
 	if len(set) > 0 {
 		text = sysctlConf(set)
 	}
-	return tunePart{Name: "Linux", Files: map[string]string{sysctlTuneFile: text}, Apply: func() error {
+	if strings.Contains(text, conntrackKey) {
+		modules = "# hostQ managed: written by the tuner (hostq tune). To go back: hostq tune --undo\nnf_conntrack\n"
+	}
+	return tunePart{Name: "Linux", Files: map[string]string{sysctlTuneFile: text, modulesTuneFile: modules}, Apply: func() error {
 		if !fileExists(onServer(sysctlTuneFile)) {
 			return nil // undone
 		}
