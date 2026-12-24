@@ -167,7 +167,7 @@ func TestPagesRender(t *testing.T) {
 		want []string
 	}{
 		{"login", map[string]any{"Host": "panel.a.com", "Error": "Wrong", "Username": "bob"}, []string{"panel.a.com", `value="bob"`, `role="alert"`, "reset-password"}},
-		{"ssl", map[string]any{"SSLResult": failed, "Prefill": "a.com", "Certificates": []CertInfo{}}, []string{"was not issued for a.com", "&lt;b&gt;why", "do this", "Technical details", "X-HostQ-Job"}},
+		{"ssl", map[string]any{"SSLResult": failed, "Prefill": "a.com", "Certificates": []CertInfo{}}, []string{"was not issued for a.com", "&lt;b&gt;why", "do this", "Technical details", codeFile.url()}},
 		{"site", site, []string{`name="from" value="a.com"`, "do this", `tab=doctor"`, `class="active" aria-current="page">HTTPS`, "Renew"}},
 	} {
 		w := httptest.NewRecorder()

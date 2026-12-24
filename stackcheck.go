@@ -645,7 +645,7 @@ func (a *App) runHarden(w io.Writer) {
 		}
 	}
 	for _, br := range ensurePHPHardening(w) {
-		_ = runLogged(w, "systemctl", "restart", "php"+br+"-fpm")
+		restartPHP(w, br)
 	}
 	invalidateStackReport()
 }
@@ -739,7 +739,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 			fmt.Fprintf(w, "%s -t FAILED — not restarting: %s\n", bin, strings.TrimSpace(tail(string(out), 200)))
 			continue
 		}
-		_ = runLogged(w, "systemctl", "restart", "php"+br+"-fpm")
+		restartPHP(w, br)
 	}
 
 	invalidateStackReport()

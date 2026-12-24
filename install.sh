@@ -7,6 +7,7 @@
 #   HOSTQ_WITH_APACHE=true   also install Apache as a private backend behind Nginx
 #   PANEL_PUBLIC_PORT=8090   direct panel port
 #   HOSTQ_SWAP_MB=2048       size of the swap file; 0 for none
+#   HOSTQ_TUNE=true          size PHP, MariaDB and Nginx for the memory of a new server
 
 set -euo pipefail
 
@@ -118,12 +119,16 @@ EOF
 }
 setup_php_repo
 for VER in 8.2 8.3 8.4 8.5; do
+  # On a server that already runs, a version that was switched off stays off.
+  PHP_OFF=false
+  [[ "$(systemctl is-enabled "php${VER}-fpm" 2>/dev/null || true)" != "disabled" ]] || PHP_OFF=true
   if apt-get install -y -qq \
     php${VER} php${VER}-fpm php${VER}-cli php${VER}-common \
     php${VER}-mysql php${VER}-curl php${VER}-gd php${VER}-mbstring \
     php${VER}-xml php${VER}-zip php${VER}-bcmath php${VER}-intl >/dev/null 2>&1; then
-    systemctl enable php${VER}-fpm >/dev/null 2>&1 || true
-    systemctl start php${VER}-fpm >/dev/null 2>&1 || true
+    if [[ "$PHP_OFF" == false ]]; then
+      systemctl enable --now "php${VER}-fpm" >/dev/null 2>&1 || true
+    fi
     log "PHP ${VER} installed"
   else
     warn "PHP ${VER} not available for this distro/repository"
@@ -152,7 +157,7 @@ opcache.revalidate_freq=2
 opcache.save_comments=1
 EOF
     phpenmod -v "$VER" opcache >/dev/null 2>&1 || true
-    systemctl restart php${VER}-fpm >/dev/null 2>&1 || true
+    systemctl try-restart "php${VER}-fpm" >/dev/null 2>&1 || true
   fi
 done
 log "PHP OPcache configured"
@@ -348,6 +353,8 @@ if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]] \
   fi
 fi
 
+NEW_SERVER=false
+[[ -f /etc/hostq/admin.json ]] || NEW_SERVER=true
 ADMIN_USER="admin"
 ADMIN_PASS="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-20)"
 if [[ ! -f /etc/hostq/admin.json ]]; then
@@ -435,6 +442,15 @@ fi
 ufw --force enable >/dev/null 2>&1 || true
 log "Firewall configured"
 
+# A new server gets settings that fit its memory. One that already works keeps
+# its own until somebody asks.
+header "Memory and speed"
+if [[ "$NEW_SERVER" == true && "${HOSTQ_TUNE:-true}" == "true" ]]; then
+  /usr/local/bin/hostq-panel tune || warn "Some settings were not changed. Look at: sudo hostq tune --check"
+else
+  log "Settings kept. To size them for this server: sudo hostq tune --check"
+fi
+
 header "Setup complete"
 # The server's own address, without asking an outside service. Behind NAT (AWS,
 # Google Cloud) that is a private one, which would not help.
@@ -481,6 +497,7 @@ echo "  sudo hostq pma-repair  # fix phpMyAdmin control user + configuration sto
 echo "  hostq security         # nginx/PHP/OpenSSL CVE check + risky config scan (read-only)"
 echo "  sudo hostq security-update  # upgrade nginx/PHP/OpenSSL from apt + harden (explicit, never automatic)"
 echo "  sudo hostq install-apache   # optional .htaccess backend behind Nginx"
+echo "  sudo hostq tune             # size PHP, MariaDB and Nginx for this server (--check, --undo)"
 echo "  sudo hostq add-swap         # create 2 GB of swap if the server has none"
 echo "  sudo hostq upgrade-mariadb  # move an older MariaDB to 12.3 LTS (backs up first)"
 echo "  sudo mariadb-secure-installation"

@@ -4,7 +4,7 @@ import (
 	"os"
 	"errors"
 	"net/http"
-	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -27,11 +27,16 @@ func (a *App) listPHP() []PHPInfo {
 	}
 	versions := []string{"8.2", "8.3", "8.4", "8.5"}
 	out := []PHPInfo{}
+	units := []string{}
+	for _, version := range versions {
+		units = append(units, "php"+version+"-fpm")
+	}
+	states := unitStates(units)
 	for _, version := range versions {
 		service := "php" + version + "-fpm"
-		status := "missing"
-		if data, err := exec.Command("systemctl", "is-active", service).Output(); err == nil {
-			status = strings.TrimSpace(string(data))
+		status := states[service]
+		if status != "active" && (status == "" || !fileExists(filepath.Join(phpFPMDir, "php-fpm"+version))) {
+			status = "missing"
 		}
 		out = append(out, PHPInfo{Version: version, Service: service, Status: status})
 	}
@@ -57,8 +62,9 @@ func (a *App) phpAction(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if _, statErr := os.Stat("/usr/sbin/php-fpm" + version); statErr != nil {
 		err = errors.New("PHP " + version + " is not installed. Install it on the Services page first")
-	} else {
+	} else if err = startPHP(version); err == nil {
 		err = a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
+		a.retunePHP()
 	}
 	if err != nil {
 		msg, status = "PHP was not switched, so "+domain+" stays on "+site.PHPVersion+": "+err.Error(), "failure"

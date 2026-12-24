@@ -61,7 +61,12 @@ func parsePluginCheck(out string, err error) (failed map[string][]string, note s
 	return failed, note
 }
 
-func (a *App) runMalfix(site Site) MalfixReport {
+func (a *App) runMalfix(site Site) (report MalfixReport) {
+	gently(func() { report = a.checkWordPressFiles(site) })
+	return report
+}
+
+func (a *App) checkWordPressFiles(site Site) MalfixReport {
 	start := time.Now()
 	report := MalfixReport{
 		Domain:        site.Domain,

@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -100,7 +101,18 @@ const (
 
 var scanCodeExts = map[string]bool{".php": true, ".phtml": true, ".phar": true, ".inc": true, ".htaccess": true}
 
-func (a *App) runSiteScan(site Site) ScanReport {
+var scanMu sync.Mutex
+
+// runSiteScan checks the files of a website. One scan at a time, and visitors
+// go first.
+func (a *App) runSiteScan(site Site) (report ScanReport) {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+	gently(func() { report = a.scanSite(site) })
+	return report
+}
+
+func (a *App) scanSite(site Site) ScanReport {
 	start := time.Now()
 	report := ScanReport{
 		Domain: site.Domain,

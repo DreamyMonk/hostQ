@@ -167,7 +167,7 @@ hr.sep{border:0;border-top:1px solid var(--card-line);margin:16px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));background:var(--card);border:1px solid var(--card-line);border-radius:var(--r);margin-bottom:16px;overflow:hidden}
 .grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:0 16px;align-items:start}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:0 20px;align-items:start}
-@media (max-width:1180px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1420px){.cols{grid-template-columns:minmax(0,1fr)}}
 .stat{padding:15px 20px;box-shadow:1px 0 var(--card-line),0 1px var(--card-line)}
 .stat .label{display:flex;align-items:center;gap:7px;color:var(--ink-muted);font-size:13px}
 .stat .label svg{width:14px;height:14px}

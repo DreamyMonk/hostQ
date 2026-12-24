@@ -110,6 +110,7 @@ const layoutTemplate = styleTemplates + `
     <nav class="nav" aria-label="Server Admin">
       <a href="/services" title="Services"{{if eq .View "services"}} class="active" aria-current="page"{{end}}>{{icon "server"}}<span>Services</span></a>
       <a href="/monitoring" title="Monitoring"{{if eq .View "monitoring"}} class="active" aria-current="page"{{end}}>{{icon "bar"}}<span>Monitoring</span></a>
+      <a href="/performance" title="Performance"{{if eq .View "performance"}} class="active" aria-current="page"{{end}}>{{icon "cpu"}}<span>Performance</span></a>
       <a href="/php" title="PHP Versions"{{if eq .View "php"}} class="active" aria-current="page"{{end}}>{{icon "code"}}<span>PHP Versions</span></a>
       <a href="/ssl" title="SSL/TLS Certificates"{{if eq .View "ssl"}} class="active" aria-current="page"{{end}}>{{icon "lock"}}<span>SSL/TLS Certificates</span></a>
       <a href="/redis" title="Redis Cache"{{if eq .View "redis"}} class="active" aria-current="page"{{end}}>{{icon "layers"}}<span>Redis Cache</span></a>
@@ -164,6 +165,7 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "redis"}}{{template "redis" .}}
       {{else if eq .View "firewall"}}{{template "firewall" .}}
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}
+      {{else if eq .View "performance"}}{{template "performance" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
       {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
@@ -198,6 +200,7 @@ const layoutTemplate = styleTemplates + `
   <a data-cat="Pages" data-icon="globe" href="/sites">Websites &amp; Domains</a>
   <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
   <a data-cat="Pages" data-icon="bar" href="/monitoring">Monitoring</a>
+  <a data-cat="Pages" data-icon="cpu" href="/performance">Performance (memory and tuning)</a>
   <a data-cat="Pages" data-icon="folder" href="/files?path=/">File manager</a>
   <a data-cat="Pages" data-icon="server" href="/services">Services</a>
   <a data-cat="Pages" data-icon="clock" href="/cron">Scheduled Tasks</a>
@@ -218,7 +221,7 @@ const layoutTemplate = styleTemplates + `
 {{end}}  {{range .PaletteSites}}<a data-cat="Sites" data-icon="globe" href="/site?domain={{.Domain}}">{{.Domain}}</a>{{end}}
 </div>
 
-<script>
+<script data-shared>
 function remember(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 function toggleTheme(){
   var d=document.documentElement, cur=d.dataset.theme==='dark'?'light':'dark';
@@ -324,7 +327,7 @@ document.addEventListener('input',function(e){
 });
 </script>
 
-<script>
+<script data-shared>
 // Toast system: also shown for ?output= flash redirects, then URL is cleaned.
 function toast(msg, kind){
   var c=document.getElementById('toasts'); if(!c) return;
@@ -498,6 +501,7 @@ document.addEventListener('keydown',function(e){
 {{end}}{{end}}
 {{if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
 {{if .NoSwap}}{{template "noswap"}}{{end}}
+{{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> hostQ can divide the memory between PHP, the database and the rest, so that they all fit.</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
 
 <div class="vitals">
   <div class="vital"><span>Memory</span><b>{{.Stats.MemPercent}}%</b><span>{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</span><div class="meter"><i {{if gt .Stats.MemPercent 89}}class="high" {{end}}style="width:{{.Stats.MemPercent}}%"></i></div></div>
@@ -2089,14 +2093,14 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 </div>
 <div class="pk-box">
   <div class="pk-box-h">Installed versions <a href="/services">Install or remove</a></div>
-  <table><tbody>{{range .PHP}}<tr><td><b>PHP {{.Version}}</b></td><td>{{if eq .Status "active"}}<span class="state on">Running</span>{{else}}<span class="state">Not running</span>{{end}}</td><td class="mono muted right-col">{{.Service}}</td></tr>{{else}}<tr><td class="muted">No PHP version is installed. Install one from Services.</td></tr>{{end}}</tbody></table>
+  <table><tbody>{{range .PHP}}<tr><td><b>PHP {{.Version}}</b></td><td>{{if eq .Status "active"}}<span class="state on">Running</span>{{else if eq .Status "missing"}}<span class="state">Not installed</span>{{else}}<span class="state">Off, starts when a website uses it</span>{{end}}</td><td class="mono muted right-col">{{.Service}}</td></tr>{{else}}<tr><td class="muted">No PHP version is installed. Install one from Services.</td></tr>{{end}}</tbody></table>
 </div>
 <div class="pk-box">
   <div class="pk-box-h">Websites</div>
   <table><thead><tr><th>Website</th><th>PHP version</th><th></th></tr></thead><tbody>
     {{range .Sites}}{{$v := .PHPVersion}}<tr><td><a href="/site?domain={{.Domain}}&tab=php">{{.Domain}}</a></td>
       <td colspan="2"><form method="post" class="actions" data-busy="Switching…"><input type="hidden" name="domain" value="{{.Domain}}">
-        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (eq .Status "active") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
+        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (ne .Status "missing") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
         <button class="btn">Switch version</button></form></td></tr>
     {{else}}<tr><td class="muted" colspan="3">No websites yet.</td></tr>{{end}}</tbody></table>
 </div>

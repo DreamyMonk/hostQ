@@ -79,6 +79,7 @@ sudo hostq fingerprint
 | Websites | `/var/www/<domain>/htdocs` |
 | Backups | `/var/backups/hostq/` |
 | Source | `/opt/hostq` |
+| Memory and tuning | `sudo hostq tune --check`, see [Performance and memory](PERFORMANCE.md) |
 | Service and log | `systemctl status hostq-panel`, `journalctl -u hostq-panel` |
 
 Locked out:

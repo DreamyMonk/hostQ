@@ -1,0 +1,147 @@
+# Performance and memory
+
+hostQ can divide a server's memory between PHP, MariaDB, Redis, Nginx and
+itself, so that all of them at their limit still fit. This matters most on a
+server with 1 GB.
+
+## Use it
+
+In the panel: **Performance** in the menu. In the console:
+
+```bash
+sudo hostq tune --check   # show the plan, change nothing
+sudo hostq tune           # apply it
+sudo hostq tune --undo    # go back
+```
+
+- A **new server** is tuned by the installer (`HOSTQ_TUNE=false` skips this).
+- A **server that already runs** is never tuned by itself, also not by an update.
+- After you change the size of the server, run it again. Home reminds you.
+- PHP and MariaDB restart. Websites may show an error for a few seconds.
+
+## The plan
+
+These are the starting points. Redis and Apache only count when installed.
+
+| Memory | MariaDB pool | OPcache | Redis | Kept for the system | PHP starts workers |
+|---|---|---|---|---|---|
+| below 700 MB | 48 MB | 32 MB | 24 MB | 150 MB | when a visitor comes |
+| 1 GB | 128 MB | 64 MB | 64 MB | 200 MB | when a visitor comes |
+| 2 GB | 384 MB | 128 MB | 128 MB | 320 MB | when a visitor comes |
+| 4 GB | 1024 MB | 192 MB | 256 MB | 550 MB | some wait ready |
+| 6 GB and more | 28% | 256 MB | 6%, up to 2 GB | 300 MB and 10% | some wait ready |
+
+What is left goes to PHP workers, at about 56 MB each and at most 20 for each
+processor core. PHP versions with more websites get more of them. If a small
+server runs so much that not even one worker for each PHP version is left, the
+database pool shrinks first. If it still does not fit, hostQ says so.
+
+## What it changes
+
+Everything goes into files of its own. Two lines are changed in packaged files,
+marked with "hostQ", and `--undo` turns them back.
+
+| Part | File |
+|---|---|
+| PHP workers | `/etc/php/X/fpm/pool.d/zz-hostq-tuning.conf` |
+| OPcache | `/etc/php/X/fpm/conf.d/99-hostq-tuning.ini` |
+| MariaDB | `/etc/mysql/mariadb.conf.d/zz-hostq-tuning.cnf` |
+| Nginx | `/etc/nginx/conf.d/hostq-tuning.conf`, `/etc/nginx/modules-enabled/99-hostq-tuning.conf`, and `worker_connections` in `nginx.conf` |
+| Redis | `/etc/redis/hostq-tuning.conf`, and one `include` line in `redis.conf` |
+| Apache | `/etc/apache2/conf-enabled/hostq-tuning.conf` |
+| Linux | `/etc/sysctl.d/60-hostq-tuning.conf` |
+| Out of memory | `hostq-tuning.conf` in the systemd folders of MariaDB and PHP |
+
+- **Each part is checked by itself.** hostQ writes the files, runs the test of
+  the program (`nginx -t`, `php-fpm -t` and so on), applies them, and for PHP and
+  MariaDB looks whether they still run. If a step fails, that part gets its old
+  files back.
+- **Your own settings win.** What you set in the other files of MariaDB, Nginx,
+  PHP, Redis or Linux is left alone. A `www.conf` with your own numbers stays in
+  charge of its pool. The Apache limits are the exception: they are always set.
+- **Copies** of changed files are in `/var/backups/hostq/tuning-*` (the last five).
+- **PHP versions that nothing uses are switched off.** They start when a website
+  needs them.
+
+Left alone on purpose:
+
+- `innodb_flush_log_at_trx_commit` stays at 1. Another value is faster, but a
+  crash can lose the last orders.
+- `skip_name_resolve` stays off. Database users here are made for `localhost`, and
+  apps that connect to `127.0.0.1` would be refused.
+- The PHP JIT compiler stays off. It helps calculations, not websites that wait
+  for a database.
+
+Redis throws out the oldest entries when it is full. If a website keeps its queue
+or sessions in Redis, only entries with an expiry date may go, so no work is lost.
+
+## Page cache
+
+The page cache is off until you turn it on for a website. Then:
+
+- Only visitors without personal cookies get stored pages. hostQ knows the
+  cookies of common statistics, adverts and cookie notices; any other cookie means
+  that the page is made fresh. That is slower for a few visitors, and never shows
+  one person's page to another.
+- Cart, checkout, account, login and admin addresses are never stored.
+- When a stored page runs out, one visitor's request renews it and the others get
+  the old one meanwhile. The same happens when PHP fails.
+
+Websites made before this version get these rules when you press **Refresh all
+websites** on the Websites page, or with `sudo hostq rebuild`.
+
+## Measure it
+
+No results are published yet. These commands give comparable numbers. Do it on a
+test server, once before and once after `sudo hostq tune`, each time after a
+restart and five quiet minutes.
+
+**Memory**
+
+```bash
+free -m
+ps -eo rss,comm --sort=-rss | head -n 15
+systemd-cgtop -b -n 1 -m | head -n 15
+```
+
+`ps` counts memory that PHP workers share once for each worker, so its sum is too
+high. The Performance page counts it once.
+
+**Load.** Install [k6](https://k6.io) on another computer, not on the server, and
+save this as `load.js`:
+
+```js
+import http from 'k6/http';
+import { check } from 'k6';
+
+// CACHED=1: a new visitor each time. Otherwise a cookie makes PHP do the work.
+const params = __ENV.CACHED ? {} : { headers: { Cookie: 'hostq_test=1' } };
+
+export const options = { vus: Number(__ENV.VUS || 20), duration: '60s' };
+
+export default function () {
+  const r = http.get(__ENV.URL, params);
+  check(r, { 'status is 200': (x) => x.status === 200 });
+}
+```
+
+```bash
+k6 run -e URL=https://example.com/ -e CACHED=1 -e VUS=50 load.js   # page cache on
+k6 run -e URL=https://example.com/ -e VUS=10 load.js               # PHP and database
+k6 run -e URL=https://example.com/ -e VUS=25 load.js
+```
+
+Note `http_reqs` (requests per second), `http_req_duration p(95)` and the failed
+checks. Raise `VUS` until checks fail: that is what the server can take.
+
+**Afterwards**
+
+```bash
+sudo nginx -t
+sudo dmesg -T | grep -i -E 'out of memory|oom-kill'   # should print nothing
+sudo grep -h 'max_children' /var/log/php*-fpm.log     # PHP had no free worker
+```
+
+Lines about `max_children` under heavy load are expected: visitors then wait a
+moment instead of the server running out of memory. If you see them on normal
+days, the server is too small for its websites.

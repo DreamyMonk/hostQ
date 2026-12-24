@@ -75,6 +75,16 @@ func (a *App) siteAnalytics(domain string, days int) SiteAnalytics {
 	return result
 }
 
+// fingerprint is FNV-1a: two visitors getting the same number is very unlikely,
+// and would only make the count one too low.
+func fingerprint(b []byte) uint64 {
+	h := uint64(14695981039346656037)
+	for _, c := range b {
+		h = (h ^ uint64(c)) * 1099511628211
+	}
+	return h
+}
+
 func readAnalytics(domain string, days int) SiteAnalytics {
 	if days <= 0 {
 		days = 7
@@ -83,14 +93,17 @@ func readAnalytics(domain string, days int) SiteAnalytics {
 	earliest := now.AddDate(0, 0, -(days - 1))
 
 	buckets := map[string]*DayStat{}
-	uniqueByDay := map[string]map[string]bool{}
+	// One small number for each visitor, and which days they came. Keeping the
+	// addresses took over 100 MB for a busy website.
+	visitors := map[uint64]uint64{}
+	dayBit := map[string]uint64{}
 	dateKeys := make([]string, 0, days)
 	for i := 0; i < days; i++ {
 		t := earliest.AddDate(0, 0, i)
 		key := t.Format("2006-01-02")
 		dateKeys = append(dateKeys, key)
 		buckets[key] = &DayStat{Date: key, Label: t.Format("02/01")}
-		uniqueByDay[key] = map[string]bool{}
+		dayBit[key] = 1 << uint(i%64)
 	}
 
 	result := SiteAnalytics{Window: "last " + strconv.Itoa(days) + " days"}
@@ -126,11 +139,11 @@ func readAnalytics(domain string, days int) SiteAnalytics {
 		s := bufio.NewScanner(r)
 		s.Buffer(make([]byte, 64*1024), 1024*1024)
 		for s.Scan() {
-			m := nginxLineRe.FindStringSubmatch(s.Text())
+			m := nginxLineRe.FindSubmatch(s.Bytes())
 			if m == nil {
 				continue
 			}
-			ip, raw, _, bytesStr := m[1], m[2], m[3], m[4]
+			ip, raw, bytesStr := fingerprint(m[1]), string(m[2]), string(m[4])
 			t, err := time.Parse(nginxTimeLayout, raw)
 			if err != nil {
 				continue
@@ -149,21 +162,15 @@ func readAnalytics(domain string, days int) SiteAnalytics {
 					result.MaxBytes = n
 				}
 			}
-			if !uniqueByDay[key][ip] {
-				uniqueByDay[key][ip] = true
+			if bit := dayBit[key]; visitors[ip]&bit == 0 {
+				visitors[ip] |= bit
 				b.Unique++
 			}
 		}
 		_ = f.Close()
 	}
 
-	allUnique := map[string]bool{}
-	for _, key := range dateKeys {
-		for ip := range uniqueByDay[key] {
-			allUnique[ip] = true
-		}
-	}
-	result.UniqueHits = len(allUnique)
+	result.UniqueHits = len(visitors)
 	result.HasLog = anyRead
 
 	for _, key := range dateKeys {

@@ -158,7 +158,7 @@ func countLines(r io.Reader, p *metricPoint) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 64*1024), 1024*1024)
 	for s.Scan() {
-		f := nginxLineRe.FindStringSubmatch(s.Text())
+		f := nginxLineRe.FindSubmatch(s.Bytes())
 		if f == nil {
 			continue
 		}
@@ -276,13 +276,27 @@ func (m *metricStore) size(domain string) float64 {
 	return m.sizes[domain]
 }
 
-// measureSizes walks each site's folder once an hour, one at a time and at the
-// lowest priority, because large sites hold many files.
+// measureSizes walks each site's folder every six hours, one at a time and at
+// the lowest priority, because large sites hold many files. New websites are
+// measured within the hour. Sizes known from before a restart are used first.
 func (a *App) measureSizes() {
-	for {
+	first := 0
+	metrics.mu.Lock()
+	if len(metrics.sizes) > 0 {
+		first = 1
+	}
+	metrics.mu.Unlock()
+	for hour := first; ; hour++ {
 		for _, site := range a.listSites() {
+			if hour%6 != 0 && metrics.size(site.Domain) > 0 {
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-			out, err := exec.CommandContext(ctx, "nice", "-n", "19", "du", "-sk", filepath.Join(a.cfg.WebRoot, site.Domain)).Output()
+			var out []byte
+			var err error
+			gently(func() {
+				out, err = exec.CommandContext(ctx, "du", "-sk", filepath.Join(a.cfg.WebRoot, site.Domain)).Output()
+			})
 			cancel()
 			f := strings.Fields(string(out))
 			if err != nil || len(f) == 0 {
@@ -318,8 +332,12 @@ func (a *App) loadMetrics() {
 	metrics.mu.Lock()
 	defer metrics.mu.Unlock()
 	for name, s := range loaded {
-		if s != nil {
-			metrics.series[name] = s
+		if s == nil {
+			continue
+		}
+		metrics.series[name] = s
+		if n := len(s.Min); n > 0 && s.Min[n-1].Disk > 0 {
+			metrics.sizes[name] = s.Min[n-1].Disk
 		}
 	}
 }

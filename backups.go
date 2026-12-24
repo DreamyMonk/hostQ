@@ -173,7 +173,7 @@ func inBackground(work func()) {
 }
 
 func (a *App) copyOffsite(domain, path string) {
-	inBackground(func() { _, _ = a.offsiteCopy(domain, path) })
+	inBackground(func() { gently(func() { _, _ = a.offsiteCopy(domain, path) }) })
 }
 
 func (a *App) backupRoot(domain string) string {

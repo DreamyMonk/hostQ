@@ -176,7 +176,10 @@ main() {
     cd "$WORK/src"
     export TMPDIR="$WORK/tmp"
     go mod download
-    go build -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
+    # Visitors go first, and on a small server one package at a time saves memory.
+    PARALLEL=()
+    [[ "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)" -ge 2800 ]] || PARALLEL=(-p 1)
+    nice -n 19 go build "${PARALLEL[@]}" -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
   ) 9>&-
 
   step 4 "Restarting the panel" "$TAG did not start, so the previous version was put back."
@@ -194,6 +197,8 @@ main() {
   ln -sf "$BIN" /usr/local/bin/hostq
   systemctl reload nginx || true
   rm -f "$BIN.prev"
+  # Keep the five newest copies of the panel.
+  find /var/backups/hostq -maxdepth 1 -type f -name 'panel-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r -d '\n' rm -f -- || true
 
   write_state done "hostQ was updated to $TAG."
   echo "Updated hostQ to ${TAG}."

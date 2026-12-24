@@ -30,7 +30,7 @@ func (a *App) listManagedUnits() []PackageInfo {
 		return v.([]PackageInfo)
 	}
 	out := a.listPackagesInfo()
-	a.cache.set("services", out, 3*time.Second)
+	a.cache.set("services", out, 20*time.Second)
 	return out
 }
 
@@ -41,6 +41,7 @@ func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	action := r.FormValue("action")
+	defer a.cache.invalidate("services", "php")
 	def, ok := a.findPackageDef(id)
 	if !ok {
 		http.Redirect(w, r, "/services?output="+queryEscape("Unknown unit "+id), http.StatusSeeOther)
@@ -160,6 +161,9 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		a.cache.invalidate("services", "php")
 	default:
 		output = "Unknown action " + action
+	}
+	if action == "install" {
+		a.withConfigLock(func() { a.tuneNew(id) })
 	}
 	http.Redirect(w, r, "/services?output="+queryEscape(output), http.StatusSeeOther)
 }

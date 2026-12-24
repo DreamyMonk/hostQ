@@ -278,8 +278,8 @@ token it prints into hostQ.
 
 ## Benchmarks
 
-Not measured yet. Numbers will be added here together with the commands, so that
-you can repeat them on your own server. Planned for a fresh VPS with 1 vCPU and
+Not measured yet. The commands are in [Performance and memory](docs/PERFORMANCE.md),
+so that you can repeat them on your own server. Planned for a fresh VPS with 1 vCPU and
 1 GB of RAM:
 
 | Measurement | Command | Result |
@@ -310,6 +310,7 @@ export default function () { http.get('https://your-test-site.example/'); }
 | `sudo hostq security` | Check Nginx, PHP and OpenSSL for known problems |
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
+| `sudo hostq tune` | Size PHP, MariaDB, Nginx and Redis for this server's memory. `--check` only shows the plan, `--undo` goes back. [More](docs/PERFORMANCE.md) |
 | `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |

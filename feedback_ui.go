@@ -104,7 +104,7 @@ const feedbackTemplates = `
 {{end}}
 
 {{define "feedbackscript"}}
-<script>
+<script data-shared>
 // Keep the clicked button loading until the server has really finished. The
 // form is sent as a job (see jobs.go), so no proxy timeout can cut it off and
 // the user may leave the page or reload it meanwhile.

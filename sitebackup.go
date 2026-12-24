@@ -26,7 +26,13 @@ func (a *App) backupBase(root string) string {
 	return root
 }
 
-func (a *App) createSiteBackup(site Site) (string, error) {
+// createSiteBackup saves a website. Visitors go first, so it may take longer.
+func (a *App) createSiteBackup(site Site) (path string, err error) {
+	gently(func() { path, err = a.makeSiteBackup(site) })
+	return path, err
+}
+
+func (a *App) makeSiteBackup(site Site) (string, error) {
 	if err := os.MkdirAll(a.backupRoot(site.Domain), 0750); err != nil {
 		return "", err
 	}
@@ -146,8 +152,22 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 	// Written straight into the archive: a large dump does not fit in memory.
 	cmd := exec.Command(mysqldumpBin(), append([]string{"--single-transaction", "--skip-lock-tables", "--routines", "--databases"}, dbs...)...)
 	var errText strings.Builder
-	cmd.Stdout, cmd.Stderr = w, &errText
-	if err := cmd.Run(); err != nil {
+	cmd.Stderr = &errText
+	dump, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		return dumpError{err}
+	}
+	// Copied here, not by the os/exec package: this thread has a low priority.
+	_, copyErr := io.Copy(w, dump)
+	if copyErr != nil {
+		_ = cmd.Process.Kill()
+	}
+	if err := cmd.Wait(); copyErr != nil {
+		return dumpError{copyErr}
+	} else if err != nil {
 		return dumpError{commandError([]byte(errText.String()), err)}
 	}
 	return nil
@@ -181,6 +201,15 @@ func addZipFolder(zw *zip.Writer, dir *safeDir, prefix string) error {
 
 // goneMeanwhile: caches come and go while a backup runs.
 func goneMeanwhile(err error) bool { return os.IsNotExist(err) || errors.Is(err, os.ErrInvalid) }
+
+// alreadySmall lists kinds of files that are compressed as they are. Doing it
+// again takes most of the time of a backup and saves nothing.
+var alreadySmall = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true, ".avif": true, ".heic": true,
+	".mp3": true, ".m4a": true, ".ogg": true, ".mp4": true, ".m4v": true, ".mov": true, ".webm": true, ".mkv": true,
+	".zip": true, ".gz": true, ".tgz": true, ".bz2": true, ".xz": true, ".zst": true, ".br": true, ".7z": true, ".rar": true,
+	".woff": true, ".woff2": true, ".docx": true, ".xlsx": true, ".pptx": true, ".jar": true,
+}
 
 func addZipEntry(zw *zip.Writer, dir *safeDir, name, zipName string) error {
 	p := filepath.Join(dir.Path, name)
@@ -237,6 +266,9 @@ func addZipEntry(zw *zip.Writer, dir *safeDir, name, zipName string) error {
 	}
 	defer src.Close()
 	h.Method = zip.Deflate
+	if alreadySmall[strings.ToLower(filepath.Ext(name))] {
+		h.Method = zip.Store
+	}
 	w, err := zw.CreateHeader(h)
 	if err != nil {
 		return err

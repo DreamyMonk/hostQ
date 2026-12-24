@@ -38,6 +38,7 @@ func runnerName(string) string                { return "" }
 func chownToRunner(string, string)            {}
 func asFileOwner(_ string, fn func()) error   { fn(); return nil }
 func asPanel(fn func())                       { fn() }
+func gently(fn func())                        { fn() }
 func asWebUser(*exec.Cmd) bool                { return true }
 func chownToWebUser(string)                   {}
 func killTogether(context.Context, *exec.Cmd) {}

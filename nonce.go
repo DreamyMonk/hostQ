@@ -16,7 +16,8 @@ import (
 var pageMark = "mark" + randomToken()
 
 func parsePages() (*template.Template, error) {
-	return template.New("hostq").Funcs(templateFuncs()).Parse(strings.ReplaceAll(uiTemplates, "<script>", `<script nonce="`+pageMark+`">`))
+	buildAssets()
+	return template.New("hostq").Funcs(templateFuncs()).Parse(strings.ReplaceAll(pageTemplates, "<script>", `<script nonce="`+pageMark+`">`))
 }
 
 const contentRules = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src "

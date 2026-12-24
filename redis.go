@@ -47,6 +47,7 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			a.audit("redis.install", "success", "")
+			a.withConfigLock(func() { a.tuneNew("redis") })
 		}
 		if err := exec.Command("systemctl", "enable", "--now", "redis-server").Run(); err != nil {
 			output = "start failed: " + err.Error()

@@ -28,6 +28,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Stats":    a.systemStats(),
 		"Stack":    stackPeek(a),
 		"NoSwap":   swapMissing(),
+		"Untuned":  a.tuneNotice(),
 		"Direct":   r.TLS != nil && a.loadPanelHostState().Hostname == "",
 	})
 }
@@ -381,7 +382,9 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		if !on {
 			msg = domain + " runs as www-data again, like the other websites."
 		}
-		done("nginx", msg, a.separateSite(site, on))
+		err := a.separateSite(site, on)
+		a.retunePHP()
+		done("nginx", msg, err)
 	case "enable":
 		link := a.enabledLinkPath(domain)
 		_ = os.Remove(link)
@@ -840,7 +843,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "3"
+const siteConfigVersion = "4"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -856,6 +859,10 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 // write, `nginx -t`, automatic rollback, reload only on success; see
 // nginxsafe.go) and records the settings once Nginx has accepted them.
 func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
+	started := unitWasOff(m.PHPVersion)
+	if err := startPHP(m.PHPVersion); err != nil {
+		log.Printf("%s: %v", m.Domain, err)
+	}
 	if m.User != "" {
 		if err := a.ensurePool(m); err != nil {
 			return err
@@ -879,6 +886,9 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 	}
 	if m.User != "" {
 		a.dropPools(m.Domain, m.PHPVersion)
+	}
+	if started {
+		a.retunePHP()
 	}
 	return nil
 }
@@ -928,6 +938,34 @@ next:
 	return true
 }
 
+// harmlessCookies do not change what a page shows: visitor statistics, adverts,
+// cookie notices, and the protection of Cloudflare and Stripe.
+const harmlessCookies = `_ga|_gid|_gat|_gcl_|_gac_|__utm|_fbp|_fbc|_clck|_clsk|_pk_|_hj|_uet|_ttp|_tt_|_pin_unauth|_scid|_ym_|__hs|hubspotutk|tk_ai|sbjs_|__cf|cf_clearance|_cfuvid|__stripe_|cookieyes|cookielawinfo|viewed_cookie_policy|cookie_notice_accepted|cmplz_|moove_gdpr|borlabs-cookie|OptanonConsent|OptanonAlertBoxClosed|CookieConsent|euconsent|wordpress_test_cookie`
+
+// cacheRules decide who gets a stored page. A visitor with any other cookie may
+// be logged in or have a full basket: that page is made for them alone, so it
+// is neither stored nor answered from the store. This way it is also safe for
+// websites whose cookies nobody here has heard of.
+const cacheRules = `    set $hostq_skip "";
+    if ($http_cookie !~ "^(?:(?:` + harmlessCookies + `)[^=;]*=[^;]*(?:; *|$))*$") { set $hostq_skip 1; }
+    if ($http_authorization) { set $hostq_skip 1; }
+    if ($request_uri ~* "^[^?]*/(?:wp-admin|wp-login\.php|wp-cron\.php|wp-json|xmlrpc\.php|cart|basket|checkout|my-account|account|login|logout|register|admin|order|orders)(?:[/?]|$)") { set $hostq_skip 1; }
+    if ($args ~* "(?:^|&)(?:add-to-cart|remove_item|wc-ajax|wc-api|preview|_wpnonce|customize_changeset_uuid|token)=") { set $hostq_skip 1; }
+`
+
+// staticRules let browsers keep files that seldom change. They come after the
+// website's own rules, which therefore win. A file whose address has a version,
+// as WordPress and Laravel give them, is kept longest.
+const staticRules = `    set $hostq_age 1d;
+    if ($args) { set $hostq_age 30d; }
+    location ~* \.(?:css|js|mjs)$ { expires $hostq_age; try_files $uri /index.php?$query_string; }
+    location ~* \.(?:jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|mp3)$ { expires 7d; try_files $uri /index.php?$query_string; }
+`
+
+// ownStaticRe finds rules that staticRules could get in the way of: a folder that
+// is served in another way, times of the operator's own, or a file of rules.
+var ownStaticRe = regexp.MustCompile(`(?m)^[^#\n]*\b(?:location\s+["'/]|expires\s|include\s)`)
+
 // renderSite builds the Nginx configuration of a website.
 func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	domain, root, cache, phpVersion := m.Domain, m.Root, m.Cache, m.PHPVersion
@@ -941,6 +979,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		cacheBlock = `
         fastcgi_cache HOSTQ_FASTCGI;
         fastcgi_cache_valid 200 301 302 10m;
+        fastcgi_cache_bypass $hostq_skip;
+        fastcgi_no_cache $hostq_skip;
+        fastcgi_cache_lock on;
+        fastcgi_cache_use_stale error timeout updating http_500 http_503;
+        fastcgi_cache_background_update on;
         add_header X-hostQ-Cache $upstream_cache_status always;`
 	}
 	extraInclude := ""
@@ -973,6 +1016,13 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.
 	phpValueBlock := renderPHPValueBlock(a.loadSitePHPIni(domain))
+	if cache && backend != "apache" {
+		accessLog += cacheRules
+	}
+	static := ""
+	if !ownStaticRe.MatchString(extra) {
+		static = staticRules
+	}
 	siteBody := fmt.Sprintf(`%s    root %s;
     index index.php index.html;
 %s    location ~ \.php$ {
@@ -981,7 +1031,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;%s%s
     }
-%s`, accessLog, root, defaultLocationSlash, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude)
+%s%s`, accessLog, root, defaultLocationSlash, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude, static)
 
 	// Apache backend: hand the whole site to the loopback Apache vhost so its
 	// .htaccess rules apply. Nginx proxies everything, keeping TLS and the

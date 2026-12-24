@@ -47,7 +47,12 @@ func main() {
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "run-backups" {
-		if err := app.runScheduledBackups(); err != nil {
+		var err error
+		gently(func() {
+			app.capLogs()
+			err = app.runScheduledBackups()
+		})
+		if err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -167,6 +172,14 @@ func main() {
 			}
 			fmt.Println("Two-step login is off. Sign in with your password, then turn it on again.")
 			return
+		case "tune":
+			// Explicit only: size PHP, MariaDB, Nginx and Redis for this
+			// server's memory. --check only shows the plan; --undo goes back.
+			if err := app.runTuneCLI(os.Args[2:]); err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			return
 		case "add-swap":
 			// Explicit only: `hostq add-swap [MB]`, 2048 by default.
 			if err := runAddSwap(os.Args[2:]); err != nil {
@@ -215,6 +228,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.requireAuth(app.dashboard))
+	mux.HandleFunc("/assets/", serveAsset)
 	mux.HandleFunc("/login", app.login)
 	mux.HandleFunc("/logout", app.logout)
 	mux.HandleFunc("/sites", app.requireAuth(app.sites))
@@ -244,6 +258,7 @@ func main() {
 	mux.HandleFunc("/security", app.requireAuth(app.security))
 	mux.HandleFunc("/malfix", app.requireAuth(app.malfix))
 	mux.HandleFunc("/monitoring", app.requireAuth(app.monitoring))
+	mux.HandleFunc("/performance", app.requireAuth(app.performance))
 	mux.HandleFunc("/firewall", app.requireAuth(app.firewall))
 	mux.HandleFunc("/backup-storage", app.requireAuth(app.backupStorage))
 	mux.HandleFunc("/security-updates", app.requireAuth(app.securityUpdates))
