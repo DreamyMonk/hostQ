@@ -51,7 +51,7 @@ func TestCustomerNeverReachesAdminHandlers(t *testing.T) {
 		t.Fatalf("found only %d routes", len(routes))
 	}
 	// Every signed-in route must go through requireAuth.
-	open := map[string]bool{"/login": true, "/logout": true, "/phpmyadmin": true, "/phpmyadmin/": true, "/packages": true, "/healthz": true}
+	open := map[string]bool{"/login": true, "/logout": true, "/packages": true, "/healthz": true}
 	for _, m := range regexp.MustCompile(`mux\.Handle(?:Func)?\("([^"]+)", (.*)`).FindAllStringSubmatch(string(src), -1) {
 		if !strings.HasPrefix(m[2], "app.requireAuth(") && !open[m[1]] {
 			t.Errorf("%s does not go through requireAuth", m[1])

@@ -22,6 +22,12 @@ import (
 // invocations — or an invocation racing an SSL renewal — can't regenerate
 // Nginx at the same time.
 
+// withConfigLock runs fn while nothing else can change a website.
+func (a *App) withConfigLock(fn func()) {
+	defer a.lockConfig()()
+	fn()
+}
+
 // runRepair is the strongest recovery path: it regenerates every site from its
 // authoritative JSON metadata, falls back to the good-config backup store for
 // any legacy site that has no metadata yet, then validates and reloads Nginx.
@@ -32,7 +38,7 @@ func (a *App) runRepair() DoctorResult {
 
 	// Primary: rebuild from source of truth. writeNginxSite validates + reloads
 	// each site individually and rolls back any that fail.
-	for _, r := range a.rebuildFromMetadata() {
+	for _, r := range a.rebuildFromMetadata(true) {
 		if r.OK {
 			res.Restored = append(res.Restored, r.Domain)
 		} else {
@@ -70,7 +76,7 @@ func (a *App) runRepair() DoctorResult {
 // results. It is idempotent: repeated runs produce identical configs.
 func (a *App) runRebuild() []RebuildResult {
 	a.cleanupStaleTemps()
-	return a.rebuildFromMetadata()
+	return a.rebuildFromMetadata(true)
 }
 
 // ValidateResult holds the outcome of a read-only validation pass.

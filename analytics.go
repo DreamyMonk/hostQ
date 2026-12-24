@@ -1,6 +1,8 @@
 package main
 
 import (
+	"sync"
+	"fmt"
 	"bufio"
 	"compress/gzip"
 	"io"
@@ -57,7 +59,23 @@ const nginxTimeLayout = "02/Jan/2006:15:04:05 -0700"
 // siteAnalytics parses the last `days` days of /var/log/nginx/<domain>.access.log
 // plus any rotated gzipped copies. Returns per-day counts even when no log
 // file exists yet (zeroed entries so the chart still draws a frame).
+var analyticsMu sync.Mutex
+
+// siteAnalytics reads all logs of a website, which is a lot of work on a busy
+// one. The answer is kept for a minute, and only one request at a time does it.
 func (a *App) siteAnalytics(domain string, days int) SiteAnalytics {
+	key := fmt.Sprintf("analytics:%s:%d", domain, days)
+	analyticsMu.Lock()
+	defer analyticsMu.Unlock()
+	if v, ok := a.cache.get(key); ok {
+		return v.(SiteAnalytics)
+	}
+	result := readAnalytics(domain, days)
+	a.cache.set(key, result, time.Minute)
+	return result
+}
+
+func readAnalytics(domain string, days int) SiteAnalytics {
 	if days <= 0 {
 		days = 7
 	}

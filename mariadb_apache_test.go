@@ -57,7 +57,7 @@ func TestListensPublicly(t *testing.T) {
 }
 
 func TestApacheVhostPassesHTTPSAndClientIP(t *testing.T) {
-	v := renderApacheVhost("example.com", "www.example.com", "/var/www/example.com", "8.4")
+	v := renderApacheVhost("example.com", "www.example.com", "/var/www/example.com", phpSocket("8.4", ""))
 	for _, want := range []string{
 		"<VirtualHost 127.0.0.1:8080>",
 		`SetEnvIf X-Forwarded-Proto "^https$" HTTPS=on`,

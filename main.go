@@ -16,7 +16,7 @@ func main() {
 		cfg: Config{
 			Addr:          env("HOSTQ_ADDR", "127.0.0.1:8090"),
 			DataDir:       env("HOSTQ_DATA_DIR", "/etc/hostq"),
-			WebRoot:       env("WEB_ROOT", "/var/www"),
+			WebRoot:       webRootDir,
 			NginxSitesDir: env("HOSTQ_NGINX_AVAILABLE", "/etc/nginx/sites-available"),
 			JWTSecret:     env("JWT_SECRET", ""),
 		},
@@ -36,6 +36,14 @@ func main() {
 		if err := app.initAdmin(); err != nil {
 			log.Fatal(err)
 		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "fingerprint" {
+		cert, err := (&panelCert{dir: app.cfg.DataDir}).get(nil)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(certFingerprint(cert))
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "run-backups" {
@@ -145,6 +153,20 @@ func main() {
 			fmt.Println("Apache is ready on " + apacheBackendAddr + " behind Nginx.")
 			fmt.Println("Switch a site over in the panel: open the site > Nginx > Switch to Apache (.htaccess).")
 			return
+		case "allowlist-off":
+			list := app.loadAdminAllowlist()
+			list.Enabled = false
+			if err := app.saveAdminAllowlist(list); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("The admin IP allowlist is off. Its entries were kept.")
+			return
+		case "2fa-off":
+			if err := app.twoStepOff(); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Println("Two-step login is off. Sign in with your password, then turn it on again.")
+			return
 		case "add-swap":
 			// Explicit only: `hostq add-swap [MB]`, 2048 by default.
 			if err := runAddSwap(os.Args[2:]); err != nil {
@@ -187,7 +209,7 @@ func main() {
 			os.Exit(2)
 		}
 	}
-	app.tpl = template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(uiTemplates))
+	app.tpl = template.Must(parsePages())
 
 	app.ensureSessionSecret()
 
@@ -199,6 +221,7 @@ func main() {
 	mux.HandleFunc("/sites/add", app.requireAuth(app.siteAdd))
 	mux.HandleFunc("/site", app.requireAuth(app.siteManager))
 	mux.HandleFunc("/site-action", app.requireAuth(app.siteAction))
+	mux.HandleFunc("/site-doctor", app.requireAuth(app.siteDoctor))
 	mux.HandleFunc("/site-nginx", app.requireAuth(app.siteNginx))
 	mux.HandleFunc("/site-php-ext", app.requireAuth(app.sitePhpExt))
 	mux.HandleFunc("/backups", app.requireAuth(app.backups))
@@ -212,48 +235,26 @@ func main() {
 	mux.HandleFunc("/wordpress", app.requireAuth(app.wordpress))
 	mux.HandleFunc("/php", app.requireAuth(app.php))
 	mux.HandleFunc("/ssl", app.requireAuth(app.ssl))
-	// Admin-scope routes wrap requireAuth with requireAdminAllow so the
-	// optional IP allowlist (managed on /account) also gates them.
-	mux.HandleFunc("/cron", app.requireAuth(app.requireAdminAllow(app.cron)))
-	mux.HandleFunc("/services", app.requireAuth(app.requireAdminAllow(app.services)))
-	mux.HandleFunc("/customers", app.requireAuth(app.requireAdminAllow(app.customers)))
-	mux.HandleFunc("/account", app.requireAuth(app.requireAdminAllow(app.account)))
-	mux.HandleFunc("/audit", app.requireAuth(app.requireAdminAllow(app.auditLog)))
-	mux.HandleFunc("/redis", app.requireAuth(app.requireAdminAllow(app.redis)))
-	mux.HandleFunc("/security", app.requireAuth(app.requireAdminAllow(app.security)))
-	mux.HandleFunc("/malfix", app.requireAuth(app.requireAdminAllow(app.malfix)))
-	mux.HandleFunc("/monitoring", app.requireAuth(app.requireAdminAllow(app.monitoring)))
-	mux.HandleFunc("/firewall", app.requireAuth(app.requireAdminAllow(app.firewall)))
-	mux.HandleFunc("/backup-storage", app.requireAuth(app.requireAdminAllow(app.backupStorage)))
-	mux.HandleFunc("/security-updates", app.requireAuth(app.requireAdminAllow(app.securityUpdates)))
-	mux.HandleFunc("/updates", app.requireAuth(app.requireAdminAllow(app.panelUpdates)))
+	mux.HandleFunc("/cron", app.requireAuth(app.cron))
+	mux.HandleFunc("/services", app.requireAuth(app.services))
+	mux.HandleFunc("/customers", app.requireAuth(app.customers))
+	mux.HandleFunc("/account", app.requireAuth(app.account))
+	mux.HandleFunc("/audit", app.requireAuth(app.auditLog))
+	mux.HandleFunc("/redis", app.requireAuth(app.redis))
+	mux.HandleFunc("/security", app.requireAuth(app.security))
+	mux.HandleFunc("/malfix", app.requireAuth(app.malfix))
+	mux.HandleFunc("/monitoring", app.requireAuth(app.monitoring))
+	mux.HandleFunc("/firewall", app.requireAuth(app.firewall))
+	mux.HandleFunc("/backup-storage", app.requireAuth(app.backupStorage))
+	mux.HandleFunc("/security-updates", app.requireAuth(app.securityUpdates))
+	mux.HandleFunc("/support", app.requireAuth(app.support))
+	mux.HandleFunc("/updates", app.requireAuth(app.panelUpdates))
 	mux.HandleFunc("/api/update", app.requireAuth(app.apiUpdate))
 	mux.HandleFunc("/pma-login", app.requireAuth(app.pmaLogin))
-	// When the user types /phpmyadmin/ on the panel host (typically :8090
-	// for direct setup access), Go's catch-all "/" route would render the
-	// panel dashboard. Redirect to the bare-host URL so nginx serves
-	// phpMyAdmin from /usr/share/phpmyadmin via the hostq-pma snippet.
-	// Also auto-installs the default :80 vhost the first time a redirect
-	// fires — without it, bare-IP /phpmyadmin/ loops because nginx falls
-	// to an arbitrary hostQ-managed vhost that 301s to https.
-	pmaRedirect := func(w http.ResponseWriter, r *http.Request) {
-		_ = app.ensurePMADefaultVhost()
-		host := r.Host
-		if i := strings.LastIndex(host, ":"); i > 0 {
-			host = host[:i]
-		}
-		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-			scheme = "https"
-		}
-		target := scheme + "://" + host + "/phpmyadmin/"
-		if q := r.URL.RawQuery; q != "" {
-			target += "?" + q
-		}
-		http.Redirect(w, r, target, http.StatusFound)
-	}
-	mux.HandleFunc("/phpmyadmin", pmaRedirect)
-	mux.HandleFunc("/phpmyadmin/", pmaRedirect)
+	// Under the panel's hostname Nginx serves phpMyAdmin; on the direct port the
+	// panel passes it on, for signed-in administrators only.
+	mux.HandleFunc("/phpmyadmin", app.requireAuth(app.pmaProxy()))
+	mux.HandleFunc("/phpmyadmin/", app.requireAuth(app.pmaProxy()))
 	// /packages was merged into /services in v0.11. Keep a redirect for
 	// bookmarks and old release notes.
 	mux.HandleFunc("/packages", func(w http.ResponseWriter, r *http.Request) {
@@ -291,11 +292,11 @@ func main() {
 	app.backfillSiteMeta()
 	app.seedConfBackups()
 	app.nginxStartupHeal()
+	app.refreshPanelVhost()
 
 	go app.runMetrics()
 
-	log.Printf("hostQ panel listening on http://%s", app.cfg.Addr)
-	log.Fatal(http.ListenAndServe(app.cfg.Addr, gzipMiddleware(securityHeaders(mux))))
+	log.Fatal(app.servePanel(gzipMiddleware(securityHeaders(ownFormsOnly(mux)))))
 }
 
 func env(key, fallback string) string {

@@ -1,0 +1,341 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// By default every website runs as www-data, so one hacked website can read the
+// files of the others. A separated website has a Linux user and a PHP pool of its
+// own, and a top folder that only that user and Nginx can open.
+
+const siteUserPrefix = "hqs-"
+
+var webRootDir = env("WEB_ROOT", "/var/www")
+
+// siteTop returns the folder of the website that path is in, directly in the web
+// root, or "" for a path outside.
+func siteTop(path string) string { return topFolder(webRootDir, path) }
+
+func topFolder(root, path string) string {
+	root = filepath.Clean(root)
+	rel, err := filepath.Rel(root, filepath.Clean(path))
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return ""
+	}
+	return filepath.Join(root, strings.SplitN(rel, string(os.PathSeparator), 2)[0])
+}
+
+func siteUserName(domain string) string {
+	sum := sha256.Sum256([]byte(domain))
+	return siteUserPrefix + hex.EncodeToString(sum[:])[:12]
+}
+
+// phpSocket is where Nginx and Apache reach a website's PHP.
+func phpSocket(phpVersion, user string) string {
+	if user != "" {
+		// One for each PHP version, so that a change of version has no gap.
+		return "/run/php/" + user + "-" + phpVersion + ".sock"
+	}
+	return "/run/php/php" + phpVersion + "-fpm.sock"
+}
+
+func poolPath(phpVersion, domain string) string {
+	return filepath.Join("/etc/php", phpVersion, "fpm/pool.d", "hostq-"+domain+".conf")
+}
+
+// poolConf starts PHP only when a visitor comes, so that a separated website
+// that is idle costs no memory.
+func poolConf(domain, phpVersion, user string) string {
+	return fmt.Sprintf(`; hostQ managed: %s runs as its own user.
+[%s]
+user = %s
+group = %s
+listen = %s
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = ondemand
+pm.max_children = 5
+pm.process_idle_timeout = 20s
+pm.max_requests = 500
+`, domain, user, user, user, phpSocket(phpVersion, user))
+}
+
+// ensurePool makes sure that a separated website's user and PHP pool exist
+// before Nginx is sent there.
+func (a *App) ensurePool(m SiteMeta) error {
+	if m.User != siteUserName(m.Domain) || !phpVersionRe.MatchString(m.PHPVersion) {
+		return errors.New("the website's own user is not valid")
+	}
+	if _, ok := lookupRunner(m.User); !ok {
+		if out, err := exec.Command("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", m.User).CombinedOutput(); err != nil {
+			return fmt.Errorf("the website's user could not be made: %w", commandError(out, err))
+		}
+	}
+	sock := phpSocket(m.PHPVersion, m.User)
+	path, want := poolPath(m.PHPVersion, m.Domain), poolConf(m.Domain, m.PHPVersion, m.User)
+	old, err := os.ReadFile(path)
+	if err == nil && string(old) == want && pathTaken(sock) {
+		return nil
+	}
+	if !fileExists(filepath.Dir(path)) {
+		return fmt.Errorf("PHP %s is not installed", m.PHPVersion)
+	}
+	if err := writeFileAtomic(path, []byte(want), 0644); err != nil {
+		return err
+	}
+	unit := "php" + m.PHPVersion + "-fpm"
+	if err := testServiceConfig(unit); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	if out, err := exec.Command("systemctl", "reload-or-restart", unit).CombinedOutput(); err != nil {
+		_ = os.Remove(path)
+		_ = exec.Command("systemctl", "restart", unit).Run()
+		return commandError(out, err)
+	}
+	for i := 0; i < 50 && !pathTaken(sock); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !pathTaken(sock) {
+		return errors.New("PHP did not start for this website. Look at: journalctl -u " + unit)
+	}
+	return nil
+}
+
+// dropPools removes a website's PHP pools, except the one of the version named.
+func (a *App) dropPools(domain, except string) {
+	found, _ := filepath.Glob(poolPath("*", domain))
+	for _, p := range found {
+		version := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(p))))
+		if version == except {
+			continue
+		}
+		if os.Remove(p) == nil {
+			_ = exec.Command("systemctl", "reload-or-restart", "php"+version+"-fpm").Run()
+		}
+	}
+}
+
+// separateSite gives a website its own user (on) or makes it use www-data again.
+// The caller holds the configuration lock.
+func (a *App) separateSite(site Site, on bool) error {
+	m, ok := a.siteMetaOf(site.Domain)
+	if !ok {
+		return errors.New("the website was not found")
+	}
+	if on == (m.User != "") {
+		return nil
+	}
+	top := filepath.Join(a.cfg.WebRoot, site.Domain)
+	if on {
+		if !strings.HasPrefix(site.Root, top+string(os.PathSeparator)) {
+			return fmt.Errorf("the website's files must be in %s first", top)
+		}
+		for _, other := range a.listSites() {
+			if other.Domain != site.Domain && (other.Root == top || strings.HasPrefix(other.Root, top+string(os.PathSeparator))) {
+				return fmt.Errorf("%s uses files in the same folder", other.Domain)
+			}
+		}
+	}
+	real, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		return err
+	}
+	if !a.staysInWebRoot(top) {
+		return errors.New("the website folder is outside the web root")
+	}
+	old := m
+	if m.User = ""; on {
+		m.User = siteUserName(site.Domain)
+		if err := a.ensurePool(m); err != nil {
+			a.dropPools(site.Domain, "")
+			return err
+		}
+	}
+	give := func(name string) error {
+		run, ok := lookupRunner(name)
+		if !ok {
+			return errNoWebUser
+		}
+		err := chownTree(real, run)
+		if err == nil && !run.Own {
+			err = os.Chmod(real, 0755)
+		}
+		return err
+	}
+	names := map[bool]string{true: siteUserName(site.Domain), false: "www-data"}
+	if err = give(names[on]); err == nil {
+		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
+			a.moveCronJobs(site.Domain, names[!on], names[on])
+			if !on {
+				a.removeSiteUser(site.Domain)
+			}
+			return nil
+		}
+	}
+	// Put everything back as it was.
+	if e := give(names[!on]); e != nil {
+		return fmt.Errorf("%v. The files could not be given back either: %w", err, e)
+	}
+	if e := a.applySite(old, a.hasCert(site.Domain), false); e != nil {
+		return fmt.Errorf("%v. The old settings did not come back either: %w", err, e)
+	}
+	if on {
+		a.removeSiteUser(site.Domain)
+	}
+	return err
+}
+
+// removeSiteUser removes a website's PHP pool and user. Nothing may belong to it
+// any more: the next user could get the same number.
+func (a *App) removeSiteUser(domain string) {
+	name := siteUserName(domain)
+	if _, ok := lookupRunner(name); !ok {
+		return
+	}
+	a.dropPools(domain, "")
+	_ = exec.Command("pkill", "-KILL", "-u", name).Run()
+	_ = os.RemoveAll(webHomeOf(name))
+	_ = exec.Command("userdel", name).Run()
+}
+
+// moveCronJobs lets a website's scheduled tasks run as its new user.
+func (a *App) moveCronJobs(domain, from, to string) {
+	if len(a.listCronJobs()) == 0 {
+		return
+	}
+	_ = editCronJobs(func(jobs []CronJob) []CronJob {
+		for i := range jobs {
+			if jobs[i].User == from && cronJobOf(jobs[i], domain) {
+				jobs[i].User = to
+			}
+		}
+		return jobs
+	})
+}
+
+// cronUser returns the user a new task runs as: tasks of a separated website run
+// as that website's user, not as www-data.
+func (a *App) cronUser(job CronJob) string {
+	if job.User == "www-data" {
+		for _, m := range a.listSiteMeta() {
+			if m.User != "" && cronJobOf(job, m.Domain) {
+				return m.User
+			}
+		}
+	}
+	return job.User
+}
+
+// realPath resolves the links in a path that a website could have changed, and
+// refuses one that then leaves the web root.
+func (a *App) realPath(path string) (string, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	if a.inWebRoot(path) && !a.staysInWebRoot(real) {
+		return "", errors.New("a link in the website leads out of its folder")
+	}
+	return real, nil
+}
+
+// makeSiteFolder creates a website's folder and gives it to the website.
+func (a *App) makeSiteFolder(dir string) error {
+	top := topFolder(a.cfg.WebRoot, dir)
+	if top == "" || !a.staysInWebRoot(dir) {
+		return errors.New("the website folder is outside the web root")
+	}
+	if !pathTaken(top) {
+		if err := os.Mkdir(top, 0755); err != nil {
+			return err
+		}
+	}
+	if info, err := os.Lstat(top); err == nil && info.IsDir() && madeByRoot(top) {
+		chownToWebUser(top) // made just now, or by an older hostQ
+	}
+	var err error
+	if e := asFileOwner(dir, func() { err = mkdirOwned(dir) }); e != nil {
+		return e
+	}
+	return err
+}
+
+// ownSiteFolder creates a website's folder if needed and makes everything in it
+// belong to the website.
+func (a *App) ownSiteFolder(dir string) error {
+	if err := a.makeSiteFolder(dir); err != nil {
+		return err
+	}
+	real, err := a.realPath(dir)
+	if err != nil {
+		return err
+	}
+	return giveToSite(real)
+}
+
+// pinFolder opens a folder of a website so that it cannot be swapped for a link
+// while the panel works in it. Folders that are missing are created with the
+// owner of the one they are in.
+func (a *App) pinFolder(dir string) (*safeDir, error) {
+	real, err := a.realPath(dir)
+	if err == nil {
+		return openSafeDir(real)
+	}
+	if !os.IsNotExist(err) || pathTaken(dir) || filepath.Dir(dir) == dir {
+		return nil, err
+	}
+	parent, err := a.pinFolder(filepath.Dir(dir))
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	p := filepath.Join(parent.Path, filepath.Base(dir))
+	if err := os.Mkdir(p, 0755); err != nil && !os.IsExist(err) {
+		return nil, err
+	}
+	parent.owner()(p)
+	return parent.Child(filepath.Base(dir))
+}
+
+// owner gives another path the owner of this folder.
+func (d *safeDir) owner() func(string) { return ownerOf(d.Path + "/.") }
+
+// fixModes sets the owner and modes of a website's files. chmod follows links, so
+// it runs as the website's user: as root, a site could swap in a link and open a
+// file of the server.
+func (a *App) fixModes(base, dirMode, fileMode string) error {
+	real, err := a.realPath(base)
+	if err != nil {
+		return err
+	}
+	if err := giveToSite(real); err != nil {
+		return err
+	}
+	for _, args := range [][]string{
+		{base, "-type", "d", "-exec", "chmod", dirMode, "{}", ";"},
+		{base, "-type", "f", "-exec", "chmod", fileMode, "{}", "+"},
+	} {
+		cmd := exec.Command("find", append([]string{"-H"}, args...)...)
+		cmd.Dir = siteTop(base)
+		if !asWebUser(cmd) {
+			return errNoWebUser
+		}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return commandError(out, err)
+		}
+	}
+	if name := runnerName(base); name != "" && filepath.Clean(base) == siteTop(base) {
+		return os.Chmod(real, 0750) // still closed for other websites
+	}
+	return nil
+}

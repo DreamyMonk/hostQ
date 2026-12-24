@@ -102,9 +102,22 @@ func runAsJob(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 		next(j.rec, req)
 	}()
 
+	grace := jobGrace
+	if req.PostFormValue("current") != "" {
+		// A new password ends the session that would ask for the result.
+		grace = time.Minute
+	}
 	select {
 	case <-j.done:
-	case <-time.After(jobGrace):
+	case <-time.After(grace):
+	}
+	select {
+	case <-j.done:
+		// Only the browser that sent the form gets the new session.
+		for _, c := range j.rec.header.Values("Set-Cookie") {
+			w.Header().Add("Set-Cookie", c)
+		}
+	default:
 	}
 	writeJobReply(w, id, j)
 }

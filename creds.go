@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -28,46 +29,57 @@ func (a *App) credsPath() string {
 func (a *App) loadCreds() map[string]DBCred {
 	credsMu.Lock()
 	defer credsMu.Unlock()
-	data, err := os.ReadFile(a.credsPath())
-	if err != nil {
-		return map[string]DBCred{}
-	}
-	out := map[string]DBCred{}
-	_ = json.Unmarshal(data, &out)
+	out, _ := a.readCreds()
 	return out
 }
 
-func (a *App) saveCreds(creds map[string]DBCred) error {
+func (a *App) readCreds() (map[string]DBCred, error) {
+	out := map[string]DBCred{}
+	data, err := os.ReadFile(a.credsPath())
+	if os.IsNotExist(err) {
+		return out, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &out)
+	}
+	if out == nil {
+		out = map[string]DBCred{}
+	}
+	return out, err
+}
+
+// editCreds changes the file under one lock, so that two requests cannot lose
+// each other's change. A file that cannot be read is left as it is.
+func (a *App) editCreds(edit func(map[string]DBCred)) {
 	credsMu.Lock()
 	defer credsMu.Unlock()
-	if err := os.MkdirAll(a.cfg.DataDir, 0700); err != nil {
-		return err
+	creds, err := a.readCreds()
+	if err == nil {
+		edit(creds)
+		data, _ := json.MarshalIndent(creds, "", "  ")
+		if err = os.MkdirAll(a.cfg.DataDir, 0700); err == nil {
+			err = writeFileAtomic(a.credsPath(), data, 0600)
+		}
 	}
-	data, _ := json.MarshalIndent(creds, "", "  ")
-	return os.WriteFile(a.credsPath(), data, 0600)
+	if err != nil {
+		log.Printf("saved database passwords: %v", err)
+	}
 }
 
 func (a *App) rememberCred(user, password, domain string) {
 	if user == "" || password == "" {
 		return
 	}
-	creds := a.loadCreds()
-	creds[user] = DBCred{
-		User:     user,
-		Password: password,
-		Domain:   domain,
-		Updated:  time.Now().Format(time.RFC3339),
-	}
-	_ = a.saveCreds(creds)
+	a.editCreds(func(creds map[string]DBCred) {
+		if domain == "" {
+			domain = creds[user].Domain
+		}
+		creds[user] = DBCred{User: user, Password: password, Domain: domain, Updated: time.Now().Format(time.RFC3339)}
+	})
 }
 
 func (a *App) forgetCred(user string) {
-	if user == "" {
-		return
-	}
-	creds := a.loadCreds()
-	delete(creds, user)
-	_ = a.saveCreds(creds)
+	a.editCreds(func(creds map[string]DBCred) { delete(creds, user) })
 }
 
 func (a *App) lookupCred(user string) (DBCred, error) {

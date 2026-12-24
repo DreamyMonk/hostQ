@@ -157,7 +157,7 @@ func TestResetAdminPassword(t *testing.T) {
 // Parsing alone does not catch markup that html/template refuses to escape;
 // such a mistake breaks every page, so render the real ones.
 func TestPagesRender(t *testing.T) {
-	tpl := template.Must(template.New("hostq").Funcs(templateFuncs()).Parse(uiTemplates))
+	tpl := template.Must(parsePages())
 	a := &App{cfg: Config{NginxSitesDir: t.TempDir(), DataDir: t.TempDir(), WebRoot: t.TempDir()}, cache: newMemCache(), tpl: tpl}
 	failed := &SSLResult{Domain: "a.com", Title: "The certificate was not issued", Reason: "<b>why</b>", Steps: []string{"do this"}, Log: "raw", When: time.Now()}
 	site := map[string]any{"Site": Site{Domain: "a.com"}, "Tab": "ssl", "SSLResult": failed, "NeedEmail": true, "Certificates": []CertInfo{{Domain: "a.com", Status: "valid"}}}
@@ -168,7 +168,7 @@ func TestPagesRender(t *testing.T) {
 	}{
 		{"login", map[string]any{"Host": "panel.a.com", "Error": "Wrong", "Username": "bob"}, []string{"panel.a.com", `value="bob"`, `role="alert"`, "reset-password"}},
 		{"ssl", map[string]any{"SSLResult": failed, "Prefill": "a.com", "Certificates": []CertInfo{}}, []string{"was not issued for a.com", "&lt;b&gt;why", "do this", "Technical details", "X-HostQ-Job"}},
-		{"site", site, []string{`name="from" value="a.com"`, "do this", `tab=security"`, `class="active" aria-current="page">HTTPS`, "Renew"}},
+		{"site", site, []string{`name="from" value="a.com"`, "do this", `tab=doctor"`, `class="active" aria-current="page">HTTPS`, "Renew"}},
 	} {
 		w := httptest.NewRecorder()
 		a.render(w, c.view, c.data)

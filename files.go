@@ -2,14 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -22,14 +23,25 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 		a.fileAction(w, r)
 		return
 	}
-	reqPath := filepath.Clean("/" + strings.TrimPrefix(r.URL.Query().Get("path"), "/"))
-	full := a.safeWebPath(reqPath)
+	reqPath := webPath(r.URL.Query().Get("path"))
+	full := a.readableWebPath(reqPath)
 	// Download intercept: ?download=<path>
 	if dl := strings.TrimSpace(r.URL.Query().Get("download")); dl != "" {
 		a.fileDownload(w, r, dl)
 		return
 	}
-	entries, _ := os.ReadDir(full)
+	var entries []os.DirEntry
+	infos := map[string]os.FileInfo{}
+	if err := asFileOwner(full, func() {
+		entries, _ = os.ReadDir(full)
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil {
+				infos[e.Name()] = info
+			}
+		}
+	}); err != nil {
+		log.Printf("file manager: %v", err)
+	}
 	items := []FileItem{}
 	for _, entry := range entries {
 		if blockedFileName(entry.Name()) {
@@ -39,7 +51,7 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 		if entry.IsDir() {
 			kind = "dir"
 		}
-		info, _ := entry.Info()
+		info := infos[entry.Name()]
 		size := "-"
 		modTime := "-"
 		mode := "-"
@@ -65,7 +77,7 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 	// Site-aware view: when the path is inside a website (/<domain>/…) the
 	// page shows that site's context and the sites pane highlights it.
 	var fmSite any
-	if seg := strings.SplitN(strings.Trim(filepath.ToSlash(reqPath), "/"), "/", 2)[0]; seg != "" {
+	if seg := strings.SplitN(strings.Trim(reqPath, "/"), "/", 2)[0]; seg != "" {
 		if s, ok := a.findSite(seg); ok {
 			fmSite = s
 		}
@@ -95,8 +107,7 @@ func breadcrumbs(p string) []Crumb {
 }
 
 func (a *App) safeWebPath(reqPath string) string {
-	clean := filepath.Clean("/" + strings.TrimPrefix(reqPath, "/"))
-	full := filepath.Join(a.cfg.WebRoot, clean)
+	full := filepath.Join(a.cfg.WebRoot, webPath(reqPath))
 	root := filepath.Clean(a.cfg.WebRoot)
 	if full != root && !strings.HasPrefix(full, root+string(os.PathSeparator)) {
 		return root
@@ -131,12 +142,7 @@ func blockedFileName(name string) bool {
 }
 
 func (a *App) canMutateWebPath(path string) bool {
-	root := filepath.Clean(a.cfg.WebRoot)
-	clean := filepath.Clean(path)
-	if clean == root || !strings.HasPrefix(clean, root+string(os.PathSeparator)) {
-		return false
-	}
-	return !blockedFileName(filepath.Base(clean))
+	return a.inWebRoot(path) && a.staysInWebRoot(path) && !blockedFileName(filepath.Base(path))
 }
 
 // apiDirs lists subdirectories under the requested path so the browser-side
@@ -147,8 +153,8 @@ func (a *App) apiDirs(w http.ResponseWriter, r *http.Request) {
 	if reqPath == "" {
 		reqPath = "/"
 	}
-	reqPath = filepath.ToSlash(filepath.Clean("/" + strings.TrimPrefix(reqPath, "/")))
-	full := a.safeWebPath(reqPath)
+	reqPath = webPath(reqPath)
+	full := a.readableWebPath(reqPath)
 	type item struct {
 		Name string `json:"name"`
 		Path string `json:"path"`
@@ -161,7 +167,8 @@ func (a *App) apiDirs(w http.ResponseWriter, r *http.Request) {
 	if reqPath != "/" {
 		resp.Up = filepath.ToSlash(filepath.Dir(reqPath))
 	}
-	if entries, err := os.ReadDir(full); err == nil {
+	var entries []os.DirEntry
+	if err := asFileOwner(full, func() { entries, _ = os.ReadDir(full) }); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() || blockedFileName(e.Name()) {
 				continue
@@ -219,16 +226,17 @@ func (a *App) fileEdit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Cannot edit that path"), http.StatusSeeOther)
 		return
 	}
-	info, err := os.Stat(full)
-	if err != nil || info.IsDir() {
-		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Not a file"), http.StatusSeeOther)
+	src, info, err := openWebFile(full)
+	if err != nil {
+		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Cannot open "+filepath.Base(full)+": "+fileError(err)), http.StatusSeeOther)
 		return
 	}
+	defer src.Close()
 	if info.Size() > fileEditMaxBytes {
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("File too large to edit in browser (>2 MB) — download instead"), http.StatusSeeOther)
 		return
 	}
-	data, err := os.ReadFile(full)
+	data, err := io.ReadAll(io.LimitReader(src, fileEditMaxBytes))
 	if err != nil {
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("read failed: "+err.Error()), http.StatusSeeOther)
 		return
@@ -259,34 +267,82 @@ func (a *App) fileEditSave(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Cannot save to that path"), http.StatusSeeOther)
 		return
 	}
-	var mode os.FileMode = 0644
-	if info, err := os.Stat(full); err == nil && !info.IsDir() {
-		mode = info.Mode().Perm()
+	var err error
+	if e := asFileOwner(full, func() { err = saveEditedFile(full, content) }); e != nil {
+		err = e
 	}
-	if err := os.WriteFile(full, []byte(content), mode); err != nil {
-		http.Redirect(w, r, "/file-edit?path="+url.QueryEscape(reqPath)+"&output="+queryEscape("save failed: "+err.Error()), http.StatusSeeOther)
+	if err != nil {
+		w.Header().Set(resultHeader, "failed")
+		http.Redirect(w, r, "/file-edit?path="+url.QueryEscape(reqPath)+"&output="+queryEscape("save failed: "+fileError(err)), http.StatusSeeOther)
 		return
 	}
 	a.audit("file.edit", "success", full)
 	http.Redirect(w, r, "/files?path="+url.QueryEscape(parent)+"&output="+queryEscape("Saved "+filepath.Base(full)), http.StatusSeeOther)
 }
 
+// saveEditedFile replaces a text file in one step, so a full disk cannot leave
+// it empty, and keeps its owner, mode and line endings (browsers send CRLF).
+func saveEditedFile(full, content string) error {
+	content = strings.ReplaceAll(content, "\r\n", "\n")
+	mode, own := os.FileMode(0644), ownerOf(filepath.Dir(full))
+	if real, err := filepath.EvalSymlinks(full); err == nil {
+		full = real
+		old, err := os.ReadFile(full)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(old), "\r\n") {
+			content = strings.ReplaceAll(content, "\n", "\r\n")
+		}
+		if info, err := os.Stat(full); err == nil {
+			mode = info.Mode().Perm()
+		}
+		own = ownerOf(full)
+	}
+	if err := writeFileAtomic(full, []byte(content), mode); err != nil {
+		return err
+	}
+	own(full)
+	return nil
+}
+
 func (a *App) fileDownload(w http.ResponseWriter, r *http.Request, reqPath string) {
-	full := a.safeWebPath(reqPath)
+	full := a.readableWebPath(reqPath)
 	root := filepath.Clean(a.cfg.WebRoot)
 	if full == root || blockedFileName(filepath.Base(full)) {
 		http.Error(w, "blocked", http.StatusForbidden)
 		return
 	}
-	info, err := os.Stat(full)
-	if err != nil || info.IsDir() {
-		http.NotFound(w, r)
+	src, info, err := openWebFile(full)
+	if err != nil {
+		http.Error(w, "This file cannot be downloaded: "+fileError(err), http.StatusNotFound)
 		return
 	}
+	defer src.Close()
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename=\""+filepath.Base(full)+"\"")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(full)}))
 	a.audit("file.download", "success", full)
-	http.ServeFile(w, r, full)
+	http.ServeContent(w, r, "", info.ModTime(), src)
+}
+
+// openWebFile opens a file with the website's own rights.
+func openWebFile(full string) (src *os.File, info os.FileInfo, err error) {
+	if e := asFileOwner(full, func() {
+		if info, err = os.Stat(full); err == nil {
+			src, err = openRegular(full, info)
+		}
+	}); e != nil {
+		err = e
+	}
+	return src, info, err
+}
+
+// fileError explains what to do when the website itself may not touch a file.
+func fileError(err error) string {
+	if errors.Is(err, os.ErrPermission) {
+		return "it does not belong to the website. Use \"Make writable\" on it or its folder, or \"Reset file permissions\" in Site Doctor, then try again"
+	}
+	return err.Error()
 }
 
 func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
@@ -303,10 +359,25 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		a.fileUpload(w, r)
 		return
 	}
+	// The work is done with the rights of the website that the files are in.
 	basePath := r.FormValue("path")
-	full := a.safeWebPath(basePath)
-	name := safeName(r.FormValue("name"))
+	where := a.readableWebPath(basePath)
+	if t := r.FormValue("target"); t != "" {
+		where = a.safeWebPath(t)
+	}
 	output := ""
+	if dest := r.FormValue("dest"); strings.Contains(dest, "/") && runnerName(where) != runnerName(a.safeWebPath(dest)) {
+		output = "Failed: these websites have separate users, so files cannot go from one to the other directly. Download them and upload them there"
+	} else if err := asFileOwner(where, func() { output = a.changeFiles(r, action, basePath) }); err != nil {
+		output = "Failed: " + err.Error()
+	}
+	http.Redirect(w, r, "/files?path="+url.QueryEscape(basePath)+"&output="+queryEscape(output), http.StatusSeeOther)
+}
+
+// changeFiles does what the file manager's buttons ask for and says how it went.
+func (a *App) changeFiles(r *http.Request, action, basePath string) (output string) {
+	full := a.readableWebPath(basePath)
+	name := safeName(r.FormValue("name"))
 	switch action {
 	case "mkdir":
 		if name == "" {
@@ -318,8 +389,8 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "Path is not writable"
 			break
 		}
-		if err := os.MkdirAll(target, 0755); err != nil {
-			output = "mkdir failed: " + err.Error()
+		if err := mkdirOwned(target); err != nil {
+			output = "mkdir failed: " + fileError(err)
 			break
 		}
 		output = "Folder created: " + name
@@ -336,20 +407,21 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		}
 		f, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL, 0644)
 		if err != nil {
-			output = "create failed: " + err.Error()
+			output = "create failed: " + fileError(err)
 			break
 		}
 		_ = f.Close()
+		ownerOf(full)(target)
 		output = "File created: " + name
 		a.audit("file.create", "success", target)
 	case "delete":
 		deletePath := a.safeWebPath(r.FormValue("target"))
-		if !a.canMutateWebPath(deletePath) {
+		if !a.canRemoveWebPath(deletePath) {
 			output = "Cannot delete this path"
 			break
 		}
 		if err := os.RemoveAll(deletePath); err != nil {
-			output = "delete failed: " + err.Error()
+			output = "delete failed: " + fileError(err)
 			break
 		}
 		output = "Deleted: " + filepath.Base(deletePath)
@@ -367,7 +439,7 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		}
 		parsed, _ := strconv.ParseUint(mode, 8, 32)
 		if err := os.Chmod(chmodPath, os.FileMode(parsed)); err != nil {
-			output = "chmod failed: " + err.Error()
+			output = "chmod failed: " + fileError(err)
 			break
 		}
 		output = "Permissions updated to " + mode
@@ -378,12 +450,12 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "Cannot make that path writable"
 			break
 		}
-		if err := makePathWritable(targetPath); err != nil {
-			output = "make writable failed: " + err.Error()
+		if err := a.makePathWritable(targetPath); err != nil {
+			output = "make writable failed: " + fileError(err)
 			a.audit("file.writable", "failure", targetPath)
 			break
 		}
-		output = "Made writable for www-data: " + filepath.Base(targetPath)
+		output = "Made writable for the website: " + filepath.Base(targetPath)
 		a.audit("file.writable", "success", targetPath)
 	case "bulk-writable":
 		_ = r.ParseForm()
@@ -394,21 +466,21 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 				failed++
 				continue
 			}
-			if err := makePathWritable(p); err != nil {
+			if err := a.makePathWritable(p); err != nil {
 				failed++
 				continue
 			}
 			count++
 			a.audit("file.writable", "success", p)
 		}
-		output = fmt.Sprintf("Made %d item(s) writable for www-data", count)
+		output = fmt.Sprintf("Made %d item(s) writable for the website", count)
 		if failed > 0 {
 			output += fmt.Sprintf(" · %d failed", failed)
 		}
 	case "rename":
 		from := a.safeWebPath(r.FormValue("target"))
 		newName := safeName(r.FormValue("dest"))
-		if newName == "" || !a.canMutateWebPath(from) {
+		if newName == "" || !a.canRemoveWebPath(from) {
 			output = "Cannot rename"
 			break
 		}
@@ -417,8 +489,12 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "New name is blocked"
 			break
 		}
+		if pathTaken(to) {
+			output = "rename failed: " + newName + " already exists"
+			break
+		}
 		if err := os.Rename(from, to); err != nil {
-			output = "rename failed: " + err.Error()
+			output = "rename failed: " + fileError(err)
 			break
 		}
 		output = "Renamed to " + newName
@@ -428,7 +504,7 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		count, failed := 0, 0
 		for _, t := range r.PostForm["target"] {
 			p := a.safeWebPath(t)
-			if !a.canMutateWebPath(p) {
+			if !a.canRemoveWebPath(p) {
 				failed++
 				continue
 			}
@@ -470,24 +546,30 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "Destination required"
 			break
 		}
-		dp := a.safeWebPath(dest)
+		dp := a.readableWebPath(dest)
 		if info, err := os.Stat(dp); err != nil || !info.IsDir() {
 			output = "Destination must be an existing directory under /var/www"
 			break
 		}
-		count := 0
+		count, failed := 0, 0
 		for _, t := range r.PostForm["target"] {
 			from := a.safeWebPath(t)
-			if !a.canMutateWebPath(from) {
+			to := filepath.Join(dp, filepath.Base(from))
+			if !a.canRemoveWebPath(from) || !a.canMutateWebPath(to) || pathTaken(to) {
+				failed++
 				continue
 			}
-			to := filepath.Join(dp, filepath.Base(from))
 			if err := os.Rename(from, to); err == nil {
 				count++
 				a.audit("file.move", "success", from+" -> "+to)
+			} else {
+				failed++
 			}
 		}
 		output = fmt.Sprintf("Moved %d item(s) into %s", count, dest)
+		if failed > 0 {
+			output += fmt.Sprintf(" · %d failed (blocked, or the name already exists there)", failed)
+		}
 	case "bulk-copy":
 		_ = r.ParseForm()
 		dest := strings.TrimSpace(r.FormValue("dest"))
@@ -495,7 +577,7 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "Destination required"
 			break
 		}
-		dp := a.safeWebPath(dest)
+		dp := a.readableWebPath(dest)
 		if info, err := os.Stat(dp); err != nil || !info.IsDir() {
 			output = "Destination must be an existing directory under /var/www"
 			break
@@ -508,6 +590,10 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			to := filepath.Join(dp, filepath.Base(from))
+			if !a.canMutateWebPath(to) {
+				failed++
+				continue
+			}
 			if err := copyAny(from, to); err == nil {
 				count++
 				a.audit("file.copy", "success", from+" -> "+to)
@@ -517,7 +603,7 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		}
 		output = fmt.Sprintf("Copied %d item(s) into %s", count, dest)
 		if failed > 0 {
-			output += fmt.Sprintf(" · %d failed", failed)
+			output += fmt.Sprintf(" · %d failed (blocked, or the name already exists there)", failed)
 		}
 	case "move", "copy":
 		from := a.safeWebPath(r.FormValue("target"))
@@ -526,13 +612,17 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			output = "Cannot " + action + " this path"
 			break
 		}
-		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
-			output = "mkdir parent failed: " + err.Error()
+		if pathTaken(to) {
+			output = action + " failed: " + filepath.Base(to) + " already exists there"
+			break
+		}
+		if err := mkdirOwned(filepath.Dir(to)); err != nil {
+			output = "mkdir parent failed: " + fileError(err)
 			break
 		}
 		if action == "move" {
 			if err := os.Rename(from, to); err != nil {
-				output = "move failed: " + err.Error()
+				output = "move failed: " + fileError(err)
 				break
 			}
 			output = "Moved " + filepath.Base(from)
@@ -540,18 +630,18 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if err := copyAny(from, to); err != nil {
-			output = "copy failed: " + err.Error()
+			output = "copy failed: " + fileError(err)
 			break
 		}
 		output = "Copied " + filepath.Base(from)
 		a.audit("file.copy", "success", from+" -> "+to)
 	}
-	http.Redirect(w, r, "/files?path="+basePath+"&output="+queryEscape(output), http.StatusSeeOther)
+	return output
 }
 
 func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 	basePath := r.FormValue("path")
-	full := a.safeWebPath(basePath)
+	full := a.readableWebPath(basePath)
 	log.Printf("upload: start path=%q content-length=%d ua=%q", basePath, r.ContentLength, r.Header.Get("User-Agent"))
 	if err := r.ParseMultipartForm(512 << 20); err != nil {
 		log.Printf("upload: parse failed path=%q err=%v", basePath, err)
@@ -564,10 +654,18 @@ func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	files := r.MultipartForm.File["upload"]
-	log.Printf("upload: received %d file part(s) for %q", len(files), basePath)
+	output := ""
+	if err := asFileOwner(full, func() { output = a.saveUploads(files, full) }); err != nil {
+		output = "Failed: " + err.Error()
+	}
+	http.Redirect(w, r, "/files?path="+url.QueryEscape(basePath)+"&output="+queryEscape(output), http.StatusSeeOther)
+}
+
+func (a *App) saveUploads(files []*multipart.FileHeader, full string) (output string) {
+	log.Printf("upload: received %d file part(s) for %q", len(files), full)
 	saved, dirs := 0, 0
 	skipped := 0
-	output := ""
+	refused := false
 	for _, fh := range files {
 		// With <input webkitdirectory>, browsers send the file's full path
 		// relative to the picked folder, e.g. "site/css/app.css", in the
@@ -614,26 +712,36 @@ func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if len(cleaned) > 1 {
-			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			if err := mkdirOwned(filepath.Dir(target)); err != nil {
+				refused = refused || errors.Is(err, os.ErrPermission)
 				skipped++
 				continue
 			}
 			dirs++
 		}
-		src, err := fh.Open()
+		var src multipart.File
+		var err error
+		asPanel(func() { src, err = fh.Open() }) // large uploads wait in a file of the panel
 		if err != nil {
 			skipped++
 			continue
 		}
+		existed := pathTaken(target)
 		dst, err := os.Create(target)
+		if err == nil && !existed {
+			ownerOf(filepath.Dir(target))(target)
+		}
 		if err != nil {
+			refused = refused || errors.Is(err, os.ErrPermission)
 			_ = src.Close()
 			skipped++
 			continue
 		}
 		_, copyErr := io.Copy(dst, src)
 		_ = src.Close()
-		_ = dst.Close()
+		if err := dst.Close(); copyErr == nil {
+			copyErr = err
+		}
 		if copyErr == nil {
 			saved++
 			a.audit("file.upload", "success", target)
@@ -655,49 +763,89 @@ func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 			output += fmt.Sprintf(" · %d skipped", skipped)
 		}
 	}
-	http.Redirect(w, r, "/files?path="+basePath+"&output="+queryEscape(output), http.StatusSeeOther)
+	if refused {
+		output += ". Some places do not belong to the website: " + strings.TrimPrefix(fileError(os.ErrPermission), "it does not belong to the website. ")
+	}
+	return output
 }
 
+func pathTaken(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// copyAny copies a file or folder to a new name. It never writes over something
+// that exists: copying a file onto itself would empty it.
 func copyAny(src, dst string) error {
-	info, err := os.Stat(src)
+	if pathTaken(dst) {
+		return fmt.Errorf("%s already exists there", filepath.Base(dst))
+	}
+	if strings.HasPrefix(dst+string(os.PathSeparator), src+string(os.PathSeparator)) {
+		return fmt.Errorf("a folder cannot be copied into itself")
+	}
+	info, err := os.Lstat(src)
 	if err != nil {
 		return err
 	}
-	if info.IsDir() {
-		return copyDir(src, dst)
-	}
-	return copyFile(src, dst)
+	return copyEntry(src, dst, info)
 }
 
-func copyDir(src, dst string) error {
-	info, err := os.Stat(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dst, info.Mode()); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		if blockedFileName(entry.Name()) {
-			continue
-		}
-		s := filepath.Join(src, entry.Name())
-		d := filepath.Join(dst, entry.Name())
-		if entry.IsDir() {
-			if err := copyDir(s, d); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := copyFile(s, d); err != nil {
+func copyEntry(src, dst string, info os.FileInfo) error {
+	own := ownerOf(filepath.Dir(dst))
+	switch {
+	case info.Mode()&os.ModeSymlink != 0:
+		target, err := os.Readlink(src)
+		if err != nil {
 			return err
 		}
+		if err := os.Symlink(target, dst); err != nil {
+			return err
+		}
+	case info.IsDir():
+		if err := os.Mkdir(dst, info.Mode().Perm()); err != nil {
+			return err
+		}
+		own(dst)
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			child, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			if err := copyEntry(filepath.Join(src, entry.Name()), filepath.Join(dst, entry.Name()), child); err != nil {
+				return err
+			}
+		}
+		return nil
+	case info.Mode().IsRegular():
+		in, err := openRegular(src, info)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		if err := writeStream(dst, in, info.Mode().Perm()); err != nil {
+			return err
+		}
+	default:
+		return nil // pipes and sockets are not data
 	}
+	own(dst)
 	return nil
+}
+
+func writeStream(dst string, in io.Reader, mode os.FileMode) error {
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if e := out.Close(); err == nil {
+		err = e
+	}
+	return err
 }
 
 // makePathWritable hands ownership of a file or directory tree to www-data and
@@ -708,24 +856,9 @@ func copyDir(src, dst string) error {
 // Files end up at 664 (owner+group rw, world r). Directories at 775 (owner+
 // group rwx, world rx) so PHP can create new files inside. The site's other
 // owner (likely the panel's root) still has full access.
-func makePathWritable(path string) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	if out, err := exec.Command("chown", "-R", "www-data:www-data", path).CombinedOutput(); err != nil {
-		return fmt.Errorf("chown: %s", strings.TrimSpace(string(out)))
-	}
-	if info.IsDir() {
-		if out, err := exec.Command("find", path, "-type", "d", "-exec", "chmod", "775", "{}", "+").CombinedOutput(); err != nil {
-			return fmt.Errorf("chmod dirs: %s", strings.TrimSpace(string(out)))
-		}
-		if out, err := exec.Command("find", path, "-type", "f", "-exec", "chmod", "664", "{}", "+").CombinedOutput(); err != nil {
-			return fmt.Errorf("chmod files: %s", strings.TrimSpace(string(out)))
-		}
-		return nil
-	}
-	return os.Chmod(path, 0664)
+func (a *App) makePathWritable(path string) (err error) {
+	asPanel(func() { err = a.fixModes(path, "775", "664") })
+	return err
 }
 
 func copyFile(src, dst string) error {
@@ -734,13 +867,7 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
+	return writeStream(dst, in, 0644)
 }
 
 // queryEscape escapes an arbitrary string so it is safe to drop into a
@@ -748,6 +875,12 @@ func copyFile(src, dst string) error {
 // other special characters un-escaped, which broke browser-side URL parsing
 // (and made some XHR redirects look like "network error"). net/url does the
 // right thing for every byte.
+//
+// Long messages, such as an installer's log, are shortened in the middle: Nginx
+// refuses addresses over 8 KB.
 func queryEscape(s string) string {
+	if len(s) > 2400 {
+		s = strings.ToValidUTF8(s[:800], "") + "\n[...]\n" + strings.ToValidUTF8(s[len(s)-1500:], "")
+	}
 	return url.QueryEscape(s)
 }

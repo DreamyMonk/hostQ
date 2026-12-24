@@ -487,12 +487,14 @@ func (a *App) rclone(timeout time.Duration, args ...string) (string, error) {
 	defer cancel()
 	full := append([]string{"--config", a.rcloneConf(), "--retries", "3", "--low-level-retries", "10", "--contimeout", "20s"}, args...)
 	cmd := exec.CommandContext(ctx, "rclone", full...)
-	out, err := cmd.CombinedOutput()
+	var notes bytes.Buffer // rclone's notices, which are not part of its answer
+	cmd.Stderr = &notes
+	out, err := cmd.Output()
 	if ctx.Err() == context.DeadlineExceeded {
 		return string(out), fmt.Errorf("rclone timed out after %s", timeout)
 	}
 	if err != nil {
-		return string(out), fmt.Errorf("%s", lastLine(string(out), err.Error()))
+		return string(out), fmt.Errorf("%s", lastLine(notes.String(), err.Error()))
 	}
 	return string(out), nil
 }

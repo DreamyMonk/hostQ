@@ -21,6 +21,9 @@ type UFWRule struct {
 	Comment string
 	Args    []string // the rule as ufw arguments, without its comment
 	ports   []portRange
+	out     bool // for traffic that leaves the server
+	partly  bool // only on one network card or one of the server's addresses
+	anyPort bool
 }
 
 type portRange struct{ lo, hi int }
@@ -122,9 +125,26 @@ func parseUFWRules(out string) []UFWRule {
 			}
 		}
 		r.Args = f
-		if len(f) == 2 {
-			r.Target = f[1]
-			r.ports = parsePorts(f[1])
+		rest := f[1:]
+		for len(rest) > 1 {
+			switch rest[0] {
+			case "in", "out":
+				r.out = rest[0] == "out"
+				rest = rest[1:]
+				continue
+			case "on":
+				r.partly, r.Target = true, "Any port on "+rest[1]
+				rest = rest[2:]
+				continue
+			case "log", "log-all":
+				rest = rest[1:]
+				continue
+			}
+			break
+		}
+		if len(rest) == 1 {
+			r.Target = rest[0]
+			r.ports = parsePorts(rest[0])
 		} else {
 			port, proto := "", ""
 			for i := 1; i+1 < len(f); i++ {
@@ -133,6 +153,8 @@ func parseUFWRules(out string) []UFWRule {
 					if f[i+1] != "any" {
 						r.From = f[i+1]
 					}
+				case "to":
+					r.partly = r.partly || f[i+1] != "any"
 				case "port", "app":
 					port = f[i+1]
 				case "proto":
@@ -146,7 +168,7 @@ func parseUFWRules(out string) []UFWRule {
 				r.Target = port
 			}
 			if port == "" {
-				r.ports = []portRange{{1, 65535}}
+				r.ports, r.anyPort = []portRange{{1, 65535}}, true
 			} else {
 				r.ports = parsePorts(r.Target)
 			}
@@ -156,9 +178,9 @@ func parseUFWRules(out string) []UFWRule {
 	return rules
 }
 
-// opens reports whether the rule lets traffic in to a TCP port.
+// opens reports whether the rule lets traffic in to a TCP port, for anyone at all.
 func (r UFWRule) opens(port int) bool {
-	if r.Action != "allow" && r.Action != "limit" {
+	if r.out || r.Action != "allow" && r.Action != "limit" {
 		return false
 	}
 	for _, p := range r.ports {
@@ -167,6 +189,13 @@ func (r UFWRule) opens(port int) bool {
 		}
 	}
 	return false
+}
+
+// keepsOpen reports whether the port can be relied on when other rules go. A
+// rule for one network card, or one that trusts an address without naming a
+// port (a VPN, an office), is not meant as the way in to this port.
+func (r UFWRule) keepsOpen(port int) bool {
+	return r.opens(port) && !r.partly && (r.From == "Anywhere" || !r.anyPort)
 }
 
 // lastOpener returns the first essential port that only the rule at index i
@@ -179,7 +208,7 @@ func lastOpener(rules []UFWRule, i int, essential []int) int {
 		}
 		others := false
 		for j, r := range rules {
-			if j != i && r.opens(port) {
+			if j != i && r.keepsOpen(port) {
 				others = true
 				break
 			}
@@ -191,11 +220,12 @@ func lastOpener(rules []UFWRule, i int, essential []int) int {
 	return 0
 }
 
+var ssListenRe = regexp.MustCompile(`:(\d+)\s.*"sshd"`)
+
 // sshPorts returns the ports sshd really listens on, so a custom SSH port gets
-// the same protection as 22.
-func sshPorts() []int {
+// the same protection as 22. known is false when nothing could tell.
+func sshPorts() (ports []int, known bool) {
 	out, _ := exec.Command("/usr/sbin/sshd", "-T").Output()
-	ports := []int{}
 	for _, line := range strings.Split(string(out), "\n") {
 		f := strings.Fields(line)
 		if len(f) == 2 && f[0] == "port" {
@@ -205,9 +235,49 @@ func sshPorts() []int {
 		}
 	}
 	if len(ports) == 0 {
-		ports = []int{22}
+		out, _ = exec.Command("ss", "-Htlnp").Output()
+		for _, m := range ssListenRe.FindAllStringSubmatch(string(out), -1) {
+			if p, err := strconv.Atoi(m[1]); err == nil {
+				ports = append(ports, p)
+			}
+		}
 	}
-	return ports
+	if len(ports) == 0 {
+		return []int{22}, !fileExists("/usr/sbin/sshd")
+	}
+	return ports, true
+}
+
+// portsToOpen returns the ports that need a new rule before the firewall goes
+// on. It refuses when a port the operator needs is limited to other addresses:
+// opening it to everyone would undo what somebody decided.
+func portsToOpen(rules []UFWRule, public, own []int, ip string) ([]int, error) {
+	var missing []int
+	for _, port := range append(append([]int{}, own...), public...) {
+		mine := false
+		for _, p := range own {
+			mine = mine || p == port
+		}
+		open, limited := false, ""
+		for _, r := range rules {
+			if !r.keepsOpen(port) {
+				continue
+			}
+			if r.From == "Anywhere" || !mine || ipMatchesEntry(ip, r.From) {
+				open = true
+			} else {
+				limited = r.From
+			}
+		}
+		if open {
+			continue
+		}
+		if limited != "" {
+			return nil, fmt.Errorf("Not turned on: port %d is only open to %s, and your address is %s. You would be locked out. Open port %d for your address first", port, limited, ip, port)
+		}
+		missing = append(missing, port)
+	}
+	return missing, nil
 }
 
 func portOf(addr string) int {
@@ -222,7 +292,8 @@ func portOf(addr string) int {
 // essentialPorts are the ports the operator cannot close from the panel. The
 // direct panel port counts only while the operator is connected through it.
 func (a *App) essentialPorts(r *http.Request) []int {
-	ports := append(sshPorts(), 80, 443)
+	ports, _ := sshPorts()
+	ports = append(ports, 80, 443)
 	if p := portOf(a.cfg.Addr); p != 0 && portOf(r.Host) == p {
 		ports = append(ports, p)
 	}
@@ -374,17 +445,21 @@ func (a *App) ufwAction(r *http.Request) string {
 		return "That rule no longer exists."
 	case "ufw-enable":
 		// Make sure turning it on cannot lock anyone out.
-		rules := ufwState().Rules
-		ports := append(a.essentialPorts(r), portOf(a.cfg.Addr))
-		for _, port := range ports {
-			open := port == 0
-			for _, rule := range rules {
-				open = open || rule.opens(port)
-			}
-			if !open {
-				if err := runUFW("allow", strconv.Itoa(port)+"/tcp", "comment", "hostQ"); err != nil {
-					return done("", "", err)
-				}
+		ssh, known := sshPorts()
+		if !known {
+			return done("", "", fmt.Errorf("Not turned on: hostQ could not find out which port SSH uses, and you could be locked out. Check it on the server with: sudo sshd -T"))
+		}
+		own := ssh
+		if p := portOf(a.cfg.Addr); p != 0 {
+			own = append(own, p)
+		}
+		missing, err := portsToOpen(ufwState().Rules, []int{80, 443}, own, clientIP(r))
+		if err != nil {
+			return done("", "", err)
+		}
+		for _, port := range missing {
+			if err := runUFW("allow", strconv.Itoa(port)+"/tcp", "comment", "hostQ"); err != nil {
+				return done("", "", err)
 			}
 		}
 		return done("", "Firewall is on.", runUFW("--force", "enable"))

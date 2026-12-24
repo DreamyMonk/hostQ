@@ -46,6 +46,8 @@ func (a *App) phpAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain or PHP version."), http.StatusSeeOther)
 		return
 	}
+	defer a.lockConfig()()
+	a.cache.invalidate("sites")
 	site, ok := a.findSite(domain)
 	if !ok {
 		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain: "+domain+" is not on this server."), http.StatusSeeOther)

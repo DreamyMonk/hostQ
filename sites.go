@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log"
@@ -14,9 +15,10 @@ import (
 	"time"
 )
 
-func (a *App) dashboard(w http.ResponseWriter, _ *http.Request) {
-	// Keeps the number next to Updates current. It only looks, never installs.
-	go releases.refresh(releasesKeep)
+func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
+	if a.checksForUpdates() {
+		go releases.refresh(releasesKeep) // it only looks, never installs
+	}
 	sites := a.listSites()
 	services := a.listServices()
 	a.render(w, "dashboard", map[string]any{
@@ -26,19 +28,35 @@ func (a *App) dashboard(w http.ResponseWriter, _ *http.Request) {
 		"Stats":    a.systemStats(),
 		"Stack":    stackPeek(a),
 		"NoSwap":   swapMissing(),
+		"Direct":   r.TLS != nil && a.loadPanelHostState().Hostname == "",
 	})
 }
 
 func (a *App) sites(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost && r.FormValue("action") == "refresh-all" {
+		a.refreshSites(w, r)
+		return
+	}
 	if r.Method == http.MethodPost {
 		domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
 		if !domainRe.MatchString(domain) {
 			a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.listSites(), "Error": "Invalid domain"})
 			return
 		}
+		defer a.lockConfig()()
+		if err := a.checkNewSite(domain); err != nil {
+			w.Header().Set(resultHeader, "failed")
+			http.Redirect(w, r, "/sites?output="+queryEscape("Failed: "+err.Error()), http.StatusSeeOther)
+			return
+		}
 		root := filepath.Join(a.cfg.WebRoot, domain, "htdocs")
-		_ = os.MkdirAll(root, 0755)
-		if err := writeBlankSite(root, domain); err != nil {
+		err := a.makeSiteFolder(root)
+		if err == nil {
+			if e := asFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
+				err = e
+			}
+		}
+		if err != nil {
 			log.Printf("starter page for %s: %v", domain, err)
 		}
 		if err := a.writeNginxSite(domain, root, false, defaultPHPVersion()); err != nil {
@@ -50,12 +68,45 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."), http.StatusSeeOther)
 		return
 	}
-	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.listSites()})
+	sites := a.listSites()
+	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": sites, "OldConfigs": oldConfigs(sites)})
+}
+
+// refreshSites rewrites every website's Nginx configuration with the current
+// version of hostQ. Suspended websites stay suspended.
+func (a *App) refreshSites(w http.ResponseWriter, r *http.Request) {
+	var results []RebuildResult
+	a.withConfigLock(func() {
+		// Only websites that exist now: settings of one that was removed by hand
+		// may still be around.
+		a.cache.invalidate("sites")
+		metas := []SiteMeta{}
+		for _, s := range a.listSites() {
+			if m, ok := a.siteMetaOf(s.Domain); ok {
+				metas = append(metas, m)
+			}
+		}
+		results = a.rebuildSites(metas, false)
+	})
+	a.cache.invalidate("sites")
+	failed := []string{}
+	for _, res := range results {
+		if !res.OK {
+			failed = append(failed, res.Domain+": "+res.Err)
+		}
+	}
+	msg, status := "Every website now uses the current settings.", "success"
+	if len(failed) > 0 {
+		msg, status = "Failed for "+strings.Join(failed, "; ")+". Those websites keep their old settings and still work.", "failure"
+		w.Header().Set(resultHeader, "failed")
+	}
+	a.audit("site.refresh-all", status, fmt.Sprintf("%d websites", len(results)))
+	http.Redirect(w, r, "/sites?output="+queryEscape(msg), http.StatusSeeOther)
 }
 
 // docrootRe accepts a relative path under the site's parent like "htdocs",
-// "public", "public_html", "www", "src/public", etc. Rejects ".." or absolute
-// paths so the caller can't escape /var/www/<domain>/.
+// "public", "public_html", "www", "src/public", etc. Use it through
+// cleanDocroot, which also refuses "." and "..".
 var docrootRe = regexp.MustCompile(`^[a-zA-Z0-9._][a-zA-Z0-9._-]*(/[a-zA-Z0-9._-]+)*$`)
 
 // siteAdd renders the mode-picker page (Blank vs Install WordPress) and
@@ -71,26 +122,38 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Invalid domain", "Domain": r.FormValue("domain")})
 		return
 	}
-	docroot := strings.TrimSpace(r.FormValue("docroot"))
-	docroot = strings.Trim(docroot, "/")
-	if docroot == "" {
-		docroot = "htdocs"
-	}
-	if !docrootRe.MatchString(docroot) {
+	docroot, ok := cleanDocroot(r.FormValue("docroot"))
+	if !ok {
 		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Invalid document root", "Domain": domain})
+		return
+	}
+	mode := r.FormValue("mode")
+	if mode != "wordpress" && mode != "laravel" {
+		mode = "blank"
+	} else {
+		installMu.Lock()
+		defer installMu.Unlock()
+	}
+	unlock := a.lockConfig()
+	locked := true
+	release := func() {
+		if locked {
+			locked = false
+			unlock()
+		}
+	}
+	defer release()
+	if err := a.checkNewSite(domain); err != nil {
+		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": err.Error(), "Domain": domain})
 		return
 	}
 	root := filepath.Join(a.cfg.WebRoot, domain, docroot)
 	_ = os.MkdirAll(root, 0755)
 
-	mode := r.FormValue("mode")
-	if mode != "wordpress" && mode != "laravel" {
-		mode = "blank"
-	}
-
 	if mode == "laravel" {
 		// Laravel one-shot: composer scaffold + DB + .env + key. The web
 		// docroot becomes <root>/public, wired inside installLaravel.
+		release()
 		out, err := a.installLaravel(LaravelInstallParams{
 			Domain:     domain,
 			ProjectDir: root,
@@ -133,6 +196,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	if wpTitle == "" {
 		wpTitle = domain
 	}
+	release()
 	out, err := a.installWordPress(WPInstallParams{
 		Domain:     domain,
 		Root:       root,
@@ -159,6 +223,9 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	if tab == "" {
 		tab = "overview"
 	}
+	if tab == "tools" {
+		tab = "database"
+	}
 	if tab == "backups" {
 		target := "/backups?site=" + queryEscape(site.Domain)
 		if out := r.URL.Query().Get("output"); out != "" {
@@ -172,25 +239,12 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		"Site":     site,
 		"Tab":      tab,
 		"Output":   r.URL.Query().Get("output"),
-		"Created":  r.URL.Query().Get("created"),
-		"User":     r.URL.Query().Get("user"),
-		"Password": r.URL.Query().Get("password"),
-		"DBUser":   r.URL.Query().Get("dbuser"),
-		"DBPass":   r.URL.Query().Get("dbpass"),
-		"DBName":   r.URL.Query().Get("db"),
 	}
+	addSecretNote(r, data)
 	if tab == "overview" {
-		// Lightweight per-site "applications detected" data: any WP install
-		// rooted at this site's docroot.
-		var siteWP *WordPressInfo
-		for _, w := range a.listWordPress() {
-			if w.Domain == site.Domain {
-				wp := w
-				siteWP = &wp
-				break
-			}
+		if root, ok := a.siteWP(site); ok {
+			data["WPOnSite"] = WordPressInfo{Domain: site.Domain, Path: root, Version: a.wpVersion(root)}
 		}
-		data["WPOnSite"] = siteWP
 		// Same idea for Laravel apps rooted under this site.
 		var siteLaravel *LaravelInfo
 		for _, l := range a.listLaravel() {
@@ -201,11 +255,8 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data["LaravelOnSite"] = siteLaravel
-		// Hero card visual: same stable hue/letter the site cards use.
-		hue, letter := siteIdentity(site.Domain)
-		data["HeroHue"] = hue
-		data["HeroLetter"] = letter
-		data["Health"] = a.siteHealth(site)
+		health := a.siteHealth(site)
+		data["Health"], data["Summary"] = health, summarize(site, health, a.siteAnswer(site))
 	}
 	switch tab {
 	case "database":
@@ -259,9 +310,22 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		}
 	case "nginx":
 		data["NginxExtra"] = a.loadExtraNginx(site.Domain)
+		if m, ok := a.loadSiteMeta(site.Domain); ok {
+			data["OwnUser"] = m.User
+		}
 		if vhost, err := os.ReadFile(filepath.Join(a.cfg.NginxSitesDir, site.Domain)); err == nil {
 			data["NginxVhost"] = string(vhost)
 		}
+	case "doctor":
+		a.doctorPage(site, data)
+	case "cron":
+		own := []CronJob{}
+		for _, job := range a.listCronJobs() {
+			if cronJobOf(job, site.Domain) {
+				own = append(own, job)
+			}
+		}
+		data["Jobs"] = own
 	case "analytics":
 		data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 	case "cache":
@@ -280,10 +344,23 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 	}
 	domain := strings.TrimSpace(r.FormValue("domain"))
 	action := r.FormValue("action")
+	switch action {
+	case "backup", "wp-login", "purge-cache": // slow, and none of them changes the configuration
+	default:
+		defer a.lockConfig()()
+		a.cache.invalidate("sites", "answer:"+domain)
+	}
 	site, ok := a.findSite(domain)
 	if !ok {
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
+	}
+	// suspend records whether the site is meant to be offline, so that no
+	// later change or repair puts it back online.
+	suspend := func(off bool) error {
+		m, _ := a.siteMetaOf(domain)
+		m.Suspended = off
+		return a.saveSiteMeta(m)
 	}
 	// done sends the user back to where they clicked, with the outcome.
 	done := func(tab, ok string, err error) {
@@ -298,20 +375,32 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/site?domain="+domain+"&tab="+tab+"&output="+queryEscape(ok), http.StatusSeeOther)
 	}
 	switch action {
+	case "separate", "join":
+		on := action == "separate"
+		msg := domain + " now runs as its own user. Other websites cannot read its files."
+		if !on {
+			msg = domain + " runs as www-data again, like the other websites."
+		}
+		done("nginx", msg, a.separateSite(site, on))
 	case "enable":
-		link := filepath.Join("/etc/nginx/sites-enabled", domain)
+		link := a.enabledLinkPath(domain)
 		_ = os.Remove(link)
 		err := os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), link)
 		if err == nil {
 			if err = testAndReloadNginx(); err != nil {
 				_ = os.Remove(link) // a broken site must not stop the others
+			} else {
+				err = suspend(false)
 			}
 		}
 		done("overview", domain+" is online.", err)
 		return
 	case "disable":
-		err := os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
+		err := suspend(true)
 		if err == nil {
+			err = os.Remove(a.enabledLinkPath(domain))
+		}
+		if err == nil || os.IsNotExist(err) {
 			err = testAndReloadNginx()
 		}
 		done("overview", domain+" is suspended. Its files are kept.", err)
@@ -323,11 +412,7 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("cache", "Page cache is off.", a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion))
 		return
 	case "refresh-vhost":
-		msg := "Nginx config refreshed. New errors will show up here."
-		if err := a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
-			msg = "Nginx config was not changed: " + err.Error()
-		}
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=logs&output="+queryEscape(msg), http.StatusSeeOther)
+		done("logs", "Nginx config refreshed. New errors will show up here.", a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion))
 		return
 	case "backend-apache":
 		if !apacheInstalled() {
@@ -341,7 +426,8 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		// Both halves must succeed before the site counts as switched;
 		// otherwise put it back on Nginx and say what went wrong. FastCGI cache
 		// is an Nginx-FastCGI concept, so it is forced off for Apache.
-		err := a.writeApacheSite(site.Domain, site.Root, site.PHPVersion)
+		m, _ := a.siteMetaOf(site.Domain)
+		err := a.writeApacheSite(m)
 		if err == nil {
 			if err = a.setSiteBackend(domain, "apache"); err == nil {
 				err = a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
@@ -360,26 +446,22 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Switched "+domain+" to the Apache backend — .htaccess is now active."), http.StatusSeeOther)
 		return
 	case "backend-nginx":
-		_ = a.setSiteBackend(domain, "nginx")
-		a.removeApacheSite(domain)
-		a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion)
-		a.cache.invalidate("sites")
-		a.audit("site.backend-nginx", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape("Switched "+domain+" back to the Nginx backend."), http.StatusSeeOther)
-		return
-	case "permissions":
-		base := filepath.Join(a.cfg.WebRoot, domain)
-		var err error
-		for _, args := range [][]string{
-			{"chown", "-R", "www-data:www-data", base},
-			{"find", base, "-type", "d", "-exec", "chmod", "755", "{}", "+"},
-			{"find", base, "-type", "f", "-exec", "chmod", "644", "{}", "+"},
-		} {
-			if out, e := exec.Command(args[0], args[1:]...).CombinedOutput(); e != nil && err == nil {
-				err = commandError(out, e)
+		// Nginx takes over first. Without its Apache vhost, a site that Nginx still
+		// sends to Apache would show another website.
+		err := a.setSiteBackend(domain, "nginx")
+		if err == nil {
+			if err = a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
+				_ = a.setSiteBackend(domain, "apache")
+				err = fmt.Errorf("the site stays on Apache: %w", err)
+			} else {
+				a.removeApacheSite(domain)
 			}
 		}
-		done("overview", "Permissions fixed: folders 755, files 644, owner www-data.", err)
+		done("nginx", "Switched "+domain+" back to the Nginx backend.", err)
+		return
+	case "permissions":
+		err := a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", "644")
+		done("doctor", "Permissions fixed: folders 755, files 644, owned by the website.", err)
 		return
 	case "php-save-managed":
 		_ = r.ParseForm()
@@ -388,23 +470,14 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 			form[m.Key] = r.FormValue("php_" + m.Key)
 		}
 		content := buildSitePHPIniFromForm(a.loadSitePHPIni(domain), form)
-		err := a.saveSitePHPIni(domain, content)
-		if err == nil {
-			err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
-		}
-		done("php", "PHP settings saved.", err)
+		done("php", "PHP settings saved.", a.setSitePHPIni(site, content))
 		return
 	case "php-save-full":
 		content := r.FormValue("ini")
-		err := a.saveSitePHPIni(domain, content)
-		if err == nil {
-			err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion)
-		}
-		done("php", "PHP settings saved.", err)
+		done("php", "PHP settings saved.", a.setSitePHPIni(site, content))
 		return
 	case "alias-add":
 		alias := strings.ToLower(strings.TrimSpace(r.FormValue("alias")))
-		alias = strings.TrimPrefix(alias, "www.")
 		err := a.addAlias(domain, alias)
 		if err == nil {
 			if err = a.writeNginxSite(domain, site.Root, site.Cache, site.PHPVersion); err != nil {
@@ -421,31 +494,24 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		}
 		done("domains", alias+" removed.", err)
 		return
+	case "wp-login":
+		a.siteWPLogin(w, r, site)
+		return
+	case "purge-cache":
+		tab := "overview"
+		if r.FormValue("back") == "cache" {
+			tab = "cache"
+		}
+		msg, err := a.purgeSiteCache(site)
+		done(tab, msg, err)
+		return
 	case "backup":
 		path, err := a.createSiteBackup(site)
 		done("backups", "Backup created: "+filepath.Base(path), err)
 		return
 	case "delete":
-		_ = os.Remove(filepath.Join("/etc/nginx/sites-enabled", domain))
-		_ = os.Remove(filepath.Join(a.cfg.NginxSitesDir, domain))
-		// Remove the source-of-truth record and the good-config backup so the
-		// site isn't resurrected by a rebuild/self-heal after deletion.
-		a.removeSiteMeta(domain)
-		a.forgetCustomerSite(domain)
-		_ = os.Remove(filepath.Join(a.nginxConfBackupDir(), domain))
-		// Tear down the Apache backend + persisted backend choice, if any.
-		a.removeApacheSite(domain)
-		_ = a.setSiteBackend(domain, "nginx")
-		var err error
-		siteBase := filepath.Dir(site.Root)
-		if a.canMutateWebPath(siteBase) {
-			err = os.RemoveAll(siteBase)
-		}
-		if e := testAndReloadNginx(); err == nil {
-			err = e
-		}
-		a.cache.invalidate("sites")
-		msg, status := domain+" was deleted.", "success"
+		msg, err := a.deleteSite(site)
+		status := "success"
 		if err != nil {
 			msg, status = domain+" was removed from hostQ, but the cleanup failed: "+err.Error(), "failure"
 			w.Header().Set(resultHeader, "failed")
@@ -508,7 +574,7 @@ func (a *App) saveExtraNginx(domain, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(cleaned), 0644)
+	return writeFileAtomic(p, []byte(cleaned), 0644)
 }
 
 // sanitizeExtraNginx makes a user-pasted snippet safe to include inside a
@@ -633,13 +699,15 @@ func (a *App) siteNginx(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
+	defer a.lockConfig()()
+	a.cache.invalidate("sites")
 	site, ok := a.findSite(domain)
 	if !ok {
 		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
 	}
 	action := r.FormValue("action")
-	output := ""
+	output, tab := "", "nginx"
 	switch action {
 	case "save":
 		content := r.FormValue("nginx")
@@ -662,16 +730,17 @@ func (a *App) siteNginx(w http.ResponseWriter, r *http.Request) {
 			a.audit("nginx.save", "success", domain)
 		}
 	case "flush":
+		tab = "cache"
 		_ = os.RemoveAll("/var/cache/nginx/hostq-fastcgi")
 		_ = os.MkdirAll("/var/cache/nginx/hostq-fastcgi", 0755)
 		_ = exec.Command("chown", "-R", "www-data:www-data", "/var/cache/nginx/hostq-fastcgi").Run()
 		_ = exec.Command("systemctl", "reload", "nginx").Run()
-		output = "FastCGI cache flushed; Nginx reloaded."
+		output = "The stored pages of all websites were cleared."
 		a.audit("nginx.flush", "success", domain)
 	default:
 		output = "Unknown nginx action: " + action
 	}
-	http.Redirect(w, r, "/site?domain="+domain+"&tab=nginx&output="+queryEscape(output), http.StatusSeeOther)
+	http.Redirect(w, r, "/site?domain="+domain+"&tab="+tab+"&output="+queryEscape(output), http.StatusSeeOther)
 }
 
 func (a *App) findSite(domain string) (Site, bool) {
@@ -727,12 +796,12 @@ func (a *App) listSites() []Site {
 		if backend == "" {
 			backend = "nginx"
 		}
-		_, enabledErr := os.Stat(filepath.Join("/etc/nginx/sites-enabled", entry.Name()))
+		_, enabledErr := os.Stat(a.enabledLinkPath(entry.Name()))
 		hue, letter := siteIdentity(domain)
 		sites = append(sites, Site{
 			Domain: domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
-			Backend: backend,
-			SSL:     strings.Contains(text, "ssl_certificate") && a.certExists(domain),
+			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n"),
+			SSL:     strings.Contains(text, "ssl_certificate") && (a.certExists(domain) || ownCertificate(text) != nil),
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),
 			HeroHue: hue, HeroLetter: letter,
 		})
@@ -769,27 +838,104 @@ func firstMatch(text, expr string) string {
 	return ""
 }
 
+// siteConfigVersion goes up when a release changes what every website's
+// configuration has to contain. The Websites page then offers to refresh them.
+const siteConfigVersion = "3"
+
+// writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
 	if !phpVersionRe.MatchString(phpVersion) {
 		phpVersion = defaultPHPVersion()
 	}
-	// Commit the source-of-truth record first (begin transaction). The Nginx
-	// vhost below is a disposable artifact regenerated from this metadata by
-	// `hostq rebuild` / `hostq repair`.
-	if err := a.saveSiteMeta(SiteMeta{Domain: domain, Root: root, Cache: cache, PHPVersion: phpVersion, Updated: time.Now().Format(time.RFC3339)}); err != nil {
-		log.Printf("writeNginxSite %s: metadata save failed: %v", domain, err)
+	m, _ := a.loadSiteMeta(domain)
+	m.Domain, m.Root, m.Cache, m.PHPVersion = domain, root, cache, phpVersion
+	return a.applySite(m, a.hasCert(domain), false)
+}
+
+// applySite publishes a website's configuration through the safe path (atomic
+// write, `nginx -t`, automatic rollback, reload only on success; see
+// nginxsafe.go) and records the settings once Nginx has accepted them.
+func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
+	if m.User != "" {
+		if err := a.ensurePool(m); err != nil {
+			return err
+		}
 	}
+	if a.siteBackend(m.Domain) == "apache" && apacheInstalled() {
+		// Keep the Apache vhost in sync on every render (alias/PHP/root change).
+		if err := a.writeApacheSite(m); err != nil {
+			log.Printf("%s: apache vhost: %v", m.Domain, err)
+		}
+	}
+	err := a.applyNginxConf(m.Domain, []byte(a.renderSite(m, ssl, a.sslOverIPv6(m.Domain))), relink)
+	a.cache.invalidate("sites")
+	if err != nil {
+		log.Printf("%s: %v", m.Domain, err)
+		return err
+	}
+	m.Updated = time.Now().Format(time.RFC3339)
+	if err := a.saveSiteMeta(m); err != nil {
+		return fmt.Errorf("the website works, but its settings were not recorded: %w", err)
+	}
+	if m.User != "" {
+		a.dropPools(m.Domain, m.PHPVersion)
+	}
+	return nil
+}
+
+var ownBodyLimitRe = regexp.MustCompile(`(?m)^\s*client_max_body_size\s`)
+var ownDotRuleRe = regexp.MustCompile(`(?m)^\s*location\s+~\*?\s+"?\S*/\\\.`)
+
+// listenOn returns the listen lines for a port. Without the IPv6 one, visitors
+// and Let's Encrypt coming over IPv6 end up at the default site.
+func listenOn(port string, v6 bool) string {
+	s := "    listen " + port + ";\n"
+	if v6 {
+		s += "    listen [::]:" + port + ";\n"
+	}
+	return s
+}
+
+func hasIPv6() bool {
+	data, err := os.ReadFile("/proc/net/if_inet6")
+	return err == nil && len(data) > 0
+}
+
+var listens443 = regexp.MustCompile(`(?m)^\s*listen\s+(?:[^\s;]*:)?443\b`)
+
+// sslOverIPv6 reports whether a website may answer HTTPS on IPv6. The first one
+// that does gets the IPv6 visitors of every website that does not, with the
+// wrong certificate. So it is all of them or none. Configurations in rewriting
+// are about to be written and do not count.
+func (a *App) sslOverIPv6(rewriting ...string) bool {
+	if !hasIPv6() {
+		return false
+	}
+	dir := filepath.Dir(a.enabledLinkPath("x"))
+	entries, _ := os.ReadDir(dir)
+next:
+	for _, e := range entries {
+		for _, name := range rewriting {
+			if e.Name() == name {
+				continue next
+			}
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err == nil && listens443.Match(data) && !bytes.Contains(data, []byte("[::]:443")) {
+			return false
+		}
+	}
+	return true
+}
+
+// renderSite builds the Nginx configuration of a website.
+func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
+	domain, root, cache, phpVersion := m.Domain, m.Root, m.Cache, m.PHPVersion
 	// Web backend: "apache" means Nginx front-proxies dynamic requests to the
 	// site's loopback Apache vhost (which handles PHP + .htaccess); "nginx"
 	// (default) means Nginx talks to php-fpm directly. Read from disk so no
 	// caller has to thread the choice through.
 	backend := a.siteBackend(domain)
-	if backend == "apache" && apacheInstalled() {
-		// Keep the Apache vhost in sync on every render (alias/PHP/root change).
-		if err := a.writeApacheSite(domain, root, phpVersion); err != nil {
-			log.Printf("writeNginxSite %s: apache vhost: %v", domain, err)
-		}
-	}
 	cacheBlock := ""
 	if cache {
 		cacheBlock = `
@@ -797,26 +943,32 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
         fastcgi_cache_valid 200 301 302 10m;
         add_header X-hostQ-Cache $upstream_cache_status always;`
 	}
-	pmaInclude := ""
-	if _, err := os.Stat("/etc/nginx/snippets/hostq-pma.conf"); err == nil {
-		pmaInclude = "    include snippets/hostq-pma.conf;\n"
-	}
 	extraInclude := ""
 	if extraPath := a.extraNginxPath(domain); extraPath != "" {
 		if data, err := os.ReadFile(extraPath); err == nil && len(strings.TrimSpace(string(data))) > 0 {
 			extraInclude = fmt.Sprintf("    # hostQ custom rules for %s\n    include %s;\n", domain, extraPath)
 		}
 	}
+	extra := a.loadExtraNginx(domain)
 	// If the user supplies their own `location /` block in extra.conf, suppress
 	// the panel default so nginx doesn't reject "duplicate location" and so
 	// the user can choose, e.g., $uri.php fallback over /index.php front
 	// controller. Anything more nuanced (regex location overrides, etc.) the
 	// user can paste freely.
 	defaultLocationSlash := "    location / { try_files $uri $uri/ /index.php?$query_string; }\n"
-	if hasUserLocationSlash(a.loadExtraNginx(domain)) {
+	if hasUserLocationSlash(extra) {
 		defaultLocationSlash = "    # location / is overridden by the site's custom Nginx config.\n"
 	}
-	accessLog := fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
+	limits, dotRule := "", ""
+	if backend == "apache" || !ownBodyLimitRe.MatchString(extra) {
+		limits = "    client_max_body_size " + bodyLimit(a.loadSitePHPIni(domain), nginxBodyLimit()) + ";\n"
+	}
+	// Hidden files hold passwords (.env) and source code (.git).
+	if backend == "apache" || !ownDotRuleRe.MatchString(extra) {
+		dotRule = "    location ~ /\\.(?!well-known(?:/|$)) { deny all; }\n"
+	}
+	accessLog := limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
+	accessLog += dotRule
 	// Per-site PHP_VALUE overrides — populated from /etc/hostq/sites/<domain>.php.ini
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.
@@ -825,11 +977,11 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
     index index.php index.html;
 %s    location ~ \.php$ {
         include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:/run/php/php%s-fpm.sock;
+        fastcgi_pass unix:%s;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;%s%s
     }
-%s%s`, accessLog, root, defaultLocationSlash, phpVersion, cacheBlock, phpValueBlock, pmaInclude, extraInclude)
+%s`, accessLog, root, defaultLocationSlash, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude)
 
 	// Apache backend: hand the whole site to the loopback Apache vhost so its
 	// .htaccess rules apply. Nginx proxies everything, keeping TLS and the
@@ -866,16 +1018,16 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 	if aliases := a.loadAliases(domain); len(aliases) > 0 {
 		aliasSuffix = " " + strings.Join(aliases, " ")
 	}
-	hasSSL := a.certExists(domain)
+	v6 := hasIPv6()
 	sslLabel := "off"
 	port80 := fmt.Sprintf(`server {
-    listen 80;
-    server_name %s www.%s%s;
+%s    server_name %s www.%s%s;
 %s}
-`, domain, domain, aliasSuffix, siteBody)
+`, listenOn("80", v6), domain, domain, aliasSuffix, siteBody)
 	port443 := ""
 	if hasSSL {
 		sslLabel = "on"
+		cert, key := a.siteCert(domain)
 		sslIncludes := ""
 		if _, err := os.Stat("/etc/letsencrypt/options-ssl-nginx.conf"); err == nil {
 			sslIncludes += "    include /etc/letsencrypt/options-ssl-nginx.conf;\n"
@@ -884,30 +1036,17 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 			sslIncludes += "    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;\n"
 		}
 		port80 = fmt.Sprintf(`server {
-    listen 80;
-    server_name %s www.%s%s;
+%s    server_name %s www.%s%s;
     return 301 https://$host$request_uri;
 }
-`, domain, domain, aliasSuffix)
+`, listenOn("80", v6), domain, domain, aliasSuffix)
 		port443 = fmt.Sprintf(`server {
-    listen 443 ssl http2;
-    server_name %s www.%s%s;
-    ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;
+%s    server_name %s www.%s%s;
+    ssl_certificate %s;
+    ssl_certificate_key %s;
 %s%s}
-`, domain, domain, aliasSuffix, domain, domain, sslIncludes, siteBody)
+`, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, sslIncludes, siteBody)
 	}
-	conf := fmt.Sprintf("# hostQ managed - %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s",
-		domain, backend, phpVersion, cacheLabel, sslLabel, port80, port443)
-
-	// Publish through the safe path: atomic write, `nginx -t` validation,
-	// automatic rollback to the last good config on failure, and reload only
-	// on success. This replaces the old truncate-then-reload-regardless write
-	// that could leave a zero-byte vhost live (see nginxsafe.go).
-	err := a.applyNginxConf(domain, []byte(conf))
-	if err != nil {
-		log.Printf("writeNginxSite %s: %v", domain, err)
-	}
-	a.cache.invalidate("sites")
-	return err
+	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s",
+		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443)
 }

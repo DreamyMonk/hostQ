@@ -18,9 +18,17 @@ const feedbackTemplates = `
     {{if .Host}}<p class="lg-host">You are signing in to<b class="mono">{{.Host}}</b></p>{{end}}
   </section>
   <main class="lg-main">
-    <form method="post" action="/login" class="lg-form" id="lg-form">
+    {{if .Step}}<form method="post" action="/login" class="lg-form">
+      <h1>Type your code</h1>
+      {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
+      <div class="field"><label for="lg-code">Six digits from your authenticator app</label><input class="input mono" id="lg-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
+      <button class="btn primary" type="submit">Sign in</button>
+      <details><summary>Lost your phone?</summary><p>Run this on the server over SSH. It turns two-step login off.</p><code class="mono">sudo hostq 2fa-off</code></details>
+      <p><a href="/login">Use another account</a></p>
+    </form>{{else}}<form method="post" action="/login" class="lg-form" id="lg-form">
       <h1>Sign in</h1>
       {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
+      <div class="pk-alert warn" id="lg-plain" hidden>{{icon "alert"}}<div class="grow"><b>This connection is not encrypted.</b> Your password could be read on the way. Open the panel with https:// instead.</div></div>
       <div class="field"><label for="lg-user">Username</label><input class="input" id="lg-user" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required {{if not .Username}}autofocus{{end}}></div>
       <div class="field"><label for="lg-pass">Password</label>
         <div class="lg-pass"><input class="input" id="lg-pass" type="password" name="password" autocomplete="current-password" required {{if .Username}}autofocus{{end}}><button type="button" id="lg-show" aria-pressed="false" aria-label="Show password">Show</button></div>
@@ -28,18 +36,20 @@ const feedbackTemplates = `
       </div>
       <button class="btn primary" type="submit" id="lg-go">Sign in</button>
       <details><summary>Forgot your password?</summary><p>Run this on the server over SSH. It prints a new password.</p><code class="mono">sudo hostq reset-password</code></details>
-    </form>
+    </form>{{end}}
   </main>
 </div>
-<script>
+{{if not .Step}}<script>
 (function(){
   var f=document.getElementById('lg-form'), p=document.getElementById('lg-pass'), s=document.getElementById('lg-show'), g=document.getElementById('lg-go'), c=document.getElementById('lg-caps');
   s.addEventListener('click',function(){ var on=p.type==='password'; p.type=on?'text':'password'; s.textContent=on?'Hide':'Show'; s.setAttribute('aria-pressed',on); s.setAttribute('aria-label',on?'Hide password':'Show password'); p.focus(); });
+  if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.hostname)) document.getElementById('lg-plain').hidden=false;
   p.addEventListener('keyup',function(e){ if(e.getModifierState) c.hidden=!e.getModifierState('CapsLock'); });
   f.addEventListener('submit',function(){ p.type='password'; g.classList.add('busy'); g.textContent='Signing in…'; setTimeout(function(){ g.disabled=true; },0); });
   window.addEventListener('pageshow',function(e){ if(e.persisted){ g.classList.remove('busy'); g.disabled=false; g.textContent='Sign in'; } });
 })();
 </script>
+{{end}}
 {{end}}
 
 {{define "sslresult"}}
@@ -99,7 +109,7 @@ const feedbackTemplates = `
 // form is sent as a job (see jobs.go), so no proxy timeout can cut it off and
 // the user may leave the page or reload it meanwhile.
 (function(){
-  var KEY='hostq-jobs', dock=null;
+  var KEY='hostq-jobs', dock=null, NONCE=document.currentScript.nonce;
   function load(){ try{ return JSON.parse(sessionStorage.getItem(KEY))||[]; }catch(e){ return []; } }
   function save(l){ try{ sessionStorage.setItem(KEY,JSON.stringify(l)); }catch(e){} }
   function forget(id){ save(load().filter(function(j){ return j.id!==id; })); }
@@ -140,7 +150,10 @@ const feedbackTemplates = `
   function show(reply,action){
     if(reply.location){ location.assign(reply.location); return; }
     if(action) history.replaceState(null,'',action);
-    document.open(); document.write(reply.html); document.close();
+    // The rules of this page stay in force, so the new page takes over its number.
+    var html=reply.html, n=/<script nonce="([\w-]+)"/.exec(html);
+    if(n) html=html.split(n[1]).join(NONCE);
+    document.open(); document.write(html); document.close();
   }
   // follow polls until the job is done. form is null when the user has moved on.
   function follow(job,form,ui){

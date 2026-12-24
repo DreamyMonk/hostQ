@@ -26,8 +26,8 @@ if [[ $EUID -ne 0 ]]; then error "Run as root: sudo bash install.sh"; fi
 header "hostQ VPS Setup"
 echo "This script installs a lightweight hosting control panel:"
 echo "  - hostQ panel as a systemd service"
-echo "  - hostQ direct setup access on port 8090"
-echo "  - Nginx reverse proxy on port 80"
+echo "  - hostQ direct setup access on port 8090, encrypted"
+echo "  - Nginx for the websites on ports 80 and 443"
 echo "  - MariaDB 12.3 LTS"
 echo "  - PHP 8.2, 8.3, 8.4, 8.5 FPM where available"
 echo "  - Certbot, WP-CLI, Pure-FTPd, phpMyAdmin"
@@ -171,11 +171,23 @@ header "Installing hosting tools"
 # Not python3-certbot-apache: it depends on the full apache2 server, which then
 # competes with Nginx for port 80 on every boot.
 apt-get install -y -qq certbot python3-certbot-nginx pure-ftpd pure-ftpd-common rclone
-systemctl enable pure-ftpd >/dev/null 2>&1 || true
-systemctl start pure-ftpd >/dev/null 2>&1 || true
+# FTP sends passwords in the clear, so it stays off until somebody starts it on
+# the Services page and opens port 21. A server that already uses it keeps it.
+if ! ufw status 2>/dev/null | grep -q '^21/tcp .*ALLOW'; then
+  systemctl disable --now pure-ftpd >/dev/null 2>&1 || true
+fi
 
-curl -fsSL -o /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
-chmod +x /usr/local/bin/wp
+# WP-CLI is installed only if it matches the checksum its makers publish.
+WP_CLI_URL="https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
+WP_CLI_TMP="$(mktemp)"
+curl -fsSL --retry 2 -o "$WP_CLI_TMP" "$WP_CLI_URL"
+WP_CLI_SUM="$(curl -fsSL --retry 2 "${WP_CLI_URL}.sha512" | awk '{print $1}' | head -n1 || true)"
+if [[ "$WP_CLI_SUM" =~ ^[0-9a-f]{128}$ ]] && echo "${WP_CLI_SUM}  ${WP_CLI_TMP}" | sha512sum -c --status; then
+  install -m 0755 "$WP_CLI_TMP" /usr/local/bin/wp
+else
+  warn "WP-CLI was not installed, because its checksum does not match. WordPress tools will not work until you run the installer again."
+fi
+rm -f "$WP_CLI_TMP"
 
 # phpMyAdmin: pre-seed debconf so the install is fully non-interactive. The
 # debian package otherwise prompts for which web server to configure (nginx is
@@ -244,20 +256,21 @@ location = /phpmyadmin { return 301 /phpmyadmin/; }
 NGINX
 log "phpMyAdmin Nginx snippet ready (FPM via ${PMA_FPM_SOCK})"
 
-# Default :80 vhost so /phpmyadmin/ works when the user hits a bare IP or any
-# hostname that doesn't match a per-site server_name. Without it, nginx picks
-# one of the hostQ-managed vhosts as the default — and if that vhost has SSL,
-# the HTTP→HTTPS redirect bounces the request into a too-many-redirects loop.
+# Default :80 vhost for a bare IP or any hostname that doesn't match a website.
+# Without it, nginx answers those with one of the websites. phpMyAdmin is served
+# here for the panel only, which passes it on over HTTPS after sign-in.
 cat > /etc/nginx/sites-available/hostq-default <<'NGINX'
-# hostQ default vhost — answers any unmatched host on :80 so phpMyAdmin
-# works without a real domain. Only /phpmyadmin/ is exposed; everything
-# else returns a placeholder 404 so this can't accidentally serve a site.
+# hostQ default vhost: answers any unmatched host on :80 with a 404, so this
+# cannot accidentally serve a site. phpMyAdmin answers only to the panel.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name _;
     access_log /var/log/nginx/hostq-default.access.log combined;
 
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
     include snippets/hostq-pma.conf;
 
     location / {
@@ -267,22 +280,29 @@ server {
 NGINX
 ln -sf /etc/nginx/sites-available/hostq-default /etc/nginx/sites-enabled/hostq-default
 nginx -t >/dev/null 2>&1 && systemctl reload nginx || warn "Default vhost write triggered nginx -t errors; check 'sudo nginx -t' output"
-log "Default Nginx vhost ready — /phpmyadmin/ works on any host"
+log "Default Nginx vhost ready"
 
 log "Certbot, WP-CLI, Pure-FTPd, and phpMyAdmin installed"
 
 header "Setting up hostQ panel"
 PANEL_DIR="/opt/hostq"
-PANEL_PUBLIC_PORT="${PANEL_PUBLIC_PORT:-8090}"
-PANEL_ADDR="${HOSTQ_ADDR:-0.0.0.0:${PANEL_PUBLIC_PORT}}"
-PANEL_UPSTREAM_ADDR="${HOSTQ_UPSTREAM_ADDR:-127.0.0.1:${PANEL_PUBLIC_PORT}}"
+# Running the installer again must not undo a panel that was moved to another
+# address, or closed to the outside.
+OLD_ADDR="$(sed -n 's/^HOSTQ_ADDR=//p' "$PANEL_DIR/.env.local" 2>/dev/null | tail -n1 || true)"
+if [[ -n "${PANEL_PUBLIC_PORT:-}" && -n "$OLD_ADDR" ]]; then
+  OLD_ADDR="${OLD_ADDR%:*}:${PANEL_PUBLIC_PORT}"
+fi
+PANEL_ADDR="${HOSTQ_ADDR:-${OLD_ADDR:-0.0.0.0:${PANEL_PUBLIC_PORT:-8090}}}"
+PANEL_PUBLIC_PORT="${PANEL_ADDR##*:}"
+PANEL_IS_PUBLIC=true
+case "$PANEL_ADDR" in 127.*|localhost:*|"[::1]:"*) PANEL_IS_PUBLIC=false ;; esac
 mkdir -p "$PANEL_DIR" /etc/hostq
 chmod 700 /etc/hostq
 
 if [[ -f "./go.mod" ]]; then
   SOURCE_DIR="$(pwd)"
   if [[ "$SOURCE_DIR" != "$PANEL_DIR" ]]; then
-    rsync -a --delete ./ "$PANEL_DIR/"
+    rsync -a --delete --exclude .env.local ./ "$PANEL_DIR/"
     log "Copied hostQ files to $PANEL_DIR"
   else
     log "Using hostQ files already in $PANEL_DIR"
@@ -296,9 +316,9 @@ if [[ ! -f "$PANEL_DIR/.env.local" && -f "$PANEL_DIR/.env.example" ]]; then
   warn "Created .env.local"
 fi
 touch "$PANEL_DIR/.env.local"
-grep -q '^HOSTQ_ALLOW_INSECURE_HTTP=' "$PANEL_DIR/.env.local" \
-  && sed -i 's/^HOSTQ_ALLOW_INSECURE_HTTP=.*/HOSTQ_ALLOW_INSECURE_HTTP=true/' "$PANEL_DIR/.env.local" \
-  || echo "HOSTQ_ALLOW_INSECURE_HTTP=true" >> "$PANEL_DIR/.env.local"
+chmod 600 "$PANEL_DIR/.env.local" # it can hold the key that signs logins
+# Older installers wrote this; nothing reads it.
+sed -i '/^HOSTQ_ALLOW_INSECURE_HTTP=/d' "$PANEL_DIR/.env.local"
 grep -q '^HOSTQ_ADDR=' "$PANEL_DIR/.env.local" \
   && sed -i "s/^HOSTQ_ADDR=.*/HOSTQ_ADDR=${PANEL_ADDR}/" "$PANEL_DIR/.env.local" \
   || echo "HOSTQ_ADDR=${PANEL_ADDR}" >> "$PANEL_DIR/.env.local"
@@ -361,7 +381,8 @@ NoNewPrivileges=false
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable --now hostq-panel
+systemctl enable hostq-panel
+systemctl restart hostq-panel # also when an older version is running
 log "hostQ service started"
 
 touch /etc/cron.d/hostq-user-jobs
@@ -376,50 +397,64 @@ log "Automatic backup runner installed"
 
 systemctl disable --now hostq >/dev/null 2>&1 || true
 
-header "Configuring Nginx reverse proxy"
-cat > /etc/nginx/sites-available/hostq <<'EOF'
+header "Configuring Nginx"
+# The panel is never served over plain HTTP. Visitors without the port are sent
+# to the encrypted one; a hostname with its own certificate comes later, from
+# the Account page.
+PANEL_REDIRECT="return 404;"
+if [[ "$PANEL_IS_PUBLIC" == true ]]; then
+  PANEL_REDIRECT="return 302 https://\$host:${PANEL_PUBLIC_PORT}\$request_uri;"
+fi
+cat > /etc/nginx/sites-available/hostq <<EOF
 server {
     listen 80;
     server_name _;
-
-    client_max_body_size 64M;
-
     location / {
-        proxy_pass http://__PANEL_UPSTREAM_ADDR__;
-        proxy_http_version 1.1;
-        proxy_read_timeout 600s;
-        proxy_buffering off;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        ${PANEL_REDIRECT}
     }
 }
 EOF
-sed -i "s#__PANEL_UPSTREAM_ADDR__#${PANEL_UPSTREAM_ADDR}#g" /etc/nginx/sites-available/hostq
 
 ln -sf /etc/nginx/sites-available/hostq /etc/nginx/sites-enabled/hostq
 rm -f /etc/nginx/sites-enabled/default /etc/nginx/sites-enabled/hostq-go
 nginx -t
 systemctl reload nginx
-log "Nginx reverse proxy configured"
+log "Nginx configured"
 
 header "Firewall"
-ufw allow 22/tcp comment SSH >/dev/null 2>&1 || true
-ufw allow 21/tcp comment FTP >/dev/null 2>&1 || true
+# SSH may use another port. The one this session came in on is the last to close.
+SSH_PORTS="$( { sshd -T 2>/dev/null | awk '$1 == "port" {print $2}'; ss -Htlnp 2>/dev/null | sed -n 's/.*:\([0-9]\+\) .*"sshd".*/\1/p'; echo "${SSH_CONNECTION:-}" | awk '{print $4}'; } | grep -E '^[0-9]+$' | sort -un || true)"
+for port in ${SSH_PORTS:-22}; do
+  ufw allow "$port/tcp" comment SSH >/dev/null 2>&1 || true
+done
 ufw allow 80/tcp comment HTTP >/dev/null 2>&1 || true
 ufw allow 443/tcp comment HTTPS >/dev/null 2>&1 || true
-ufw allow ${PANEL_PUBLIC_PORT}/tcp comment hostQ >/dev/null 2>&1 || true
+if [[ "$PANEL_IS_PUBLIC" == true ]]; then
+  ufw allow "${PANEL_PUBLIC_PORT}/tcp" comment hostQ >/dev/null 2>&1 || true
+fi
 ufw --force enable >/dev/null 2>&1 || true
 log "Firewall configured"
 
 header "Setup complete"
-SERVER_IP=$(curl -fsS ifconfig.me 2>/dev/null || hostname -I | awk '{print $1}')
+# The server's own address, without asking an outside service. Behind NAT (AWS,
+# Google Cloud) that is a private one, which would not help.
+SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
+case "$SERVER_IP" in ""|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*) SERVER_IP="your-server-ip" ;; esac
 echo ""
-echo -e "${GREEN}hostQ is running at: http://${SERVER_IP}${NC}"
-echo -e "${GREEN}Direct setup URL: http://${SERVER_IP}:${PANEL_PUBLIC_PORT}${NC}"
+if [[ "$PANEL_IS_PUBLIC" == true ]]; then
+  echo -e "${GREEN}hostQ is running at: https://${SERVER_IP}:${PANEL_PUBLIC_PORT}${NC}"
+  echo ""
+  echo "Your browser will warn once, because the server made this certificate itself."
+  echo "The connection is encrypted. To be sure that it is this server, compare the"
+  echo "SHA-256 fingerprint in the browser's certificate details with this one:"
+  echo "  $(HOSTQ_DATA_DIR=/etc/hostq /usr/local/bin/hostq-panel fingerprint || echo unavailable)"
+  echo ""
+  echo "Next, give the panel its own hostname with a free certificate on the"
+  echo "Account & Access page, sign in there, and close the setup port:"
+  echo "  sudo ufw delete allow ${PANEL_PUBLIC_PORT}/tcp"
+else
+  echo -e "${GREEN}hostQ is running on ${PANEL_ADDR}. Open it at the domain you gave it.${NC}"
+fi
 if [[ -n "$ADMIN_PASS" ]]; then
   echo ""
   echo -e "${YELLOW}${INIT_OUTPUT}${NC}"

@@ -9,9 +9,16 @@ import (
 )
 
 func (a *App) audit(action, status, target string) {
+	asPanel(func() { a.writeAudit(action, status, target) })
+}
+
+func (a *App) writeAudit(action, status, target string) {
 	_ = os.MkdirAll(a.cfg.DataDir, 0700)
 	file := filepath.Join(a.cfg.DataDir, "audit.log")
 	line, _ := json.Marshal(map[string]string{"ts": time.Now().Format(time.RFC3339), "action": action, "status": status, "target": target})
+	if info, err := os.Stat(file); err == nil && info.Size() > 5<<20 {
+		_ = os.Rename(file, file+".1")
+	}
 	f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err == nil {
 		defer f.Close()
@@ -27,7 +34,7 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	// security, account, audit, server-wide PHP/Redis) get their own
 	// scope without changing the overall sidebar look.
 	switch view {
-	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "backupstorage", "monitoring", "updates", "customers":
+	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "backupstorage", "monitoring", "updates", "customers", "support":
 		data["IsAdmin"] = true
 	default:
 		data["IsAdmin"] = false
@@ -44,8 +51,7 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	if _, ok := data["PaletteSites"]; !ok && view != "login" && view != "updating" {
 		data["PaletteSites"] = a.listSites()
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := a.tpl.ExecuteTemplate(w, "layout", data); err != nil {
+	if err := a.writePage(w, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

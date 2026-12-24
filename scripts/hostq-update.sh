@@ -63,6 +63,17 @@ on_exit() {
   exit "$code"
 }
 
+# early_exit reports a problem found before the update began. Without the state,
+# the panel would keep waiting for an update that is already over.
+early_exit() {
+  echo "$1" >&2
+  if [[ "$ASSUME_YES" == true ]]; then
+    mkdir -p "$STATE_DIR"
+    write_state failed "$1"
+  fi
+  exit 1
+}
+
 # healthy waits until the panel answers on its own address.
 healthy() {
   local addr i
@@ -114,11 +125,12 @@ main() {
     exit 1
   fi
 
+  # systemd and sudo do not know where the installer put Go.
+  export PATH="$PATH:/usr/local/go/bin"
   if ! command -v go >/dev/null 2>&1; then
-    echo "The native build toolchain is required for hostQ updates. Run install.sh first." >&2
-    exit 1
+    early_exit "The Go toolchain is missing. Run install.sh again, then update."
   fi
-  test -d "$PANEL_DIR"
+  test -d "$PANEL_DIR" || early_exit "$PANEL_DIR is missing. Run install.sh again."
 
   FROM="$(sed -n 's/^var panelVersion = "\(v[0-9.]*\)"$/\1/p' "$PANEL_DIR/version.go" 2>/dev/null | head -n1 || true)"
 
@@ -141,7 +153,7 @@ main() {
   # update can never leave the panel locked.
   exec 9>"$STATE_DIR/lock"
   if ! flock -w 10 9; then
-    echo "Another hostQ update is already running." >&2
+    echo "Another hostQ update is already running." >&2 # it writes its own state
     exit 1
   fi
   trap on_exit EXIT

@@ -1,24 +1,39 @@
 # hostQ
 
-A lightweight hosting control panel for small VPS servers: one Go binary and one
-systemd service behind Nginx. Manage websites, databases, SSL, PHP, files,
-WordPress and backups from the browser.
+<!-- Screenshot or demo GIF goes here, for example: ![hostQ](docs/demo.gif) -->
+
+A lightweight, single-binary Go panel for a VPS with 1 vCPU and 1 GB of RAM.
+Manage websites, databases, HTTPS, PHP, files, WordPress and backups from the
+browser, and let **Site Doctor** find and fix the usual WordPress and PHP
+problems.
+
+> **Beta.** hostQ runs as root and has not been audited by anyone outside the
+> project. Try it on a fresh server first, keep backups somewhere else, and do
+> not put anything on it yet that you cannot afford to lose.
+
+**No telemetry.** hostQ sends nothing about you, your server or your websites to
+anybody, and does not look for updates unless you ask it to. The details are in
+[SECURITY.md](SECURITY.md).
+
+It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
 **Current release:** `v0.16.0` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
-- [First steps](#first-steps)
 - [Apache with Nginx](#apache-with-nginx)
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
 - [Security updates](#security-updates)
 - [Firewall](#firewall)
 - [Logs and graphs](#logs-and-graphs)
+- [Site Doctor](#site-doctor)
 - [Backups](#backups)
+- [Benchmarks](#benchmarks)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
+- [Licence](#licence)
 
 ## Requirements
 
@@ -35,81 +50,22 @@ Other releases, including Debian 13, have not been tested.
 
 ## Install
 
-**1. Connect to the server as root**
+Choose the guide that fits you. Both have two steps: install, then set up.
 
-```bash
-ssh root@your-server-ip
-```
+| Guide | For whom |
+|---|---|
+| **[Simple guide](docs/GUIDE-SIMPLE.md)** | You have never used a server before |
+| **[Technical guide](docs/GUIDE-TECHNICAL.md)** | You know Linux and want the options and hardening steps |
 
-**2. Download hostQ**
+In short, as root on a fresh server:
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch v0.16.0 --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
-cd /opt/hostq
+git clone --branch beta --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+cd /opt/hostq && bash install.sh
 ```
 
-**3. Run the installer.** Choose one:
-
-```bash
-# Nginx only (recommended for most sites)
-bash install.sh
-```
-
-```bash
-# Nginx + Apache, for sites that need .htaccess
-HOSTQ_WITH_APACHE=true bash install.sh
-```
-
-You can add Apache later, so pick the first one if you are unsure.
-
-**4. Save the login.** The installer prints it once, at the end:
-
-```text
-Initial hostQ admin login:
-  Username: admin
-  Password: <generated-password>
-```
-
-**5. Open the panel** at `http://your-server-ip:8090`.
-
-> **SSH on a custom port?** The installer turns on the UFW firewall and opens
-> only 21, 22, 80, 443 and 8090. Run `ufw allow <your-port>/tcp` first, or you
-> will lock yourself out.
-
-### What gets installed
-
-| Component | Version |
-|---|---|
-| Nginx | From your OS, with its security patches |
-| MariaDB | 12.3 LTS from MariaDB's own repository |
-| PHP-FPM | See the table above |
-| Apache | Only if you ask for it |
-| Tools | Certbot, phpMyAdmin, WP-CLI, Pure-FTPd, rclone |
-| Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
-
-### Installer options
-
-| Variable | Default | Effect |
-|---|---|---|
-| `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx |
-| `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
-| `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
-| `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
-
-## First steps
-
-1. **Account & Access**: set your own password.
-2. Point your domain's DNS **A record** at the server's IP.
-3. **Websites & Domains**: add the domain.
-4. Open the site, go to **SSL**, and issue a free Let's Encrypt certificate. It
-   covers `www` and any aliases that point to the server, and renews itself.
-5. **Account & Access**: give the panel its own hostname with HTTPS, then close
-   the setup port:
-
-   ```bash
-   sudo ufw delete allow 8090/tcp
-   ```
+This installs the beta. For the last release, use `--branch v0.16.0`.
 
 ## Apache with Nginx
 
@@ -140,7 +96,7 @@ sudo hostq install-apache
 Do not use `apt install apache2` on its own: Apache would then claim port 80 and
 compete with Nginx.
 
-**2. Switch a site.** Open the site, go to its **Nginx** tab, find **Web server
+**2. Switch a site.** Open the site, go to **Advanced > Web server**, find **Web server
 backend**, and click **Switch to Apache (.htaccess)**. If anything fails, hostQ
 puts the site back on Nginx and shows the reason.
 
@@ -157,8 +113,7 @@ To go back, use **Switch to Nginx (php-fpm)** in the same place.
 ### What changes in Apache mode
 
 These Nginx features do not apply to a site while it runs through Apache:
-FastCGI cache, custom Nginx rules, per-site PHP overrides, and `/phpmyadmin` on
-that domain. Use `http://your-server-ip/phpmyadmin/` instead.
+FastCGI cache, custom Nginx rules, and per-site PHP overrides.
 
 ## MariaDB
 
@@ -199,8 +154,9 @@ locked and shows the progress until it is done. Your websites stay online.
 
 Every published GitHub release above your version counts as one update, and the
 newest includes all the others. Drafts, pre-releases and plain commits to `main`
-do not count. The panel looks up the list of releases on GitHub when someone uses
-it, at most every six hours.
+do not count. The panel asks GitHub for the list only when you press **Check for
+updates**. If you turn on **Tell me about new versions**, it also looks while
+somebody uses the panel, at most every six hours. It never installs by itself.
 
 The new version is built before anything is replaced. If the build fails, nothing
 changes. If the new version does not start, the previous one is put back.
@@ -258,8 +214,8 @@ If your hosting provider has its own firewall, open the port there too.
 
 ## Logs and graphs
 
-- **Site → Logs** follows the access and error logs live, with a filter.
-- **Site → Usage** graphs requests, traffic, failed requests and disk space.
+- **Site > Logs** follows the access and error logs live, with a filter.
+- **Site > Logs > Usage** graphs requests, traffic, failed requests and disk space.
 - **Monitoring** graphs processor, memory, load and disk for the whole server, and
   lists its details: system, processor, addresses and software versions.
 
@@ -275,11 +231,26 @@ hostQ makes the password and shows it once. They sign in on the same page as you
 | A customer can | A customer cannot |
 |---|---|
 | See status, visitors, usage and logs | See other websites or anything about the server |
-| Install HTTPS, turn page caching on or off | Open files, databases or WordPress tools |
+| Install HTTPS, turn page caching on or off, clear the cache | Open files, databases or WordPress tools |
 | Make a backup, change their own password | Restore, download or delete backups, or delete a website |
 
-Files, databases and WordPress stay with the administrator for now. All websites
-share one Linux user, so those tools could reach a neighbour's website.
+Files, databases and WordPress stay with the administrator for now.
+
+### Separate websites
+
+All websites share the Linux user `www-data` at first, so a hacked one can read
+the files of the others. **Advanced > Web server > Give it its own user** gives a
+website its own user and its own PHP workers, which only run while somebody
+visits. Separate every website that you want to protect. This is new in the
+beta, so make a backup first. You can go back in the same place.
+
+## Site Doctor
+
+Open a site and choose **Site Doctor > Check this website**. It looks for a site
+that does not answer, redirect loops, database errors, PHP errors, plugins that
+crash, a stuck maintenance page, wrong addresses, broken permalinks, small upload
+limits, wrong file owners and a full disk. It explains what it found and offers a
+button for each fix. Checking changes nothing, and no fix runs without you.
 
 ## Backups
 
@@ -290,6 +261,11 @@ and restored in full, files only, or database only. Backups are stored in
 To keep copies off the server, open **Backup Storage**, add a destination, then
 choose it on the site's **Backups** tab.
 
+A backup holds the site's files, including hidden ones such as `.env`, and all
+databases that belong to it. If a database cannot be saved, the backup fails
+instead of looking complete. A Laravel site is saved with the whole app, not
+only its `public` folder.
+
 | Destination | What you need |
 |---|---|
 | Amazon S3 (or Wasabi, Backblaze B2) | Access key, secret key, bucket |
@@ -299,6 +275,25 @@ choose it on the site's **Backups** tab.
 
 Run the `rclone authorize` command on your own computer, sign in, and paste the
 token it prints into hostQ.
+
+## Benchmarks
+
+Not measured yet. Numbers will be added here together with the commands, so that
+you can repeat them on your own server. Planned for a fresh VPS with 1 vCPU and
+1 GB of RAM:
+
+| Measurement | Command | Result |
+|---|---|---|
+| Memory with the panel idle | `free -m` | to be measured |
+| Memory with one WordPress site | `free -m` | to be measured |
+| WordPress front page, page cache off | `k6 run --vus 20 --duration 60s front.js` | to be measured |
+| WordPress front page, page cache on | `k6 run --vus 20 --duration 60s front.js` | to be measured |
+
+```js
+// front.js
+import http from 'k6/http';
+export default function () { http.get('https://your-test-site.example/'); }
+```
 
 ## Commands
 
@@ -318,11 +313,18 @@ token it prints into hostQ.
 | `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |
+| `sudo hostq 2fa-off` | Turn off two-step login if you lost your phone |
+| `sudo hostq fingerprint` | Print the fingerprint of the setup certificate |
+| `sudo hostq allowlist-off` | Turn off the admin IP allowlist if it locks you out |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
 | `sudo hostq-update [version]` | Update hostQ |
 | `hostq version` | Show the installed version |
 
 ## Troubleshooting
+
+For a problem with one website, start with its **Site Doctor**. For a problem with
+the panel, **Help & Diagnostics** makes an anonymous report that you can paste
+into a [GitHub issue](https://github.com/DreamyMonk/hostQ/issues).
 
 **The panel or sites do not open**
 
@@ -347,7 +349,7 @@ sudo hostq pma-repair
 ```
 
 **Cloudflare error 521 or a redirect loop.** Issue the certificate in the site's
-**SSL** tab with the DNS record set to *DNS only*. Then turn the proxy back on
+**Domains & SSL** tab with the DNS record set to *DNS only*. Then turn the proxy back on
 and set Cloudflare's SSL mode to **Full (strict)**.
 
 ## Development
@@ -371,15 +373,16 @@ The panel is one flat Go package, with files grouped by feature:
 
 | Area | Files |
 |---|---|
-| Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `audit.go` |
+| Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
 | Customers | `customers.go`, `customers_ui.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `analytics.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `analytics.go` |
+| Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
 | Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
-| Databases | `databases.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
+| Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
 | PHP and apps | `php.go`, `phpdefault.go`, `phpext.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
-| Backups | `backups.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
+| Backups | `backups.go`, `sitebackup.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
-| Server | `services.go`, `packages.go`, `redis.go`, `stats*.go`, `metrics.go`, `sitelogs.go` |
+| Server | `services.go`, `packages.go`, `redis.go`, `serverinfo.go`, `stats*.go`, `metrics.go`, `sitelogs.go`, `diagnostics.go`, `diagnostics_ui.go` |
 | Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
 | Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
@@ -390,3 +393,11 @@ To provision servers with Terraform and Ansible, see [infra/README.md](infra/REA
 To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
 For a release, raise `panelVersion` in `version.go` and the version in this file.
 `hostq-update` follows the latest release, not the latest tag.
+
+## Licence
+
+hostQ is free software under the [GNU Affero General Public License v3.0](LICENSE).
+You may use, change and share it. If you offer a changed version to others over a
+network, you must offer them its source code too. There is no warranty.
+
+The interface icons are from [Lucide](https://lucide.dev) (ISC licence).

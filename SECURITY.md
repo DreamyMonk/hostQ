@@ -1,0 +1,90 @@
+# Security
+
+hostQ is beta software that runs as root. This page says what it does to protect
+a server, and what it does not do. The checklist for running it in production is
+in [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md).
+
+## Report a vulnerability
+
+Please report it privately: open the repository's
+[Security page](https://github.com/DreamyMonk/hostQ/security) and choose **Report
+a vulnerability**. Do not open a public issue, and do not test on servers that
+are not yours.
+
+Helpful to include: the hostQ version, the steps, and what an attacker gains.
+**Help & Diagnostics** in the panel makes a report without private data.
+
+Fixes go into the newest release only. There is no bug bounty.
+
+## Who can do what
+
+| Who | Rights |
+|---|---|
+| Administrator | Everything. The panel is root, so this password controls the server. |
+| Customer | Only the websites given to them, and only what the README lists under Customers. |
+| A website's code | Its Linux user: `www-data`, or a user of its own if you separate the website. |
+| Visitors | The websites, and the sign-in page if they can reach the panel. |
+
+- Programs that run a website's code (WP-CLI, Composer, Artisan) never run as
+  root. The file manager works with the website's file rights.
+- Websites that share `www-data` can read each other's files. **Advanced > Web
+  server > Give it its own user** separates a website. This is new and off by
+  default. Separate every website that you want to protect from the others.
+
+## Signing in
+
+- Passwords are stored as bcrypt hashes. The installer makes the first one.
+- Two-step login with an authenticator app is available for the administrator.
+  Customers have a password only.
+- Sessions are signed cookies that end after a day, when you sign out, or when
+  the password changes.
+- After 10 wrong tries, an address waits 15 minutes.
+- An allowlist can limit the administrator pages to your addresses.
+- The panel accepts forms only from its own pages, and browsers run only the
+  scripts that the panel itself put in a page.
+
+## HTTPS
+
+The setup port speaks HTTPS from the first start, with a certificate that the
+server makes itself. Browsers warn about it. Compare its fingerprint with
+`sudo hostq fingerprint`. Then give the panel a hostname with a Let's Encrypt
+certificate and close the setup port.
+
+## No telemetry
+
+hostQ contains no analytics, crash reporting or tracking, and sends its makers
+nothing. By itself it does not even look for updates.
+
+It contacts other servers only for something you asked for:
+
+| When | Whom |
+|---|---|
+| You check for updates, or turned on "Tell me about new versions" | GitHub, for the list of releases |
+| You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer |
+| You request a certificate, and when it renews | Let's Encrypt |
+| You set up a backup destination | That storage service |
+
+GitHub and the others see your server's IP address then, as with any download.
+WordPress and its plugins, the operating system and Certbot have their own rules
+and may contact their makers themselves.
+
+## What security patching covers
+
+- **Security Updates** compares the installed Nginx, PHP and OpenSSL with a list
+  of known problems that comes with each hostQ release, and checks risky settings.
+- When you press **Apply**, it installs the newest packages that your system's
+  package sources offer and applies the hardening settings.
+- Problems that became known after your hostQ release are not in the list. No
+  tool can fix a vulnerability before a patch exists.
+- WordPress core, plugins, themes and your own code are not covered.
+- hostQ installs nothing on its own. Ubuntu and Debian may install their own
+  security patches. The **Updates** page shows whether yours does.
+
+## Known limits
+
+- One password and one phone control the whole server. Keep the panel behind a
+  hostname with HTTPS, and use the allowlist if your address does not change.
+- hostQ updates come from GitHub over HTTPS. They are not signed separately.
+- The scrubber for diagnostics is careful, not perfect. Read a report before you
+  post it.
+- Nobody outside the project has audited hostQ.

@@ -10,10 +10,11 @@ hostQ runs as one native service behind Nginx.
 
 ## Network
 
-- Allow only `22/tcp`, `80/tcp`, `443/tcp`, and FTP ports you intentionally use.
-- hostQ listens on `PANEL_PUBLIC_PORT`; the default is `8090`.
-- Close or restrict `8090` after HTTPS/domain access is working.
-- Nginx should proxy panel traffic to `127.0.0.1:8090`.
+- Allow only your SSH port, `80/tcp` and `443/tcp`. FTP is installed but turned off, because it sends passwords unencrypted. Use SFTP instead.
+- hostQ listens on `PANEL_PUBLIC_PORT`; the default is `8090`. That port speaks HTTPS from the first start, with a certificate the server makes itself (`/etc/hostq/panel-cert.crt`). Plain HTTP from other machines is redirected to HTTPS.
+- Check that you reached your own server by comparing the certificate's fingerprint with `sudo hostq fingerprint`.
+- Give the panel a hostname with a Let's Encrypt certificate on **Account & Access**, then close or restrict `8090`.
+- Under that hostname, Nginx passes the panel's traffic to `127.0.0.1:8090`. Only connections from the server itself, such as this one or an SSH tunnel, may use plain HTTP there.
 - Use Cloudflare SSL mode **Full** or **Full strict** after origin SSL is installed.
 
 ## Accounts And Sessions
@@ -22,7 +23,19 @@ hostQ runs as one native service behind Nginx.
 - Credentials are stored in `/etc/hostq/admin.json` with a bcrypt password hash.
 - The panel uses signed, HTTP-only, same-site cookies. The signing key is random per server and stored in `/etc/hostq/session.key`. Delete that file and restart `hostq-panel` to sign everyone out.
 - **Releases before v0.15.0 signed cookies with a public default key, which let anyone forge an admin login.** Update any older server right away.
-- Change the generated password after first login.
+- Change the generated password after first login. Changing it signs out every other session.
+- After 10 wrong passwords, an address has to wait 15 minutes. Failed logins are in the activity log with their address.
+- Turn on **Two-step login** on Account & Access. If the phone is lost, `sudo hostq 2fa-off` turns it off. Customers have a password only.
+- Limit who can open the admin panel with **Account > Admin IP allowlist** where you can. It covers every administrator page.
+- The panel accepts forms only from its own pages. A website on the same domain or server cannot send one in your name.
+- Signing out ends that session on the server too. To end every session, change the password.
+
+## Websites On One Server
+
+- Site programs (WP-CLI, Composer, Artisan) run as `www-data`, never as root.
+- phpMyAdmin opens through the panel, after sign-in, and never receives the panel's session cookie. Neither the server's bare address nor the websites serve it. Websites made by older releases lose their public `/phpmyadmin` with **Refresh all websites**, or `sudo hostq rebuild`.
+- Websites share the `www-data` user unless you separate them. A hacked website can read the files of the others that share it, including their database passwords. **Advanced > Web server > Give it its own user** separates one. This is new in the beta. Put customers who must not be able to affect each other on separate servers.
+- hostQ itself runs as root. Whoever has the admin password controls the server.
 
 ## Web Server And Database
 
@@ -34,6 +47,8 @@ hostQ runs as one native service behind Nginx.
 ## Files And Secrets
 
 - File manager paths are locked under `/var/www`.
+- Links inside a website cannot lead the file manager, backups or scans out of `/var/www`. The file manager works with the website's own file rights, so it cannot change files that belong to root. **Make writable** or **Reset file permissions** gives them to the website.
+- Nginx refuses hidden files such as `.env` and `.git`. Websites made by older releases get this rule with **Refresh all websites** on the Websites page, or `sudo hostq rebuild`.
 - `.env`, private keys, PEM/P12/PFX files, and common SSH key names are blocked by default.
 - Deletes are permanent and require a browser confirmation prompt.
 

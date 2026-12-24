@@ -11,4 +11,3 @@ hostq_version=main
 hostq_panel_public_port=8090
 hostq_web_root=/var/www
 hostq_panel_domain=
-hostq_allow_insecure_http=true

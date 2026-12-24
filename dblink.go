@@ -8,12 +8,15 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // site → list of explicitly attached DBs, persisted at
 // /etc/hostq/sites/<domain>.dbs.json. Used so the per-site Database tab can
 // show databases whose names don't happen to match the auto-derived
 // hostq_<domain_underscored>_ prefix.
+
+var dbLinksMu sync.Mutex
 
 func (a *App) siteDBLinksPath(domain string) string {
 	return filepath.Join(a.cfg.DataDir, "sites", domain+".dbs.json")
@@ -50,23 +53,30 @@ func (a *App) writeAttachedDBs(domain string, set map[string]bool) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(list, "", "  ")
-	return os.WriteFile(path, data, 0600)
+	return writeFileAtomic(path, data, 0600)
 }
 
 func (a *App) attachDBToSite(domain, db string) error {
 	if !domainRe.MatchString(domain) {
 		return errors.New("bad domain")
 	}
-	if safeDBName(db) == "" {
+	if !dbNameRe.MatchString(db) {
 		return errors.New("bad db")
 	}
+	dbLinksMu.Lock()
+	defer dbLinksMu.Unlock()
 	set := a.siteAttachedDBs(domain)
 	set[db] = true
 	return a.writeAttachedDBs(domain, set)
 }
 
 func (a *App) detachDBFromSite(domain, db string) error {
+	dbLinksMu.Lock()
+	defer dbLinksMu.Unlock()
 	set := a.siteAttachedDBs(domain)
+	if !set[db] {
+		return nil
+	}
 	delete(set, db)
 	return a.writeAttachedDBs(domain, set)
 }
@@ -86,7 +96,13 @@ func (a *App) detectSiteDBs(site Site) map[string]bool {
 		return found
 	}
 	probe := func(name string, fn func(string)) {
-		data, err := os.ReadFile(filepath.Join(site.Root, name))
+		// Laravel keeps its settings above the public folder.
+		data, err := a.readSmall(filepath.Join(site.Root, name))
+		if err != nil {
+			if base := a.backupBase(site.Root); base != site.Root {
+				data, err = a.readSmall(filepath.Join(base, name))
+			}
+		}
 		if err == nil {
 			fn(string(data))
 		}

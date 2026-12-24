@@ -1,9 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -50,7 +53,28 @@ func (a *App) saveSitePHPIni(domain, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(content), 0644)
+	return writeFileAtomic(p, []byte(content), 0644)
+}
+
+var phpIniLineRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*\s*=[^$]*$`)
+
+// setSitePHPIni applies PHP settings, or leaves the old ones when Nginx refuses:
+// a bad line that stays saved would make every later change fail too.
+func (a *App) setSitePHPIni(site Site, content string) error {
+	for _, line := range phpIniLines(content) {
+		if !phpIniLineRe.MatchString(line) {
+			return fmt.Errorf("this line cannot be used: %s", line)
+		}
+	}
+	old := a.loadSitePHPIni(site.Domain)
+	if err := a.saveSitePHPIni(site.Domain, content); err != nil {
+		return err
+	}
+	err := a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion)
+	if err != nil {
+		_ = a.saveSitePHPIni(site.Domain, old)
+	}
+	return err
 }
 
 // parseSitePHPIni returns a key→value map. Comments and section headers
@@ -104,20 +128,88 @@ func buildSitePHPIniFromForm(existing string, form map[string]string) string {
 	return b.String()
 }
 
-// renderPHPValueBlock returns the contents of `fastcgi_param PHP_VALUE "..."`
-// (with the opening indent + leading newline) to splice into the .php
-// location. Empty string means no override file exists.
-func renderPHPValueBlock(rawIni string) string {
+func phpIniLines(raw string) []string {
 	kept := []string{}
-	for _, line := range strings.Split(rawIni, "\n") {
+	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "[") {
 			continue
 		}
 		kept = append(kept, line)
 	}
+	return kept
+}
+
+// renderPHPValueBlock returns the contents of `fastcgi_param PHP_VALUE "..."`
+// (with the opening indent + leading newline) to splice into the .php
+// location. Empty string means no override file exists.
+func renderPHPValueBlock(rawIni string) string {
+	kept := phpIniLines(rawIni)
 	if len(kept) == 0 {
 		return ""
 	}
-	return "\n        fastcgi_param PHP_VALUE \"" + strings.Join(kept, "\n") + "\";"
+	// Nginx gives up after 60 seconds, however long PHP may take.
+	wait := ""
+	if n, _ := strconv.Atoi(parseSitePHPIni(rawIni)["max_execution_time"]); n > 60 {
+		if n > 3600 {
+			n = 3600
+		}
+		wait = fmt.Sprintf("\n        fastcgi_read_timeout %ds;", n+10)
+	}
+	return wait + "\n        fastcgi_param PHP_VALUE \"" + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(strings.Join(kept, "\n")) + "\";"
+}
+
+var (
+	sizeRe      = regexp.MustCompile(`(?i)^(\d{1,6})([kmg]?)$`)
+	bodyLimitRe = regexp.MustCompile(`(?mi)^\s*client_max_body_size\s+(\d{1,12}[kmg]?)\s*;`)
+)
+
+// sizeMB reads sizes such as 64M or 2G. No limit is -1.
+func sizeMB(s string) int {
+	m := sizeRe.FindStringSubmatch(s)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	switch {
+	case n == 0:
+		return -1
+	case strings.EqualFold(m[2], "g"):
+		return n * 1024
+	case strings.EqualFold(m[2], "m"):
+		return n
+	}
+	return 0
+}
+
+// nginxBodyLimit returns what the operator allows for the whole server, in MB.
+func nginxBodyLimit() int {
+	files, _ := filepath.Glob("/etc/nginx/conf.d/*.conf")
+	max := 0
+	for _, p := range append(files, "/etc/nginx/nginx.conf") {
+		data, _ := os.ReadFile(p)
+		for _, m := range bodyLimitRe.FindAllStringSubmatch(string(data), -1) {
+			if n := sizeMB(m[1]); n < 0 {
+				return -1
+			} else if n > max {
+				max = n
+			}
+		}
+	}
+	return max
+}
+
+// bodyLimit is the largest upload Nginx lets through. Its own default is 1 MB,
+// which made the PHP upload settings useless. server is the limit for all sites.
+func bodyLimit(rawIni string, server int) string {
+	mb := sizeMB(parseSitePHPIni(rawIni)["post_max_size"])
+	if mb < 0 || server < 0 {
+		return "0"
+	}
+	for _, n := range []int{128, server} {
+		if n > mb {
+			mb = n
+		}
+	}
+	return strconv.Itoa(mb) + "m"
 }

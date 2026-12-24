@@ -5,7 +5,7 @@ output "server_ip" {
 
 output "panel_setup_url" {
   description = "Temporary direct setup URL."
-  value       = "http://${vultr_instance.hostq.main_ip}:8090"
+  value       = "https://${vultr_instance.hostq.main_ip}:8090"
 }
 
 output "panel_domain" {

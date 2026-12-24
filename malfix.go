@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,13 +20,46 @@ type MalfixReport struct {
 	CoreOK        bool                `json:"core_ok"`
 	CoreFailed    []string            `json:"core_failed"`
 	PluginsFailed map[string][]string `json:"plugins_failed"`
-	ThemesFailed  map[string][]string `json:"themes_failed"`
+	Notes         []string            `json:"notes,omitempty"` // what could not be checked
 	Summary       string              `json:"summary"`
 }
 
-var coreFailRe = regexp.MustCompile(`(?i)file (?:doesn't|does not) verify against checksum:\s*(.+)`)
-var pluginFailRe = regexp.MustCompile(`(?i)file (?:doesn't|does not) verify against checksum:\s*(.+?)\s*\(plugin:\s*([^)]+)\)`)
-var themeFailRe = regexp.MustCompile(`(?i)file (?:doesn't|does not) verify against checksum:\s*(.+?)\s*\(theme:\s*([^)]+)\)`)
+var coreFailRe = regexp.MustCompile(`(?i)file (?:(?:doesn't|does not) verify against checksum|should not exist):\s*(.+)`)
+
+// parseCoreCheck reads `wp core verify-checksums`. Only the success message of a
+// command that worked counts as verified.
+func parseCoreCheck(out string, err error) (ok bool, failed []string) {
+	for _, m := range coreFailRe.FindAllStringSubmatch(out, -1) {
+		failed = append(failed, strings.TrimSpace(m[1]))
+	}
+	return err == nil && len(failed) == 0 && strings.Contains(strings.ToLower(out), "verifies against checksums"), failed
+}
+
+// parsePluginCheck reads `wp plugin verify-checksums --format=json`, which prints
+// a list when files differ, and messages before and after it.
+func parsePluginCheck(out string, err error) (failed map[string][]string, note string) {
+	failed = map[string][]string{}
+	if i := strings.Index(out, "[{"); i >= 0 {
+		var rows []struct {
+			Plugin  string `json:"plugin_name"`
+			File    string `json:"file"`
+			Message string `json:"message"`
+		}
+		if json.NewDecoder(strings.NewReader(out[i:])).Decode(&rows) == nil {
+			for _, r := range rows {
+				failed[r.Plugin] = append(failed[r.Plugin], r.File+" ("+strings.ToLower(r.Message)+")")
+			}
+		}
+	}
+	skipped := strings.Count(strings.ToLower(out), "could not retrieve the checksums")
+	switch {
+	case skipped > 0:
+		note = plural(skipped, "plugin") + " could not be checked (not from wordpress.org)"
+	case err != nil && len(failed) == 0:
+		note = "plugins not checked: " + lastLine(out, err.Error())
+	}
+	return failed, note
+}
 
 func (a *App) runMalfix(site Site) MalfixReport {
 	start := time.Now()
@@ -34,7 +68,6 @@ func (a *App) runMalfix(site Site) MalfixReport {
 		Path:          site.Root,
 		When:          start.Format(time.RFC3339),
 		PluginsFailed: map[string][]string{},
-		ThemesFailed:  map[string][]string{},
 	}
 	if _, err := os.Stat(filepath.Join(site.Root, "wp-config.php")); err != nil {
 		report.Summary = "Not a WordPress install."
@@ -43,38 +76,18 @@ func (a *App) runMalfix(site Site) MalfixReport {
 		return report
 	}
 
-	// Core checksums
-	core := wpRun(site.Root, "core", "verify-checksums")
-	report.CoreOK = strings.Contains(strings.ToLower(core), "verifies against checksums") &&
-		!strings.Contains(strings.ToLower(core), "doesn't verify") &&
-		!strings.Contains(strings.ToLower(core), "does not verify")
-	for _, line := range strings.Split(core, "\n") {
-		// Skip plugin/theme lines (handled below)
-		if strings.Contains(line, "(plugin:") || strings.Contains(line, "(theme:") {
-			continue
-		}
-		if m := coreFailRe.FindStringSubmatch(line); m != nil {
-			report.CoreFailed = append(report.CoreFailed, strings.TrimSpace(m[1]))
-		}
+	out, err := wpExec(site.Root, "core", "verify-checksums")
+	report.CoreOK, report.CoreFailed = parseCoreCheck(out, err)
+	if !report.CoreOK && len(report.CoreFailed) == 0 {
+		report.Notes = append(report.Notes, "WordPress itself could not be checked: "+lastLine(out, "no answer"))
 	}
-
-	// Plugins
-	pl := wpRun(site.Root, "plugin", "verify-checksums", "--all")
-	for _, line := range strings.Split(pl, "\n") {
-		if m := pluginFailRe.FindStringSubmatch(line); m != nil {
-			slug := strings.TrimSpace(m[2])
-			report.PluginsFailed[slug] = append(report.PluginsFailed[slug], strings.TrimSpace(m[1]))
-		}
+	out, err = wpExec(site.Root, "plugin", "verify-checksums", "--all", "--format=json")
+	var note string
+	if report.PluginsFailed, note = parsePluginCheck(out, err); note != "" {
+		report.Notes = append(report.Notes, note)
 	}
-
-	// Themes (verify-checksums for themes ships in newer wp-cli; tolerate failure)
-	th := wpRun(site.Root, "theme", "verify-checksums", "--all")
-	for _, line := range strings.Split(th, "\n") {
-		if m := themeFailRe.FindStringSubmatch(line); m != nil {
-			slug := strings.TrimSpace(m[2])
-			report.ThemesFailed[slug] = append(report.ThemesFailed[slug], strings.TrimSpace(m[1]))
-		}
-	}
+	// wordpress.org has no checksums for themes.
+	report.Notes = append(report.Notes, "themes cannot be checked")
 
 	report.Summary = malfixSummary(report)
 	report.Took = time.Since(start).Round(time.Millisecond).String()
@@ -96,13 +109,7 @@ func malfixSummary(r MalfixReport) string {
 	if n := len(r.PluginsFailed); n > 0 {
 		parts = append(parts, itoa(n)+" plugin(s) altered")
 	}
-	if n := len(r.ThemesFailed); n > 0 {
-		parts = append(parts, itoa(n)+" theme(s) altered")
-	}
-	if len(parts) == 0 {
-		return "all good"
-	}
-	return strings.Join(parts, " · ")
+	return strings.Join(append(parts, r.Notes...), " · ")
 }
 
 func (a *App) malfixReportPath(domain string) string {
@@ -130,33 +137,42 @@ func (a *App) loadMalfixReport(domain string) (*MalfixReport, error) {
 	if r.PluginsFailed == nil {
 		r.PluginsFailed = map[string][]string{}
 	}
-	if r.ThemesFailed == nil {
-		r.ThemesFailed = map[string][]string{}
-	}
 	return &r, nil
 }
 
-// repairCore re-downloads WordPress core over the install, skipping wp-content
-// (so themes/plugins/uploads stay). wp-config.php is not part of the core zip
-// so it is preserved automatically.
-func (a *App) repairCore(site Site) string {
-	out := wpRun(site.Root, "core", "download", "--force", "--skip-content")
-	return out
+var wpVersionRe = regexp.MustCompile(`^\d+(\.\d+){1,3}([.-][A-Za-z0-9]+)*$`)
+
+// repairCore downloads the installed version of WordPress again over the site,
+// without wp-content (so themes, plugins and uploads stay). wp-config.php is not
+// part of the download. Taking the latest version instead would be an update.
+func (a *App) repairCore(site Site) (string, error) {
+	args := []string{"core", "download", "--force", "--skip-content"}
+	info := wpValue(site.Root, "core", "version", "--extra")
+	version := firstMatch(info, `WordPress version:\s*(\S+)`)
+	if !wpVersionRe.MatchString(version) {
+		return "The installed version could not be read.", errors.New("unknown version")
+	}
+	args = append(args, "--version="+version)
+	if locale := firstMatch(info, `Package language:\s*(\S+)`); localeRe.MatchString(locale) {
+		args = append(args, "--locale="+locale)
+	}
+	out, err := wpExec(site.Root, args...)
+	return cleanWPOutput(out), err
 }
 
-func (a *App) repairPlugin(site Site, slug string) string {
+func (a *App) repairPlugin(site Site, slug string) (string, error) {
 	if !pluginSlugRe.MatchString(slug) {
-		return "Invalid plugin slug."
+		return "Invalid plugin name.", errors.New("invalid name")
 	}
-	return wpRun(site.Root, "plugin", "install", slug, "--force")
+	args := []string{"plugin", "install", slug, "--force"}
+	if v := wpValue(site.Root, "plugin", "get", slug, "--field=version"); wpVersionRe.MatchString(v) {
+		args = append(args, "--version="+v)
+	}
+	out, err := wpExec(site.Root, args...)
+	return cleanWPOutput(out), err
 }
 
-func (a *App) repairTheme(site Site, slug string) string {
-	if !pluginSlugRe.MatchString(slug) {
-		return "Invalid theme slug."
-	}
-	return wpRun(site.Root, "theme", "install", slug, "--force")
-}
+var localeRe = regexp.MustCompile(`^[a-z]{2,3}(_[A-Za-z]+)*$`)
 
 var pluginSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -181,46 +197,48 @@ func (a *App) malfix(w http.ResponseWriter, r *http.Request) {
 		report := a.runMalfix(site)
 		output = "Integrity scan: " + report.Summary + " · " + report.Took
 		a.audit("malfix.scan", "success", domain)
-	case "repair-core":
-		output = "Core repair:\n" + a.repairCore(site)
-		a.audit("malfix.repair-core", "success", domain)
-		// re-scan to refresh state
-		_ = a.runMalfix(site)
-	case "repair-plugin":
-		output = "Plugin " + slug + " repair:\n" + a.repairPlugin(site, slug)
-		auditTarget = domain + "/" + slug
-		a.audit("malfix.repair-plugin", "success", auditTarget)
-		_ = a.runMalfix(site)
-	case "repair-theme":
-		output = "Theme " + slug + " repair:\n" + a.repairTheme(site, slug)
-		auditTarget = domain + "/" + slug
-		a.audit("malfix.repair-theme", "success", auditTarget)
-		_ = a.runMalfix(site)
-	case "repair-all":
+	case "repair-core", "repair-plugin", "repair-all":
 		var b strings.Builder
-		report, err := a.loadMalfixReport(domain)
-		if err != nil || report == nil {
-			fresh := a.runMalfix(site)
-			report = &fresh
+		var failed error
+		run := func(what string, fix func() (string, error)) {
+			out, err := fix()
+			if err != nil {
+				failed = err
+				b.WriteString("Failed: " + what + ". ")
+			}
+			b.WriteString(lastLine(out, "Done.") + "\n")
 		}
-		if !report.CoreOK || len(report.CoreFailed) > 0 {
-			b.WriteString("Core:\n" + a.repairCore(site) + "\n")
+		plugin := func(s string) { run("plugin "+s, func() (string, error) { return a.repairPlugin(site, s) }) }
+		switch action {
+		case "repair-core":
+			run("WordPress", func() (string, error) { return a.repairCore(site) })
+		case "repair-plugin":
+			plugin(slug)
+			auditTarget = domain + "/" + slug
+		default:
+			report, err := a.loadMalfixReport(domain)
+			if err != nil {
+				fresh := a.runMalfix(site)
+				report = &fresh
+			}
+			if !report.CoreOK {
+				run("WordPress", func() (string, error) { return a.repairCore(site) })
+			}
+			for s := range report.PluginsFailed {
+				plugin(s)
+			}
 		}
-		for plug := range report.PluginsFailed {
-			b.WriteString("Plugin " + plug + ":\n" + a.repairPlugin(site, plug) + "\n")
+		// Check again: files that somebody added stay, and have to be shown.
+		report := a.runMalfix(site)
+		status := "success"
+		if failed != nil {
+			status = "failure"
+			w.Header().Set(resultHeader, "failed")
 		}
-		for theme := range report.ThemesFailed {
-			b.WriteString("Theme " + theme + ":\n" + a.repairTheme(site, theme) + "\n")
-		}
-		_ = a.runMalfix(site)
-		a.audit("malfix.repair-all", "success", domain)
-		output = "Repair-all complete.\n" + b.String()
+		a.audit("malfix."+action, status, auditTarget)
+		output = b.String() + "Checked again: " + report.Summary
 	default:
 		output = "Unknown action."
 	}
-	short := output
-	if len(short) > 200 {
-		short = short[:200] + "…"
-	}
-	http.Redirect(w, r, "/site?domain="+domain+"&tab=wordpress&output="+queryEscape(short), http.StatusSeeOther)
+	http.Redirect(w, r, "/site?domain="+domain+"&tab=wordpress&output="+queryEscape(output), http.StatusSeeOther)
 }

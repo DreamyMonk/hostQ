@@ -1,0 +1,104 @@
+# hostQ technical guide
+
+Two steps: install, then harden. For a guide without Linux knowledge, see the
+[simple guide](GUIDE-SIMPLE.md).
+
+> This is a beta that runs as root. Read [SECURITY.md](../SECURITY.md) first and
+> use a fresh server: Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12.
+
+## Step 1: Install
+
+As root:
+
+```bash
+apt-get update && apt-get install -y git
+git clone --branch beta --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+cd /opt/hostq
+bash install.sh
+```
+
+Put these in front of `bash install.sh` to change what it does:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx, for `.htaccess` |
+| `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
+| `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
+| `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
+
+What it installs:
+
+| Component | Version |
+|---|---|
+| Nginx | From your OS, with its security patches |
+| MariaDB | 12.3 LTS from MariaDB's own repository |
+| PHP-FPM | 8.2, 8.3, 8.4 and 8.5, where available |
+| Tools | Certbot, phpMyAdmin, WP-CLI, rclone, and Pure-FTPd (installed but turned off) |
+| Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
+
+It turns on UFW and opens 80, 443, 8090 and the ports SSH listens on. Check with
+`sudo ufw status` before you close your session.
+
+The admin login is printed once, at the end. Open `https://your-server-ip:8090`
+and compare the certificate's SHA-256 fingerprint with the one that this prints:
+
+```bash
+sudo hostq fingerprint
+```
+
+## Step 2: Harden and check
+
+1. **Account & Access**: change the password, then turn on **Two-step login**.
+2. **Account & Access > Panel address**: give the panel a hostname with a Let's
+   Encrypt certificate, and sign in there. Then close the setup port:
+
+   ```bash
+   sudo ufw delete allow 8090/tcp
+   ```
+
+3. **Account & Access > Admin IP allowlist**: add your address if it does not
+   change, then turn the list on.
+4. Per website, **Advanced > Web server > Give it its own user**: a separate Linux
+   user and PHP-FPM pool. Otherwise websites share `www-data` and can read each
+   other's files. This is new in the beta, so make a backup first.
+5. **Backup Storage**: add a destination outside the server, then choose it on
+   each website's **Backups** tab.
+6. Check the result:
+
+   ```bash
+   sudo hostq validate
+   sudo hostq status
+   sudo hostq security
+   ```
+
+## Reference
+
+| What | Where |
+|---|---|
+| Panel settings, login, site records | `/etc/hostq/` |
+| Websites | `/var/www/<domain>/htdocs` |
+| Backups | `/var/backups/hostq/` |
+| Source | `/opt/hostq` |
+| Service and log | `systemctl status hostq-panel`, `journalctl -u hostq-panel` |
+
+Locked out:
+
+```bash
+sudo hostq reset-password   # new password
+sudo hostq 2fa-off          # lost phone
+sudo hostq allowlist-off    # wrong address in the allowlist
+```
+
+**Updating the beta.** Do not use `hostq-update` or the **Updates** page until a
+release newer than v0.16.0 exists: they install published releases, and v0.16.0 is
+older than this beta. To get the newest beta, build it again:
+
+```bash
+cd /opt/hostq && sudo git pull
+sudo go build -trimpath -ldflags="-s -w" -o /tmp/hostq-panel .
+sudo install -m 0755 /tmp/hostq-panel /usr/local/bin/hostq-panel
+sudo systemctl restart hostq-panel
+```
+
+All commands are listed in the [README](../README.md#commands). The production
+checklist is in [SECURITY_PRODUCTION.md](../SECURITY_PRODUCTION.md).

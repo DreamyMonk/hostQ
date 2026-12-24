@@ -17,9 +17,13 @@ type Account struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"passwordHash"`
 	Role         string `json:"role"`
+	UpdatedAt    string `json:"updatedAt"`
+	TOTPSecret   string `json:"totpSecret,omitempty"` // two-step login, see twostep.go
 }
 
 type Site struct {
+	// OldConfig: an older hostQ wrote the Nginx configuration.
+	OldConfig  bool
 	Domain     string
 	Root       string
 	Enabled    bool
@@ -169,18 +173,18 @@ type App struct {
 }
 
 type RedisStats struct {
-	Active        bool
-	Version       string
-	UptimeDays    string
-	UsedMemory    string
-	PeakMemory    string
-	Clients       string
-	OpsPerSec     string
-	TotalKeys     int
-	HitRate       string
-	EvictedKeys   string
-	Service       string
+	Active      bool
+	Version     string
+	UptimeDays  string
+	UsedMemory  string
+	PeakMemory  string
+	Clients     string
+	OpsPerSec   string
+	TotalKeys   int
+	HitRate     string
+	EvictedKeys string
+	Service     string
 }
 
-var domainRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
+var domainRe = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,63}|xn--[a-zA-Z0-9-]{1,59})$`)
 var phpVersionRe = regexp.MustCompile(`^(8\.2|8\.3|8\.4|8\.5)$`)

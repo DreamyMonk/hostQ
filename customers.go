@@ -35,6 +35,7 @@ const (
 	customerSessionTag = "cust."
 	customerMinPass    = 10
 	customerBackupGap  = time.Hour
+	customerCertGap    = 15 * time.Minute
 )
 
 var (
@@ -302,8 +303,7 @@ func (a *App) renderCustomer(w http.ResponseWriter, c Customer, view string, dat
 		}
 	}
 	data["View"], data["Customer"], data["PaletteSites"], data["Sites"] = view, c.Username, own, own
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := a.tpl.ExecuteTemplate(w, "layout", data); err != nil {
+	if err := a.writePage(w, data); err != nil {
 		http.Error(w, "This page could not be shown.", http.StatusInternalServerError)
 	}
 }
@@ -345,7 +345,8 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 		case "cache", "usage", "logs":
 		default:
 			tab = "overview"
-			data["Health"] = a.siteHealth(site)
+			health := a.siteHealth(site)
+			data["Health"], data["Summary"] = health, summarize(site, health, a.siteAnswer(site))
 		}
 		data["Tab"] = tab
 		a.renderCustomer(w, c, "c-site", data)
@@ -377,6 +378,10 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 		http.Error(w, "This website is not in your account.", http.StatusForbidden)
 		return
 	}
+	if !site.Enabled {
+		http.Error(w, "This website is suspended. Ask your hosting provider.", http.StatusForbidden)
+		return
+	}
 	who := site.Domain + " by " + c.Username
 	finish := func(tab, okMsg string, err error) {
 		status := "success"
@@ -389,6 +394,12 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 	}
 	switch r.URL.Path + " " + action {
 	case "/site-action cache-on", "/site-action cache-off", "/site-action refresh-vhost":
+		defer a.lockConfig()()
+		a.cache.invalidate("sites")
+		if site, ok = a.customerSite(c, site.Domain); !ok || !site.Enabled {
+			http.Error(w, "This website is not available.", http.StatusForbidden)
+			return
+		}
 		tab, msg, cache := "cache", "Page cache is on.", true
 		switch action {
 		case "cache-off":
@@ -403,6 +414,15 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			err = errors.New("the setting was not changed. Ask your hosting provider for help")
 		}
 		finish(tab, msg, err)
+	case "/site-action purge-cache":
+		msg, err := a.purgeSiteCache(site)
+		if err != nil {
+			a.audit("customer.site.purge", "failure", who+": "+err.Error())
+			err = errors.New("the cache was not cleared. Ask your hosting provider for help")
+		} else {
+			msg = "Cache cleared."
+		}
+		finish("cache", msg, err)
 	case "/ssl issue":
 		if site.SSL {
 			finish("ssl", "HTTPS is already on.", nil) // repeats use up Let's Encrypt's limit
@@ -412,7 +432,13 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			finish("ssl", "", errors.New("your hosting provider has to set up HTTPS on this server first"))
 			return
 		}
-		res := a.issueCert(site.Domain, "")
+		// Every refusal counts towards a limit that all websites here share.
+		if last := sslResultFor(site.Domain); last != nil && !last.OK && time.Since(last.When) < customerCertGap {
+			finish("ssl", "", errors.New("the last try failed a moment ago. Fix what it says, wait 15 minutes, then try again"))
+			return
+		}
+		var res SSLResult
+		a.withConfigLock(func() { res = a.issueCert(site.Domain, "") })
 		a.cache.invalidate("certs", "sites")
 		setSSLResult(res)
 		status := "success"
@@ -434,7 +460,7 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			return
 		}
 		if a.backupPolicy(site.Domain).Destination != "" {
-			go func() { _, _ = a.offsiteCopy(site.Domain, path) }()
+			a.copyOffsite(site.Domain, path)
 		}
 		finish("backups", "Backup created.", nil)
 	default:
