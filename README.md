@@ -27,7 +27,7 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.21.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.22.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -44,6 +44,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 - [Protection against hackers](#protection-against-hackers)
 - [SFTP and FTP](#sftp-and-ftp)
 - [Server Doctor](#server-doctor)
+- [Alerts](#alerts)
 - [Site Doctor](#site-doctor)
 - [Cloudflare](#cloudflare)
 - [Backups](#backups)
@@ -62,6 +63,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Security setup | Nine steps with what is already done on your server |
 | Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk |
+| Alerts | A message by Telegram or email when something needs you. Off until you set it up |
 | Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
 | Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
 | Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive |
@@ -420,7 +422,35 @@ starting, it puts back the last good settings of that website and keeps yours in
 It never touches the files and databases of websites, the firewall, old log files,
 or a service that somebody stopped on purpose. After three failed attempts it
 waits an hour. Every repair is listed on the page and in the audit log. It cannot repair
-broken hardware or a server that is too small, and it sends nothing anywhere.
+broken hardware or a server that is too small. It sends nothing anywhere, unless you set up [alerts](#alerts).
+
+## Alerts
+
+**Alerts** writes to you by Telegram or email when something needs a person. It is
+off until you set it up.
+
+It writes when
+
+- a service has stopped or does not answer, and could not be repaired
+- the disk is almost full, or the memory ran out
+- a backup failed, was not copied off the server, or was not made for days
+- a certificate was not renewed
+- a problem was repaired, or is gone
+
+A problem is told after about two minutes, and then once a day until it is gone.
+There are at most 6 messages in an hour. Problems with services need **Server
+Doctor** in the mode Automatic or Ask first.
+
+**Telegram** is the easier way. Make a bot with `@BotFather`, paste its token, and
+press **Start** in the bot. **Email** goes through a mail account of yours, always
+over an encrypted connection (port 587, 465 or 2525). Many hosting companies block
+the first two ports.
+
+A message holds the name of the server, names of websites and what is wrong. The
+password and the token stay in `/etc/hostq/alerts.json`, which only root can read.
+
+If the whole server is off, it cannot write. For that, use a service that opens
+your website from outside.
 
 ## Site Doctor
 

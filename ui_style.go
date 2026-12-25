@@ -22,6 +22,7 @@ var toolIcons = map[string]string{
 	"domains":   `<circle class="o" cx="12" cy="12" r="10"/><path class="l" d="M2.6 12h18.8M12 2.4c5 5.6 5 13.6 0 19.2M12 2.4c-5 5.6-5 13.6 0 19.2"/>`,
 	"cache":     `<circle class="o" cx="12" cy="12" r="10"/><path d="M13.4 3.6 6.4 13.4h4.5l-.9 7 7.4-10.2h-4.7z"/>`,
 	"doctor":    `<rect class="o" x="2.5" y="3.5" width="19" height="17" rx="2.5"/><path class="l" d="M2.8 12.2h4.6l2.2-5 4 10 2.3-5h5.3"/>`,
+	"alerts":    `<rect class="o" x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path class="l" d="m4.5 8 7.5 5.4L19.5 8"/>`,
 	"adverts":   `<path class="o" d="M9.5 7.2 20 2.8v16.4L9.5 14.8z"/><path d="M4.6 7.2h4.9v7.6H4.6A2.6 2.6 0 0 1 2 12.2V9.8a2.6 2.6 0 0 1 2.6-2.6zM5.4 16.2h3.4l1 4.6a.9.9 0 0 1-.9 1.1H7.4a.9.9 0 0 1-.9-.7z"/>`,
 	"usage":     `<rect class="o" x="2.5" y="3" width="19" height="18" rx="2"/><path class="l" d="M5.8 15.4 10 10.6l3.4 3.2 4.8-5.6"/>`,
 	"logs":      `<path class="o" d="M4.5 3.8A1.8 1.8 0 0 1 6.3 2h8.2l5 5v13.2a1.8 1.8 0 0 1-1.8 1.8H6.3a1.8 1.8 0 0 1-1.8-1.8z"/><path d="M14.5 2l5 5h-3.6a1.4 1.4 0 0 1-1.4-1.4z"/><path class="l" d="M8 11.5h8M8 15h8M8 18.4h4.6" style="stroke-width:1.7"/>`,

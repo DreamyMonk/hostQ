@@ -67,6 +67,8 @@ It contacts other servers only for something you asked for:
 | You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer |
 | You request a certificate, and when it renews | Let's Encrypt |
 | You set up a backup destination | That storage service |
+| You connect a website to Cloudflare | Cloudflare, for that website |
+| You set up alerts | Telegram or your mail server, with the name of the server, names of websites and what is wrong |
 
 GitHub and the others see your server's IP address then, as with any download.
 WordPress and its plugins, the operating system and Certbot have their own rules

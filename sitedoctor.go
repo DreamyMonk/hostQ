@@ -31,6 +31,7 @@ type DoctorCheck struct {
 	Detail string // the technical part
 	Fixes  []DoctorFix
 	Server bool // about the server, not this website
+	Tell   string // a stable name, if it is worth an alert
 }
 
 type DoctorReport struct {

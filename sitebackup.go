@@ -29,6 +29,9 @@ func (a *App) backupBase(root string) string {
 // createSiteBackup saves a website. Visitors go first, so it may take longer.
 func (a *App) createSiteBackup(site Site) (path string, err error) {
 	gently(func() { path, err = a.makeSiteBackup(site) })
+	if err == nil {
+		a.noteBackup(site.Domain, nil)
+	}
 	return path, err
 }
 
@@ -495,6 +498,21 @@ func backupDue(policy BackupPolicy, now time.Time) bool {
 	return last.Before(planned)
 }
 
+// noteBackup keeps the reason of a failure until a backup succeeds. The alerts
+// of the panel read it: scheduled backups run in a process of their own.
+func (a *App) noteBackup(domain string, err error) {
+	why := ""
+	if err != nil {
+		why = tailCut(err.Error(), 400)
+	}
+	backupPolicyMu.Lock()
+	defer backupPolicyMu.Unlock()
+	if p := a.backupPolicy(domain); p.LastErr != why {
+		p.LastErr = why
+		_ = a.saveBackupPolicy(p)
+	}
+}
+
 func (a *App) runScheduledBackups() error {
 	// The timer starts this every hour; a long run must not be started twice.
 	release, ok := a.tryLock("backups.lock")
@@ -516,6 +534,7 @@ func (a *App) runScheduledBackups() error {
 		if err != nil {
 			fmt.Printf("%s: backup failed: %v\n", site.Domain, err)
 			a.audit("backup.auto", "failure", site.Domain+": "+err.Error())
+			a.noteBackup(site.Domain, err)
 			continue
 		}
 		backupPolicyMu.Lock()

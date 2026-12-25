@@ -29,7 +29,7 @@ func TestReleaseSignature(t *testing.T) {
 	put(t, filepath.Join(dir, "updater"), strings.TrimSuffix(strings.TrimSpace(updater), "main \"$@\"\nexit 0"))
 	put(t, filepath.Join(dir, "sign.sh"), strings.ReplaceAll(readRepoFile(t, "scripts", "sign-release.sh"), "\r\n", "\n"))
 	put(t, filepath.Join(dir, "test.sh"), `set -eu
-D="$1"; cd "$D"; export HOSTQ_RELEASE_KEY="$D/key" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+D="$1"; cd "$D"; export HOSTQ_RELEASE_KEY="$D/key" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOSTQ_KEYGEN=ssh-keygen # that of Windows wants a protected folder
 ssh-keygen -q -t ed25519 -N "" -C x -f key; ssh-keygen -q -t ed25519 -N "" -C x -f other
 mkdir -p r/scripts; cd r; git init -q .; git config user.name x; git config user.email x@example.com; git config core.autocrlf true
 printf 'var panelVersion = "v1.1.0"\r\n' > version.go; echo hi > "a file.txt"; printf 'RELEASE* -text\n' > .gitattributes

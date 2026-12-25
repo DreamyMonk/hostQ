@@ -26,7 +26,8 @@ import (
 //
 // It never changes the files or databases of a website, the firewall, or a
 // service that somebody stopped or turned off on purpose. Everything it does is
-// in the list on its page and in the activity log. Nothing leaves this server.
+// in the list on its page and in the activity log. It sends
+// nothing itself. alerts.go does, if somebody sets that up.
 
 const (
 	healTries   = 3  // failed attempts in an hour, then it needs a person
@@ -521,10 +522,10 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 	switch {
 	case disk >= diskFull:
 		add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("The disk is %d%% full", disk), Text: "The database and WordPress stop working when no space is left. Delete old backups or files, or get a larger disk.",
-			Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers", Primary: true}, {Link: "/sites", Label: "See the largest websites"}}})
+			Tell: "disk", Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers", Primary: true}, {Link: "/sites", Label: "See the largest websites"}}})
 	case disk >= diskHigh:
 		add(DoctorCheck{Level: "warn", Title: fmt.Sprintf("The disk is %d%% full", disk), Text: "There is still room, but not much.",
-			Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers"}}})
+			Tell: "disk", Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers"}}})
 	default:
 		good("Enough disk space")
 	}
@@ -541,7 +542,7 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 	}
 	if len(lostFolders) > 0 {
 		add(DoctorCheck{Level: "bad", Title: "Folders of the system are missing or closed", Text: "Without them, the web server or PHP does not start.", Detail: strings.Join(lostFolders, "\n"),
-			Fixes: askTo("folders")})
+			Tell: "folders", Fixes: askTo("folders")})
 	}
 
 	units := unitDetails(watchedUnits())
@@ -556,7 +557,7 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 				running++
 				continue
 			}
-			c := DoctorCheck{Level: "bad", Title: title + " has stopped", Text: u.why() + " " + stoppedMeans(name), Fixes: askTo(name)}
+			c := DoctorCheck{Level: "bad", Title: title + " has stopped", Text: u.why() + " " + stoppedMeans(name), Tell: "service " + name, Fixes: askTo(name)}
 			if err := testServiceConfig(name); err != nil {
 				c.Detail = err.Error()
 			}
@@ -579,7 +580,7 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 			continue
 		}
 		add(DoctorCheck{Level: "bad", Title: "Websites cannot reach PHP " + version, Text: "Visitors see \"502 Bad Gateway\".", Detail: strings.Join(domains, "\n"),
-			Fixes: askTo("socket " + version)})
+			Tell: "socket " + version, Fixes: askTo("socket " + version)})
 	}
 
 	if thorough {
@@ -656,7 +657,7 @@ func (a *App) checkAnswers(r *DoctorReport, units map[string]unitState, may perm
 		}) {
 			healing.silent = time.Time{}
 		} else {
-			add(DoctorCheck{Level: "bad", Title: "Nginx is running but does not answer", Text: "No website can be opened.", Fixes: askTo("nginx answers")})
+			add(DoctorCheck{Level: "bad", Title: "Nginx is running but does not answer", Text: "No website can be opened.", Tell: "nginx answers", Fixes: askTo("nginx answers")})
 		}
 	}
 	if units["mariadb"].Active != "active" {
@@ -666,7 +667,7 @@ func (a *App) checkAnswers(r *DoctorReport, units map[string]unitState, may perm
 	} else if tooLong(&healing.db, now) {
 		// It may be in the middle of long work, and a restart would undo that.
 		add(DoctorCheck{Level: "bad", Title: "The database is running but does not answer", Text: "It may be working on something large. If this does not end, restart it.", Detail: tailCut(err.Error(), 400),
-			Fixes: []DoctorFix{{Action: "start", Value: "mariadb", Label: "Restart the database", Confirm: "Restart the database? Websites cannot use it for some seconds, and work that is still running is undone."}}})
+			Tell: "mariadb answers", Fixes: []DoctorFix{{Action: "start", Value: "mariadb", Label: "Restart the database", Confirm: "Restart the database? Websites cannot use it for some seconds, and work that is still running is undone."}}})
 	}
 }
 
@@ -676,7 +677,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 	good := func(title string) { add(DoctorCheck{Level: "ok", Title: title}) }
 	if units["nginx"].Active == "active" {
 		if _, err := tuneRun("nginx", "-t"); err != nil {
-			c := DoctorCheck{Level: "bad", Title: "The settings of Nginx have a mistake", Text: "Websites stay online with the old settings. After a restart of the server they would be offline.", Detail: tailCut(err.Error(), 600)}
+			c := DoctorCheck{Level: "bad", Title: "The settings of Nginx have a mistake", Text: "Websites stay online with the old settings. After a restart of the server they would be offline.", Tell: "nginx settings", Detail: tailCut(err.Error(), 600)}
 			if a.brokenSite(err.Error()) != "" {
 				c.Fixes = []DoctorFix{{Action: "nginx", Label: "Use the last working settings", Primary: true, Confirm: "Put back the last settings that worked? Yours are kept in a file, and you see its name afterwards."}}
 			}
@@ -696,7 +697,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 			}
 		}
 		if len(late) > 0 {
-			add(DoctorCheck{Level: "warn", Title: "Certificates were not renewed", Text: "Browsers will warn your visitors. Usually the domain no longer points to this server.", Detail: strings.Join(late, "\n"), Fixes: []DoctorFix{{Link: "/ssl", Label: "Open Certificates", Primary: true}}})
+			add(DoctorCheck{Level: "warn", Title: "Certificates were not renewed", Text: "Browsers will warn your visitors. Usually the domain no longer points to this server.", Tell: "certificates", Detail: strings.Join(late, "\n"), Fixes: []DoctorFix{{Link: "/ssl", Label: "Open Certificates", Primary: true}}})
 		}
 	} else {
 		good("No certificate is about to end")
@@ -715,7 +716,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 	}
 	if out, err := tuneRun("journalctl", "-k", "--since", "-24h", "--no-pager", "-o", "cat", "-g", "Out of memory: Killed process", "-n", "20"); err == nil {
 		if n := strings.Count(out, "Killed process"); n > 0 {
-			add(DoctorCheck{Level: "warn", Title: "The memory ran out in the last 24 hours", Text: "The system had to end programs. Tuning divides the memory better; if it happens often, the server is too small.", Detail: tailCut(out, 600), Fixes: []DoctorFix{{Link: "/performance", Label: "Open Performance"}}})
+			add(DoctorCheck{Level: "warn", Title: "The memory ran out in the last 24 hours", Text: "The system had to end programs. Tuning divides the memory better; if it happens often, the server is too small.", Tell: "memory", Detail: tailCut(out, 600), Fixes: []DoctorFix{{Link: "/performance", Label: "Open Performance"}}})
 		}
 	}
 }
@@ -772,7 +773,7 @@ func (a *App) serverDoctor(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/server-doctor?output="+queryEscape(msg), http.StatusSeeOther)
 		return
 	}
-	data := map[string]any{"Title": "Server Doctor", "Heal": a.loadHeal(), "DiskFull": diskFull, "Tries": healTries}
+	data := map[string]any{"Title": "Server Doctor", "Heal": a.loadHeal(), "DiskFull": diskFull, "Tries": healTries, "Alerts": a.loadAlerts().On(), "AlertsBad": a.alertsBroken()}
 	if rep, ok := healing.report.Load().(DoctorReport); ok && !rep.When.IsZero() {
 		data["Report"] = rep
 	}
@@ -874,6 +875,9 @@ func (a *App) serverTrouble(now time.Time) (bad []DoctorCheck, repaired []Repair
 				bad = append(bad, c)
 			}
 		}
+	}
+	if why := a.alertsBroken(); why != "" {
+		bad = append(bad, DoctorCheck{Level: "bad", Title: "Alerts do not reach you", Text: why})
 	}
 	for _, rep := range a.loadHeal().List {
 		if rep.OK && now.Sub(rep.When) < 24*time.Hour {

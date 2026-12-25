@@ -21,6 +21,8 @@ const serverDoctorTemplates = `
   <div class="doc-good">{{range .Checks}}{{if eq .Level "ok"}}<span>{{icon "check"}}{{.Title}}</span>{{end}}{{end}}</div>
 </div>{{else}}<div class="pk-box"><div class="pk-box-b muted">{{if eq .Heal.Mode "off"}}Server Doctor is off. Check now looks once and repairs nothing.{{else}}The first look follows within a minute.{{end}}</div></div>{{end}}
 
+<div class="pk-alert {{if .AlertsBad}}bad{{else}}info{{end}}">{{icon "mail"}}<div class="grow">{{if .AlertsBad}}<b>Alerts do not reach you.</b> {{.AlertsBad}}{{else if .Alerts}}<b>Alerts are on.</b> hostQ writes to you when something needs you.{{else}}<b>Not here every day?</b> hostQ can write to you by email or Telegram when something needs you.{{end}}</div><a class="btn" href="/alerts">{{if .Alerts}}Change{{else}}Set up alerts{{end}}</a></div>
+
 <div class="pk-box"><div class="pk-box-h">What was repaired</div>
   {{if .Heal.List}}<table><tbody>{{range .Heal.List}}<tr><td style="white-space:nowrap" class="muted">{{.When.Format "Jan 2, 15:04"}}</td><td><b>{{.What}}</b>{{if .Note}}<div class="muted">{{.Note}}</div>{{end}}</td><td class="right-col">{{if .OK}}<span class="ok">Repaired</span>{{else}}<span class="bad">Failed</span>{{end}}</td></tr>{{end}}</tbody></table>
   {{else}}<div class="pk-box-b muted">Nothing yet. That is good news.</div>{{end}}</div>

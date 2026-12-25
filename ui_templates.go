@@ -50,6 +50,7 @@ var lucideIcons = map[string]string{
 	"play":       svg(`<polygon points="5 3 19 12 5 21 5 3"/>`),
 	"stop":       svg(`<rect x="6" y="6" width="12" height="12" rx="1"/>`),
 	"terminal":   svg(`<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>`),
+	"mail":       svg(`<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>`),
 	"box":        svg(`<path d="M21 16V8l-9-5-9 5v8l9 5z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>`),
 	"hardDrive":  svg(`<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/>`),
 	"doctor":     svg(`<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>`),
@@ -144,6 +145,7 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}
       {{else if eq .View "performance"}}{{template "performance" .}}
       {{else if eq .View "serverdoctor"}}{{template "serverdoctor" .}}
+      {{else if eq .View "alerts"}}{{template "alerts" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
       {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
@@ -182,6 +184,7 @@ const layoutTemplate = styleTemplates + `
   <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
   <a data-cat="Pages" data-icon="bar" href="/monitoring">Monitoring</a>
   <a data-cat="Pages" data-icon="doctor" href="/server-doctor">Server Doctor (repairs the server)</a>
+  <a data-cat="Pages" data-icon="mail" href="/alerts">Alerts (email and Telegram)</a>
   <a data-cat="Pages" data-icon="cpu" href="/performance">Performance (memory and tuning)</a>
   <a data-cat="Pages" data-icon="folder" href="/files?path=/">File manager</a>
   <a data-cat="Pages" data-icon="server" href="/services">Services</a>

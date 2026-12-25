@@ -3,6 +3,9 @@ package main
 // The slides of What's new, and the pages of both sliders. See welcome.go.
 
 var newsSlides = []NewsSlide{
+	{Icon: "alerts", Title: "hostQ writes to you when something is wrong", Text: "You no longer have to open the panel to find out that a backup failed or the disk is full.",
+		Points: []string{"By Telegram or email, set up in a few minutes", "Off until you turn it on", "Also notices backups that were never made", "At most 6 messages in an hour"},
+		Href:   "/alerts", Button: "Set up alerts"},
 	{Icon: "doctor", Title: "The server repairs itself", Text: "Server Doctor looks every minute whether the web server, PHP and the database are working.",
 		Points: []string{"Automatic: starts again what crashed, and clears a full disk", "Ask first: shows the problem and waits for you", "Off: does not look at all", "It never touches the files and databases of your websites"},
 		Href:   "/server-doctor", Button: "Choose how it works"},

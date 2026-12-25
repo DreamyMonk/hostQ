@@ -143,6 +143,7 @@ type BackupPolicy struct {
 	Hour      int    `json:"hour"`
 	MaxLoad   string `json:"maxLoad"`
 	LastRun   string `json:"lastRun"`
+	LastErr   string `json:"lastErr,omitempty"` // why the last one failed
 	// Off-site copy (offsite.go). Destination is a BackupDest ID; empty = local only.
 	Destination   string `json:"destination,omitempty"`
 	RemoteKeep    int    `json:"remoteKeep,omitempty"`

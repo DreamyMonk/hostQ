@@ -27,5 +27,10 @@ grep -qF "SIGNER=\"$PUBLIC\"" scripts/hostq-update.sh || { echo "Servers do not 
   done
 } > RELEASE
 rm -f RELEASE.sig
-ssh-keygen -Y sign -f "$KEY" -n hostq-release RELEASE
+# The one of Git Bash cannot ask for the password in every window. That of
+# Windows can.
+KEYGEN="${HOSTQ_KEYGEN:-/c/Windows/System32/OpenSSH/ssh-keygen.exe}"
+command -v "$KEYGEN" >/dev/null || KEYGEN=ssh-keygen
+"$KEYGEN" -Y sign -f "$KEY" -n hostq-release RELEASE
+[[ -s RELEASE.sig ]] || { echo "Nothing was signed." >&2; exit 1; }
 echo "Signed $(($(wc -l < RELEASE) - 1)) files for $TAG. Now commit RELEASE and RELEASE.sig."
