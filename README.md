@@ -454,7 +454,8 @@ without HTTPS. Plugins and shops make pages slower. How to repeat it:
 
 **[Compared with CloudPanel, HestiaCP and CyberPanel](docs/COMPARISON.md):** hostQ is
 fastest when PHP makes the page and keeps the most memory free under load. CyberPanel is
-fastest at stored pages, and HestiaCP needs the least memory at rest.
+fastest at stored pages, and HestiaCP needs the least memory at rest. All four
+servers were of the same kind, in Bangalore, India.
 
 ## Commands
 

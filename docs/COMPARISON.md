@@ -1,7 +1,22 @@
-# hostQ, CloudPanel, HestiaCP and CyberPanel compared
+# Test report: hostQ, CloudPanel, HestiaCP and CyberPanel
 
-Pages per second on the same small server, with the same WordPress website. **Bold** is
-best; values within 10% (memory: 5%) count as equal.
+How fast is the same WordPress website on the same small server under four hosting
+panels?
+
+| | |
+|---|---|
+| **Date** | 25 December 2026, 08:49 to 09:30 UTC |
+| **Place** | DigitalOcean, Bangalore, India (data centre BLR1) |
+| **Servers** | Four of the same kind, one for each panel: 1 shared vCPU, 1 GB of RAM |
+| **Website** | WordPress 7.2 with 30 posts, over HTTPS |
+| **Amount** | 6 rounds, 1,567,061 requests, none with an error page |
+| **Made by** | The hostQ project itself. This is not an independent test |
+
+## 1. Result
+
+Pages per second, corrected for the speed of the processor
+([why](#how-the-numbers-were-made)). **Bold** is best; values within 10% (memory: 5%)
+count as equal.
 
 | | hostQ | CloudPanel | HestiaCP | CyberPanel |
 |---|---|---|---|---|
@@ -20,45 +35,92 @@ best; values within 10% (memory: 5%) count as equal.
 ¹ CloudPanel also reached about 1,300, until this small server had no room left for new
 connections. Then it dropped visitors. A larger server has more room.
 
-**In short**
+**What this means**
 
 - **hostQ** is fastest where PHP makes the page, level with CloudPanel for a single
   visitor, and keeps the most memory free under load.
 - **CyberPanel** is fastest at stored pages and files. hostQ comes second; without the
-  correction explained below, the two are about equal. Both are far faster there than a
-  small website needs.
+  correction, the two are about equal. Both are far faster there than a small website
+  needs.
 - **HestiaCP** needs the least memory at rest.
 - **CloudPanel** is meant for servers with 2 GB of RAM or more.
 
-## How it was measured
+## 2. The servers
 
-- **The hostQ project made these tests itself**, and hostQ was improved with tests like
-  these. The other panels were used as their installers set them up, with their own page
-  cache switched on for stored pages.
-- **Servers:** four of the same kind in the same city on 25 December 2026: 1 shared
-  vCPU, 1 GB of RAM (961 MB usable), Ubuntu 24.04.
-- **Website:** WordPress 7.2, 30 posts, 5 pages, PHP 8.4, HTTPS. The front page had the
-  same size on all four.
-- **Load:** 6 rounds, always over the network from one of the other three servers,
-  which took turns. The numbers are medians.
-- **Corrected for the processor:** shared processors are not equally fast. Before and
-  after each test, the tested server made the same page with the same PHP program, and
-  the result was corrected by that speed. For stored pages this is only an estimate.
-- **Memory:** five quiet minutes after a restart.
-- 1,567,061 requests in total, none with an error page.
+All four were rented for testing at the same provider, in the same data centre.
 
-| Panel | Version |
+| | hostQ | CloudPanel | HestiaCP | CyberPanel |
+|---|---|---|---|---|
+| Place | Bangalore | Bangalore | Bangalore | Bangalore |
+| Processor | 1 shared vCPU, 2.0 GHz | the same | the same | the same |
+| Memory, usable | 961 MB | 961 MB | 961 MB | 961 MB |
+| Disk | 25 GB SSD | 25 GB SSD | 25 GB SSD | 25 GB SSD |
+| System | Ubuntu 24.04.5 | Ubuntu 24.04.5 | Ubuntu 24.04.5 | Ubuntu 24.04.5 |
+| Swap | 2 GB | 2 GB | 1 GB | 1 GB |
+| Most swap used in the tests | 0 MB | 303 MB | 0 MB | 0 MB |
+| Speed of the processor ² | 92% | 95% | 100% | 78% |
+
+² Shared processors are not equally fast, even in servers of the same kind. This is how
+fast each one ran the same PHP program, compared with the fastest of the four.
+
+## 3. The software
+
+| | hostQ | CloudPanel | HestiaCP | CyberPanel |
+|---|---|---|---|---|
+| Panel | code of v0.20.0 (beta) | 2.5.4 | 1.10.11 | 3.0 build 22 |
+| Web server | Nginx 1.24.0 | Nginx 1.30.9 | Nginx 1.31.11 | OpenLiteSpeed 2.5.8 |
+| Page cache | Nginx | Varnish 7.5.0 | Nginx | LiteSpeed Cache plugin |
+| PHP | 8.4.28 | 8.4.29 | 8.4.29 | 8.4.29 |
+| MariaDB | 12.3.4 | 10.11.14 | 12.3.4 | 10.11.20 |
+| Installed | as usual | as usual | without Apache, mail, DNS and FTP | minimal mode |
+
+The panels were used as their installers set them up. Only their own page cache was
+switched on for the stored pages, and off for the PHP pages. Two of them use a small
+WordPress plugin for that: hostQ its own, CyberPanel the one of LiteSpeed. The installer of
+hostQ also divides the memory between PHP, the database and Nginx. On the hostQ server
+there were three small test websites and a copy of the tested one.
+
+**The website** was the same everywhere: WordPress 7.2 with 30 posts, 5 pages and the two
+plugins that come with it, both off. The front page had the same size on all four, about
+140 KB before compression.
+
+## 4. How it was tested
+
+| Time (UTC) | Step |
 |---|---|
-| hostQ | beta of 25 December 2026, Nginx, MariaDB 12.3. Three more small test websites and a copy of the tested one were on this server |
-| CloudPanel | 2.5.4, Nginx with Varnish 7.5, MariaDB 10.11 |
-| HestiaCP | 1.10.11, Nginx without Apache, MariaDB 12.3, installed without mail, DNS and FTP |
-| CyberPanel | 3.0 build 22, OpenLiteSpeed, MariaDB 10.11, minimal mode, LiteSpeed Cache plugin for stored pages |
+| 08:43 | All four servers restarted |
+| 5 quiet minutes later | Memory at rest measured |
+| 08:49 to 09:03 | Stored pages and the script file, 6 rounds |
+| 09:18 to 09:30 | PHP pages, 6 rounds |
 
-**Not measured:** mail, DNS, backups, security, ease of use, larger servers, HTTP/3.
-HestiaCP and CyberPanel can run mail and DNS, which hostQ does not offer.
+- **Where the visitors came from:** always from one of the other three servers, in turn,
+  so every panel was tested by all three. They are about 0.5 to 1 millisecond apart.
+  Real visitors are further away, which adds the same time for every panel.
+- **What one test was:** the program `wrk` opened 1 to 200 connections and asked for the
+  page again and again for 6 to 12 seconds.
+
+### How the numbers were made
+
+- Each number is the median of six rounds.
+- **Corrected for the processor:** before and after each test, the tested server ran the
+  same PHP program, and the result was corrected by that speed. For stored pages this is
+  only an estimate, because PHP has little to do with them.
+- The numbers without the correction are [at the end](#6-all-numbers).
+
+## 5. What this test cannot tell
+
+- hostQ was improved with tests like these. Nobody tuned the other panels for them.
+- It is one website on one kind of small server, in one place, on one day. A shop, many
+  plugins or a larger server can give another order.
+- The servers that played the visitors had one processor too. At more than 5,000 pages per
+  second they were busy as well, so small differences there mean little.
+- **Not measured:** mail, DNS, backups, security, ease of use, HTTP/3. HestiaCP and
+  CyberPanel can run mail and DNS, which hostQ does not offer.
+
+## 6. All numbers
 
 <details>
-<summary>All numbers, also without the correction</summary>
+<summary>Measured, corrected, and the range of the six rounds</summary>
 
 | Test | Panel | Measured | Lowest to highest | Corrected | 99% faster than |
 |---|---|---|---|---|---|
@@ -89,7 +151,9 @@ HestiaCP and CyberPanel can run mail and DNS, which hostQ does not offer.
 
 </details>
 
-To repeat it, run this from another server, with `bench.test` pointing to the tested one:
+## 7. Repeat it
+
+Run this from another server, with `bench.test` pointing to the tested one:
 
 ```bash
 wrk -t1 -c50 -d8s --timeout 30s --latency -H 'Accept-Encoding: gzip' https://bench.test/
