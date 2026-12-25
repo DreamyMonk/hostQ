@@ -323,10 +323,12 @@ func main() {
 	app.refreshDefaultAnswer()
 	ensureRealIP()
 	ensureStaticZip()
+	ensureLoginLimit()
 	app.closeServerFiles()
 
 	go app.runMetrics()
 	go app.watchAttacks()
+	go app.keepLocked()
 	go func() {
 		app.refreshSmartPlugins()
 		app.watchSmart()

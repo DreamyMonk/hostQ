@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"reflect"
 	"strings"
 	"testing"
@@ -138,6 +139,11 @@ func TestStyleSheetsAreCompressedOnce(t *testing.T) {
 	if s = a.renderSite(m, false, false); strings.Count(s, "disable_symlinks if_not_owner") != 2 {
 		t.Error("links can leave the folder of a separated website")
 	}
+	// Only where Nginx does not send the file itself.
+	off := regexp.MustCompile(`(?s)location ~\*? (\S+) \{\n\s+(?:expires \S+;\s+)?disable_symlinks off;.*?(fastcgi_pass|proxy_pass)`).FindAllStringSubmatch(s, -1)
+	if len(off) != 2 || strings.Count(s, "disable_symlinks off;") != 2 {
+		t.Errorf("links are allowed in the wrong places: %q", off)
+	}
 	put(t, a.ownRulesPath("one.com"), "location ~ \\.css$ { expires 1h; }")
 	if s = a.renderSite(m, false, false); strings.Contains(s, "hostq-files") {
 		t.Error("the website's own rules do not win")
@@ -155,7 +161,7 @@ func TestStoredPagesAreCompressedOnce(t *testing.T) {
 	}
 	put(t, staticZipPath, staticZipConf)
 	on := a.renderSite(m, false, false)
-	for _, want := range []string{`fastcgi_param PHP_VALUE "zlib.output_compression=$hostq_zipped";`, `$request_uri$hostq_zipped";`, "wp-content/advanced-cache.php) { set $hostq_zip Off; }", `if ($hostq_skip) { set $hostq_zip Off; }`} {
+	for _, want := range []string{zipRemember, `fastcgi_param PHP_VALUE "zlib.output_compression=$hostq_zipped";`, `$request_uri$hostq_zipped";`, "wp-content/advanced-cache.php) { set $hostq_zip Off; }", `if ($hostq_skip) { set $hostq_zip Off; }`} {
 		if !strings.Contains(on, want) {
 			t.Errorf("missing %s", want)
 		}

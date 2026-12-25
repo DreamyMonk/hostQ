@@ -102,19 +102,35 @@ php_admin_value[opcache.validate_permission] = 1
 	return conf
 }
 
+// poolFor adds the protections of a website to its pool.
+func (a *App) poolFor(m SiteMeta) string {
+	conf := poolConf(m.Domain, m.PHPVersion, m.User, poolWorkers(serverMemMB()), a.loadedExtensions(m)...)
+	if run := m.phpUser(); run != m.User {
+		conf = strings.Replace(conf, "\nuser = "+m.User+"\ngroup = "+m.User+"\n", "\nuser = "+run+"\ngroup = "+run+"\n", 1)
+	}
+	if m.NoPrograms {
+		conf += noProgramsLine
+	}
+	return conf
+}
+
 // ensurePool makes sure that a separated website's user and PHP pool exist
 // before Nginx is sent there.
 func (a *App) ensurePool(m SiteMeta) error {
 	if m.User != siteUserName(m.Domain) || !phpVersionRe.MatchString(m.PHPVersion) {
 		return errors.New("the website's own user is not valid")
 	}
-	if _, ok := lookupRunner(m.User); !ok {
-		if out, err := exec.Command("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", m.User).CombinedOutput(); err != nil {
-			return fmt.Errorf("the website's user could not be made: %w", commandError(out, err))
+	if err := addSystemUser(m.User); err != nil {
+		return err
+	}
+	if _, ok := lookupRunner(m.phpUser()); !ok { // lost with an old server
+		if err := addSystemUser(m.phpUser()); err != nil {
+			return err
 		}
+		relock(siteFolder(a.cfg.WebRoot, m.Domain))
 	}
 	sock := phpSocket(m.PHPVersion, m.User)
-	path, want := poolPath(m.PHPVersion, m.Domain), poolConf(m.Domain, m.PHPVersion, m.User, poolWorkers(serverMemMB()), a.loadedExtensions(m)...)
+	path, want := poolPath(m.PHPVersion, m.Domain), a.poolFor(m)
 	old, err := os.ReadFile(path)
 	if err == nil && string(old) == want && pathTaken(sock) {
 		return nil
@@ -177,6 +193,9 @@ func (a *App) separateSite(site Site, on bool) error {
 	if on == (m.User != "") {
 		return nil
 	}
+	if !on && m.Locked {
+		return errors.New("unlock the code of this website first")
+	}
 	if !on && len(a.fileUsers(site.Domain)) > 0 {
 		return errors.New("delete the SFTP logins of this website first")
 	}
@@ -199,7 +218,7 @@ func (a *App) separateSite(site Site, on bool) error {
 		return errors.New("the website folder is outside the web root")
 	}
 	old := m
-	if m.User = ""; on {
+	if m.User, m.NoPrograms = "", false; on {
 		m.User = siteUserName(site.Domain)
 		if err := a.ensurePool(m); err != nil {
 			a.dropPools(site.Domain, "")
@@ -245,6 +264,7 @@ func (a *App) separateSite(site Site, on bool) error {
 // any more: the next user could get the same number.
 func (a *App) removeSiteUser(domain string) {
 	name := siteUserName(domain)
+	defer dropSystemUser(readerName(domain)) // after the pool that uses it
 	if _, ok := lookupRunner(name); !ok {
 		return
 	}
@@ -386,7 +406,10 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 		}
 	}
 	if name := runnerName(base); name != "" && filepath.Clean(base) == siteTop(base) {
-		return os.Chmod(real, 0750) // still closed for other websites
+		if err := os.Chmod(real, 0750); err != nil { // still closed for other websites
+			return err
+		}
 	}
+	relock(base)
 	return nil
 }

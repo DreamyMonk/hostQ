@@ -144,7 +144,7 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	return err
 }
 
-// refreshPanelVhost rewrites the panel's vhost of releases before v0.17.0,
+// refreshPanelVhost rewrites the panel's vhost of releases before v0.20.0,
 // which gave phpMyAdmin the session cookie.
 func (a *App) refreshPanelVhost() {
 	s := a.loadPanelHostState()

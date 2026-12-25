@@ -32,9 +32,9 @@ hostQ runs as one native service behind Nginx.
 
 ## Websites On One Server
 
-- Site programs (WP-CLI, Composer, Artisan) run as `www-data`, never as root.
+- Site programs (WP-CLI, Composer, Artisan) run as the user of the website, never as root.
 - phpMyAdmin opens through the panel, after sign-in, and never receives the panel's session cookie. Neither the server's bare address nor the websites serve it. Websites made by older releases lose their public `/phpmyadmin` with **Refresh all websites**, or `sudo hostq rebuild`.
-- Websites share the `www-data` user unless you separate them. A hacked website can read the files of the others that share it, including their database passwords. **Advanced > Web server > Give it its own user** separates one. This is new in the beta. Put customers who must not be able to affect each other on separate servers.
+- Every new website has its own user. Websites made before v0.20.0 share `www-data`: a hacked one can read the files of the others that share it, including their database passwords. Separate all of them with the button on **Websites & Domains**. For WordPress websites that you update from hostQ, also turn on **Web server > Lock code**. Put customers who must not be able to affect each other on separate servers.
 - hostQ itself runs as root. Whoever has the admin password controls the server.
 
 ## Web Server And Database
@@ -67,7 +67,7 @@ hostQ runs as one native service behind Nginx.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.16.0
+sudo hostq-update v0.20.0
 ```
 
 ## Validation

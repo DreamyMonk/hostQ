@@ -62,12 +62,14 @@ const staticZipLocation = `    location ~* \.(?:css|js|mjs)$ { expires $hostq_ag
 // staticZipName is the name under which Nginx asks itself for the files.
 func staticZipName(domain string) string { return domain + ".hostq-files" }
 
-// staticZipRules is what a website has instead of staticZipLocation.
+// staticZipRules is what a website has instead of staticZipLocation. It only asks
+// whether the file is there. staticZipServer reads it and checks the links.
 func staticZipRules(domain string) string {
 	return fmt.Sprintf(`    set $hostq_gz "";
     if ($http_accept_encoding ~* "\bgzip\b(?!\s*;\s*q=0)") { set $hostq_gz gzip; }
     location ~* \.(?:css|js|mjs)$ {
         expires $hostq_age;
+        disable_symlinks off;
         try_files $uri /index.php?$query_string;
         proxy_pass http://127.0.0.1:80;
         proxy_pass_request_headers off;

@@ -78,9 +78,10 @@ const wpLoginTime = time.Minute
 
 // wpLoginFile signs one administrator in, once. Its random name is the secret.
 // It deletes itself before it does anything else, and stops working after a minute.
+// In a locked website it cannot; there it makes a folder, which works only once.
 const wpLoginFile = `<?php
 // One-time sign-in made by hostQ.
-if ( ! unlink( __FILE__ ) || time() > %d ) {
+if ( ! ( @unlink( __FILE__ ) || @mkdir( __DIR__ . '/wp-content/uploads/' . basename( __FILE__, '.php' ) ) ) || time() > %d ) {
 	http_response_code( 410 );
 	exit( 'This sign-in link no longer works. Open it again from hostQ.' );
 }
@@ -163,10 +164,10 @@ func (a *App) wpLoginURL(site Site, want string) (string, error) {
 		mask = "022"
 	}
 	// Older files that nobody opened go first.
-	if _, err := asWebShell(root, php, `rm -f -- hostq-login-*.php; umask `+mask+`; set -C; cat > "$1"`, name); err != nil {
+	if _, err := asWebShell(root, php, `rm -f -- hostq-login-*.php; rmdir -- wp-content/uploads/hostq-login-* 2>/dev/null; umask `+mask+`; set -C; cat > "$1"`, name); err != nil {
 		return "", err
 	}
-	time.AfterFunc(2*wpLoginTime, func() { _, _ = asWebShell(root, "", `rm -f -- "$1"`, name) })
+	time.AfterFunc(2*wpLoginTime, func() { _, _ = asWebShell(root, "", `rm -f -- "$1"; rmdir -- "wp-content/uploads/${1%.php}" 2>/dev/null; :`, name) })
 	return strings.TrimRight(u.String(), "/") + "/" + name, nil
 }
 

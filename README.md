@@ -20,7 +20,7 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.16.0` · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.20.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [Install](#install)
@@ -65,11 +65,12 @@ In short, as root on a fresh server:
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch beta --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq && bash install.sh
 ```
 
-This installs the beta. For the last release, use `--branch v0.16.0`.
+This installs the current release, which is a beta. For the older interface without the
+new features, use `--branch v0.16.0`.
 
 ## Apache with Nginx
 
@@ -170,7 +171,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.16.0    # a specific release
+sudo hostq-update v0.20.0    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -289,6 +290,29 @@ Give it its own user** does it for one. Make a backup first. Separate all of the
 one that is still shared can read most files of the others. You can go back on the
 page of each website.
 
+### Protection against hackers
+
+These are on the **Web server** page of each website. None of them made a measurable
+difference to its speed.
+
+| Protection | New websites | Websites from before |
+|---|---|---|
+| **Block programs in uploads**: a PHP file among the pictures does not run | On | On after **Refresh all websites** |
+| **Slow down password guessing**: WordPress accepts ten logins at once from one address, then one every ten seconds | On | On after **Refresh all websites** |
+| **Starting other programs**: the website's PHP cannot run commands on the server | Blocked | Allowed until you press **Block** |
+| **Lock code**: the website can read its code but not change it (WordPress only) | Off | Off |
+
+**Lock code** lets the website write only to its uploads and stored pages. Update plugins
+and themes in hostQ or over SFTP meanwhile; inside WordPress that is switched off.
+hostQ starts the automatic updates of WordPress twice a day. A plugin that saves files in
+another folder of its own cannot do that while the code is locked: unlock it if
+something stops working.
+
+**What this cannot do:** a website has to read its own database, so somebody who takes
+it over can read that data too. Blocking programs is one more hurdle, not a wall. Keep
+WordPress and its plugins up to date, use strong passwords, and keep backups outside
+the server.
+
 ## SFTP and FTP
 
 Open a website and choose **SFTP & FTP** to make a login for FileZilla, WinSCP or
@@ -370,16 +394,16 @@ Ubuntu 24.04, PHP 8.4 and MariaDB 12.3. WordPress had its standard theme and 30 
 
 | What visitors ask for | Pages per second | Half were faster than |
 |---|---|---|
-| WordPress, page cache on, 50 at once | 6,221 | 7 ms |
-| WordPress, page cache on, 200 at once | 5,237 | 34 ms |
-| WordPress, page cache off, 1 at a time | 8.1 | 115 ms |
-| WordPress, page cache off, 10 at once | 7.0 | 1.4 s |
+| WordPress, page cache on, 50 at once | 5,720 | 8 ms |
+| WordPress, page cache on, 200 at once | 6,090 | 29 ms |
+| WordPress, page cache off, 1 at a time | 8.0 | 116 ms |
+| WordPress, page cache off, 10 at once | 7.4 | 1.3 s |
 | Five WordPress websites, page cache off, 10 at once * | 7.1 | 1.4 s |
 | Laravel start page, 5 at once * | 64 | 74 ms |
 
 | Memory | |
 |---|---|
-| Free at rest, of 961 MB | about 500 MB |
+| Free at rest, of 961 MB | about 470 MB |
 | hostQ itself | about 21 MB |
 | Lowest free memory in these tests | 268 MB |
 
@@ -388,9 +412,9 @@ another server over HTTPS with gzip; in the lines with * it came from the same s
 without HTTPS. Plugins and shops make pages slower. How to repeat it:
 [Performance and memory](docs/PERFORMANCE.md#measure-it).
 
-**[Compared with CloudPanel, HestiaCP and CyberPanel](docs/COMPARISON.md):** hostQ makes
-WordPress pages fastest, CyberPanel serves stored pages fastest, and HestiaCP needs the
-least memory.
+**[Compared with CloudPanel, HestiaCP and CyberPanel](docs/COMPARISON.md):** hostQ is
+fastest when PHP makes the page and keeps the most memory free under load. CyberPanel is
+fastest at stored pages, and HestiaCP needs the least memory at rest.
 
 ## Commands
 
@@ -476,7 +500,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
 | Customers | `customers.go`, `customers_ui.go`, `customertools.go`, `customersite.go`, `limits.go` |
 | Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `wpcron.go`, `webp.go`, `brandicons.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `cachefill.go`, `smartcache.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `guard.go`, `codelock.go`, `assets/hostq-lock.php`, `cachefill.go`, `smartcache.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
 | Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
 | SFTP and FTP | `fileusers.go`, `fileusers_ui.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `cloudflare_ui.go`, `realip.go` |

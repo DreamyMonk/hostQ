@@ -804,7 +804,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "6"
+const siteConfigVersion = "7"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -927,6 +927,13 @@ const zipRules = `    set $hostq_zip Off;
     if ($hostq_skip) { set $hostq_zip Off; }
 `
 
+// zipRemember keeps the answers to the questions in zipRules for one second, also
+// "there is no such file". Nginx would look for it at every visit. A page that is
+// compressed too much in that second is not used any longer: its key is another one.
+const zipRemember = `    open_file_cache_errors on;
+    open_file_cache_valid 1s;
+`
+
 // storeCompressed lets PHP compress a page that is going to be stored. Nginx would
 // compress it again for every visitor, which takes most of the time that a stored
 // page costs. PHP leaves out pages that name their own length, such as downloads.
@@ -1007,6 +1014,8 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	}
 	accessLog := limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	accessLog += dotRule
+	web := a.loadWebRules(domain)
+	accessLog += guardRules(m, web, extra+own)
 	if m.User != "" {
 		// Nginx can read every website. A link that this website makes to a file
 		// of another one must therefore not work.
@@ -1024,9 +1033,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		accessLog += cacheRules
 		if zip != "" {
 			accessLog += zipRules
+			if !strings.Contains(extra+own, "open_file_cache") {
+				accessLog += zipRemember
+			}
 		}
 	}
-	web := a.loadWebRules(domain)
 	accessLog += web.nginx(hasSSL)
 	if cache {
 		// A header of its own makes a block forget those of the server.
@@ -1052,15 +1063,21 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 			fileServer = staticZipServer(domain, root, guard)
 		}
 	}
+	links := ""
+	if m.User != "" {
+		// PHP opens the file itself, as the user of the website. Following the whole
+		// path here once more would only make stored pages slower.
+		links = "        disable_symlinks off;\n"
+	}
 	siteBody := fmt.Sprintf(`%s    root %s;
     index index.php index.html;
 %s    location ~ \.php$ {
-        include snippets/fastcgi-php.conf;
+%s        include snippets/fastcgi-php.conf;
         fastcgi_pass unix:%s;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;%s%s
     }
-%s%s`, accessLog, root, defaultLocationSlash, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude, static)
+%s%s`, accessLog, root, defaultLocationSlash, links, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude, static)
 
 	// Apache backend: hand the whole site to the loopback Apache vhost so its
 	// .htaccess rules apply. Nginx proxies everything, keeping TLS and the

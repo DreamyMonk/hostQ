@@ -159,6 +159,10 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 		conf = strings.Replace(conf, "+FollowSymLinks", "+SymLinksIfOwnerMatch", 1)
 	}
 
+	if wp, ok := a.siteWP(Site{Domain: domain, Root: root}); ok && !a.loadWebRules(domain).UploadPHP {
+		conf = guardApache(conf, wp)
+	}
+
 	dir := "/etc/apache2/sites-available"
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err

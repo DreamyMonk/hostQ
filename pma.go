@@ -446,7 +446,7 @@ server {
     }
 }
 `
-	// Releases before v0.17.0 left it open to everybody over plain HTTP.
+	// Releases before v0.20.0 left it open to everybody over plain HTTP.
 	if old, err := os.ReadFile(path); err != nil || strings.Contains(string(old), "hostQ default vhost") && !strings.Contains(string(old), "deny all;") {
 		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 			return err

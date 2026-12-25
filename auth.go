@@ -141,7 +141,7 @@ func (a *App) adminTag() string {
 var panelStarted = time.Now()
 
 // adminSession checks a session that verifySession has already accepted.
-// Sessions of releases before v0.17.0 carry no tag; those made before this
+// Sessions of releases before v0.20.0 carry no tag; those made before this
 // process started stay valid until they run out, which is within a day.
 func (a *App) adminSession(r *http.Request) bool {
 	fields := sessionFields(r)

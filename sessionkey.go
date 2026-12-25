@@ -32,7 +32,7 @@ func isUnsafeSessionSecret(s string) bool {
 // key is created once in <DataDir>/session.key and reused after that.
 func (a *App) ensureSessionSecret() {
 	if !isUnsafeSessionSecret(a.cfg.JWTSecret) {
-		// Installers before v0.17.0 left this file readable by every website.
+		// Installers before v0.20.0 left this file readable by every website.
 		if err := os.Chmod(panelEnvFile, 0600); err != nil && !os.IsNotExist(err) {
 			log.Printf("%s holds the key that signs logins, and others may read it: %v", panelEnvFile, err)
 		}

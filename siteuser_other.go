@@ -42,6 +42,11 @@ func shutFolder(string) bool                  { return true }
 func chownToRunner(string, string)            {}
 func asFileOwner(_ string, fn func()) error   { fn(); return nil }
 func asFolderOwner(_ string, fn func()) error { fn(); return nil }
+func shareFolder(_, _ string) error           { return nil }
+func relock(string)                           {}
+func setCodeLock(string, bool) error          { return errNoWebUser }
+func checkCodeLock(_, _, _ string) error      { return nil }
+func readerOf(string) (siteRunner, bool)      { return siteRunner{}, false }
 func asPanel(fn func())                       { fn() }
 func gently(fn func())                        { fn() }
 func goLast()                                 {}

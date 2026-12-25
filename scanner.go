@@ -110,6 +110,7 @@ func (a *App) runSiteScan(site Site) (report ScanReport) {
 	scanMu.Lock()
 	defer scanMu.Unlock()
 	if a.ownUser(site.Domain) {
+		relock(site.Root) // or folders that somebody hid in the uploads stay closed
 		// With the website's own rights: it could swap a folder for a link while
 		// the scan runs, and its customer reads the report.
 		if err := asFileOwner(site.Root, func() {

@@ -12,7 +12,7 @@ As root:
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch beta --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq
 bash install.sh
 ```
@@ -61,6 +61,9 @@ sudo hostq fingerprint
 4. New websites have their own Linux user and PHP-FPM pool. If **Websites &
    Domains** shows websites that still share `www-data`, make a backup and press
    **Separate them**: a shared website can read most files of the others.
+   Then turn on **Web server > Lock code** for WordPress websites that you update
+   from hostQ, and press **Block** under **Starting other programs** for websites
+   from an older hostQ.
 5. **Backup Storage**: add a destination outside the server, then choose it on
    each website's **Backups** page.
 6. Check the result:
@@ -90,16 +93,11 @@ sudo hostq 2fa-off          # lost phone
 sudo hostq allowlist-off    # wrong address in the allowlist
 ```
 
-**Updating the beta.** Do not use `hostq-update` or the **Updates** page until a
-release newer than v0.16.0 exists: they install published releases, and v0.16.0 is
-older than this beta. To get the newest beta, build it again:
+**Updating.** Open **Updates** in the panel and press the button, or run
+`sudo hostq-update`. Both install published releases only, and only when you ask.
 
-```bash
-cd /opt/hostq && sudo git pull
-sudo go build -trimpath -ldflags="-s -w" -o /tmp/hostq-panel .
-sudo install -m 0755 /tmp/hostq-panel /usr/local/bin/hostq-panel
-sudo systemctl restart hostq-panel
-```
+After an update from v0.16.0 or older, open **Websites & Domains** and press
+**Refresh all websites**. That gives your websites the new speed and protection.
 
 All commands are listed in the [README](../README.md#commands). The production
 checklist is in [SECURITY_PRODUCTION.md](../SECURITY_PRODUCTION.md).

@@ -29,7 +29,7 @@ see the password while you type. That is normal.
 
 ```bash
 apt-get update && apt-get install -y git
-git clone --branch beta --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq && bash install.sh
 ```
 

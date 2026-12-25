@@ -283,6 +283,8 @@ function iniMode(m){
     <p class="muted" style="margin:8px 0 0">To move a whole folder, end both with a star: <span class="mono">/old/*</span> to <span class="mono">/new/*</span>. Another website works too: <span class="mono">https://example.org/</span>. Browsers remember a redirect for a long time.</p></form></div>
 <form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
 <div class="card"><h3>Protection</h3>
+  <label class="pk-check"><input type="checkbox" name="guarduploads" value="1" {{if not .Web.UploadPHP}}checked{{end}}> <span><b>Block programs in uploads</b><br><span class="muted">Uploads are pictures and documents. A PHP file among them is nearly always from a hacker.</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="guardlogins" value="1" {{if not .Web.FreeLogins}}checked{{end}}> <span><b>Slow down password guessing</b><br><span class="muted">WordPress accepts ten logins at once from one address, then one every ten seconds.</span></span></label>
   <label class="pk-check"><input type="checkbox" name="headers" value="1" {{if .Web.Headers}}checked{{end}}> <span><b>Security headers</b><br><span class="muted">Other websites cannot show yours inside a frame, and browsers do not guess file types.</span></span></label>
   <label class="pk-check"><input type="checkbox" name="hsts" value="1" {{if .Web.HSTS}}checked{{end}}> <span><b>Always use HTTPS</b><br><span class="muted">Browsers open the website only with HTTPS for one year, even if you turn this off again.{{if not .Site.SSL}} This starts once HTTPS is on.{{end}}</span></span></label>
   <label class="pk-check"><input type="checkbox" name="noxmlrpc" value="1" {{if .Web.NoXMLRPC}}checked{{end}}> <span><b>Block xmlrpc.php</b><br><span class="muted">Attackers use it to guess WordPress passwords. The WordPress app and Jetpack need it.</span></span></label>
@@ -290,6 +292,7 @@ function iniMode(m){
   <div class="field" style="margin-top:14px"><label for="wr-ips">Blocked visitors</label><textarea class="input mono" id="wr-ips" name="blocked" rows="3" spellcheck="false" placeholder="203.0.113.7">{{range .Web.Blocked}}{{.}}
 {{end}}</textarea><p class="muted" style="margin:6px 0 0">One address or range in each line.{{if .YourIP}} Your own address is <span class="mono">{{.YourIP}}</span>: do not block it.{{end}}</p></div>
   <button class="btn primary" name="action" value="web-save">{{icon "check"}} Save</button></div></form>
+{{template "guardcard" .}}
 <div class="card"><h3>Your own Nginx rules</h3>
   {{if eq .Site.Backend "apache"}}<p class="muted">This website runs on Apache, so these rules rest. Use an <span class="mono">.htaccess</span> file instead.</p>{{end}}
   <p class="muted">hostQ checks every line, and Nginx tests it before it is used. If something is wrong, the old rules stay. You can use <span class="mono">rewrite</span>, <span class="mono">return</span>, <span class="mono">location</span>, <span class="mono">if</span>, <span class="mono">try_files</span>, <span class="mono">add_header</span>, <span class="mono">expires</span>, <span class="mono">error_page</span>, <span class="mono">allow</span> and <span class="mono">deny</span>.</p>

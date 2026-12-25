@@ -34,6 +34,9 @@ type SiteMeta struct {
 	PHPVersion string `json:"php"`
 	Suspended  bool   `json:"suspended,omitempty"`
 	User       string `json:"user,omitempty"` // its own Linux user, see separate.go
+	// Protections, see guard.go and codelock.go.
+	Locked     bool `json:"locked,omitempty"`     // its PHP cannot change the code
+	NoPrograms bool `json:"noPrograms,omitempty"` // its PHP cannot start other programs
 	// Extensions of PHP that only this website loads, see phppolicy.go.
 	Extensions []string `json:"extensions,omitempty"`
 	// Paused: offline because its traffic for this month is used up. The admin can

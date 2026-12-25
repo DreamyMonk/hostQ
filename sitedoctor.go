@@ -458,7 +458,11 @@ func (a *App) doctorReport(site Site) DoctorReport {
 	if owner == "" {
 		owner = "www-data"
 	}
-	if out, err := exec.Command("find", site.Root, "!", "-user", owner, "-print", "-quit").Output(); err == nil {
+	find := []string{site.Root, "!", "-user", owner}
+	if reader, locked := readerOf(site.Root); locked {
+		find = append(find, "!", "-user", reader.Name)
+	}
+	if out, err := exec.Command("find", append(find, "-print", "-quit")...).Output(); err == nil {
 		if f := strings.TrimSpace(string(out)); f != "" {
 			add(DoctorCheck{Level: "warn", Title: "Some files do not belong to the website", Text: "Updates and uploads can fail because of them.", Detail: f,
 				Fixes: []DoctorFix{permissionsFix}})

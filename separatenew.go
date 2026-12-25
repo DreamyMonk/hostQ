@@ -28,6 +28,10 @@ func (a *App) separateNew(domain string) (warning string) {
 	}
 	a.cache.invalidate("sites")
 	a.closeSecrets(domain)
+	if err := a.setPrograms(site, true); err != nil {
+		log.Printf("%s can start other programs: %v", domain, err)
+	}
+	a.cache.invalidate("sites")
 	return ""
 }
 
@@ -87,6 +91,7 @@ func (a *App) closeSecrets(domain string) {
 	if root, ok := a.siteWP(Site{Domain: domain, Root: m.Root}); ok && root != m.Root {
 		dirs = append(dirs, root)
 	}
+	reader, locked := readerOf(top)
 	_ = asFileOwner(top, func() {
 		for _, dir := range dirs {
 			if dir != top && !strings.HasPrefix(dir, top+string(os.PathSeparator)) {
@@ -95,6 +100,9 @@ func (a *App) closeSecrets(domain string) {
 			for _, name := range []string{"wp-config.php", ".env", ".env.production", ".my.cnf"} {
 				p := filepath.Join(dir, name)
 				if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() && info.Mode()&0007 != 0 {
+					if locked { // PHP reads it through the group
+						_ = os.Lchown(p, -1, reader.GID)
+					}
 					_ = os.Chmod(p, info.Mode().Perm()&^0007)
 				}
 			}

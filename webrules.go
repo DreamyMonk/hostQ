@@ -29,6 +29,8 @@ type WebRules struct {
 	HSTS      bool          `json:"hsts,omitempty"`
 	Hotlink   bool          `json:"hotlink,omitempty"`
 	NoXMLRPC  bool          `json:"no_xmlrpc,omitempty"`
+	UploadPHP  bool `json:"upload_php,omitempty"`  // programs in the folder for uploads work
+	FreeLogins bool `json:"free_logins,omitempty"` // no limit for logins
 	// Rules is the customer's own text; see nginxrules.go.
 	Rules string `json:"rules,omitempty"`
 }
@@ -329,6 +331,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 		rules.Blocked = blocked
 		rules.Headers, rules.HSTS = r.FormValue("headers") == "1", r.FormValue("hsts") == "1"
 		rules.Hotlink, rules.NoXMLRPC = r.FormValue("hotlink") == "1", r.FormValue("noxmlrpc") == "1"
+		rules.UploadPHP, rules.FreeLogins = r.FormValue("guarduploads") != "1", r.FormValue("guardlogins") != "1"
 		return "Web server settings saved.", nil
 	}
 	return "", errUnknownAction
@@ -337,6 +340,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 // webTab fills the page. YourIP warns people who are about to block themselves.
 func (a *App) webTab(r *http.Request, site Site, data map[string]any) {
 	data["Web"], data["ApacheOK"] = a.loadWebRules(site.Domain), apacheInstalled()
+	data["Guard"] = a.guardUse(site)
 	if c, ok := customerOf(r); ok {
 		data["MaySwitch"] = c.Apache
 	}

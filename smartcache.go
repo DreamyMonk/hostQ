@@ -119,12 +119,14 @@ func (a *App) smartFolderFor(domain string) error {
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
-	owner := "www-data"
+	owner, also := "www-data", ""
 	if m, ok := a.loadSiteMeta(domain); ok && m.User != "" {
-		owner = m.User
+		if owner = m.phpUser(); m.Locked {
+			also = m.User // hostQ and scheduled tasks change pages as this one
+		}
 	}
 	chownToRunner(dir, owner)
-	return nil
+	return shareFolder(dir, also)
 }
 
 // setSmart turns smart clearing on or off.

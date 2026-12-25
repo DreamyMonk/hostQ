@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"unsafe"
 )
 
 // siteRunner is the account a website's code and files belong to: a user of its
@@ -82,6 +83,9 @@ func asWebUser(cmd *exec.Cmd) bool {
 		return false
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(run.UID), Gid: uint32(run.GID)}}
+	if reader, locked := readerOf(cmd.Dir); locked && run.Own {
+		cmd.SysProcAttr.Credential.Groups = []uint32{uint32(reader.GID)}
+	}
 	return true
 }
 
@@ -118,6 +122,10 @@ func asFileOwner(path string, fn func()) error {
 	if !ok {
 		return errNoWebUser
 	}
+	// The owner of a locked website keeps some files in the group of its reader.
+	if reader, locked := readerOf(path); locked && run.Own {
+		return withRights(run.UID, run.GID, fn, reader.GID)
+	}
 	return withRights(run.UID, run.GID, fn)
 }
 
@@ -139,7 +147,7 @@ func asFolderOwner(dir string, fn func()) error {
 	return withRights(int(st.Uid), int(st.Gid), fn)
 }
 
-func withRights(uid, gid int, fn func()) error {
+func withRights(uid, gid int, fn func(), groups ...int) error {
 	done := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread() // never unlocked: the thread ends with this goroutine
@@ -151,17 +159,25 @@ func withRights(uid, gid int, fn func()) error {
 			}
 			done <- err
 		}()
-		if err = dropFileRights(uid, gid); err == nil {
+		if err = dropFileRights(uid, gid, groups...); err == nil {
 			fn()
 		}
 	}()
 	return <-done
 }
 
-func dropFileRights(uid, gid int) error {
-	if _, _, e := syscall.RawSyscall(syscall.SYS_SETGROUPS, 0, 0, 0); e != 0 {
+func dropFileRights(uid, gid int, groups ...int) error {
+	more, list := make([]uint32, 0, 1), uintptr(0)
+	for _, g := range groups {
+		more = append(more, uint32(g))
+	}
+	if len(more) > 0 {
+		list = uintptr(unsafe.Pointer(&more[0]))
+	}
+	if _, _, e := syscall.RawSyscall(syscall.SYS_SETGROUPS, uintptr(len(more)), list, 0); e != 0 {
 		return e
 	}
+	runtime.KeepAlive(more)
 	for _, s := range []struct {
 		call uintptr
 		id   int
@@ -237,6 +253,7 @@ func giveToSite(real string) error {
 	if !ok {
 		return errNoWebUser
 	}
+	defer relock(real)
 	return chownTree(real, run)
 }
 
