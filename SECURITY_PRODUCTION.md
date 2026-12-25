@@ -68,7 +68,7 @@ the main points of this page on your server and shows which ones are left.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.20.1
+sudo hostq-update v0.20.2
 ```
 
 ## Validation

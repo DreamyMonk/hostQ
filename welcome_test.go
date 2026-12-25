@@ -78,7 +78,7 @@ func TestSecuritySteps(t *testing.T) {
 		t.Error("two-step login is off")
 	}
 	acc, _ := a.readAccount()
-	acc.TOTPSecret = "GEZDGNBVGY3TQOJQ"
+	acc.TOTPSecret = strings.Repeat("A", 16)
 	if err := a.saveAccount(acc); err != nil {
 		t.Fatal(err)
 	}

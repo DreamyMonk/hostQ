@@ -23,7 +23,7 @@ var newsSlides = []NewsSlide{
 const welcomeTemplates = `
 {{define "slidefoot"}}<div class="sl-foot"><div class="sl-dots"></div><button type="button" class="btn" data-sl="back">Back</button><button type="button" class="btn primary" data-sl="next">Next</button></div>{{end}}
 
-{{define "news"}}<div class="modal-bg mid show" id="news"><div class="modal news" role="dialog" aria-label="What is new in hostQ"><div data-slides="0">
+{{define "news"}}<div class="modal-bg mid show" id="news"><div class="modal news" role="dialog" aria-label="What is new in hostQ"><div class="brand sl-logo">{{template "logo" .}}</div><div data-slides="0">
   <div class="sl-track">{{range .News}}<section class="slide"><div class="sl-art">{{tico .Icon}}</div><div class="sl-body">
     <h3>{{.Title}}</h3><p class="muted">{{.Text}}</p>
     <ul>{{range .Points}}<li>{{.}}</li>{{end}}</ul>

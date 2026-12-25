@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"io"
@@ -243,14 +244,34 @@ func (c *peekedConn) Read(b []byte) (int, error) {
 
 // encryptedOnly sends plain HTTP from other machines to HTTPS on the same port.
 // The redirect is temporary on purpose: browsers remember permanent ones.
-func encryptedOnly(next http.Handler) http.Handler {
+func (a *App) encryptedOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS != nil || fromProxy(r) || r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == "/api/update" {
+			a.plainUpdate(w)
+			return
+		}
 		http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusFound)
 	})
+}
+
+// plainUpdate answers the update screen of releases before v0.20.0. Somebody who
+// opened it with http:// still has it in the browser when this version starts,
+// and it cannot follow a redirect to HTTPS: it would wait for ever. It learns how
+// far the update is and nothing else, because nobody is signed in here. Once the
+// update is over it opens /updates, and that redirect works.
+func (a *App) plainUpdate(w http.ResponseWriter) {
+	s := a.updateState()
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	out := map[string]any{"state": "done"}
+	if s.Running() {
+		out = map[string]any{"state": "running", "step": s.Step, "message": "Finishing", "log": ""}
+	}
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // quietTLS drops the handshake errors that scanners, and browsers looking at a
@@ -274,7 +295,7 @@ func (a *App) servePanel(h http.Handler) error {
 		return fmt.Errorf("cannot make the panel's certificate: %w", err)
 	}
 	server := &http.Server{
-		Handler:  encryptedOnly(h),
+		Handler:  a.encryptedOnly(h),
 		ErrorLog: log.New(quietTLS{}, "", 0),
 		// Without these, slow or idle connections pile up until the panel stops
 		// answering. Uploads and downloads have no limit of their own.

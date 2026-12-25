@@ -20,7 +20,7 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.20.1` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.20.2` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -193,7 +193,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.20.1    # a specific release
+sudo hostq-update v0.20.2    # a specific release
 ```
 
 It asks first and saves the old version to

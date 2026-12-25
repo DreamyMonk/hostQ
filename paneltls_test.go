@@ -114,7 +114,7 @@ func TestOnePortSpeaksBoth(t *testing.T) {
 }
 
 func TestPlainHTTPFromOutsideIsSentToHTTPS(t *testing.T) {
-	h := encryptedOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	h := updateTestApp(t).encryptedOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
 	for _, c := range []struct {
 		from, path string
 		tls        bool
@@ -161,5 +161,29 @@ func TestPhpMyAdminNeverSeesThePanelSession(t *testing.T) {
 	dropCookie(r, "hostq_session")
 	if got := r.Header.Get("Cookie"); got != "phpMyAdmin_https=abc; pma_lang=en" {
 		t.Errorf("cookies: %q", got)
+	}
+}
+
+// The update screen of v0.16.0, opened with http://, has to notice that the new
+// version is running. It cannot follow a redirect to HTTPS.
+func TestOldUpdateScreenGetsAnAnswer(t *testing.T) {
+	a := updateTestApp(t)
+	h := a.encryptedOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	ask := func() (int, string) {
+		r := httptest.NewRequest("GET", "http://203.0.113.9:8090/api/update", nil)
+		r.RemoteAddr = "198.51.100.7:4000"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, body := ask(); code != 200 || !strings.Contains(body, `"state":"done"`) {
+		t.Errorf("after the update: %d %s", code, body)
+	}
+	s := UpdateState{State: "running", Step: 4, Target: "v9.9.9", Started: time.Now().Unix(), Message: "private detail", Backup: "/var/backups/x"}
+	if err := a.writeUpdateState(s); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := ask(); code != 200 || !strings.Contains(body, `"state":"running"`) || !strings.Contains(body, `"step":4`) || strings.Contains(body, "private") || strings.Contains(body, "backups") {
+		t.Errorf("during the update: %d %s", code, body)
 	}
 }

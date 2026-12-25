@@ -634,6 +634,7 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .sl-dots button::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--card-line-2);transition:width .2s var(--ease)}
 .sl-dots button[aria-current]::before{width:20px;background:var(--brand-2)}
 .modal.news{max-width:560px!important;padding:0}
+.sl-logo{position:absolute;left:0;top:8px;z-index:1;height:auto;padding:0 20px}.sl-logo .lg-full{height:30px}
 .modal.news .close{color:#fff}.modal.news .close:hover{background:var(--nav-2);color:#fff}
 .sl-page{display:grid;grid-template-columns:290px minmax(0,1fr);padding:0;overflow:hidden}
 .sl-main{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--card-line)}
@@ -646,7 +647,7 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .sl-rail .done i{border-color:transparent;background:var(--ok-bg);color:var(--ok)}
 .sl-rail svg{width:15px;height:15px}.sl-rail small{margin-left:auto;color:var(--ink-muted);font-weight:400}
 .sl-state{display:flex;align-items:flex-start;gap:9px;font-weight:600}.sl-state svg{width:18px;height:18px;margin-top:2px}
-@media (max-width:800px){.sl-page{grid-template-columns:minmax(0,1fr)}.sl-rail{order:2;border-top:1px solid var(--card-line)}.sl-main{border-left:0}.sl-art{height:104px}.sl-body{padding:18px 18px 4px}.sl-foot{padding:12px 18px 16px}.sl-page .sl-dots{visibility:hidden}}
+@media (max-width:800px){.sl-page{grid-template-columns:minmax(0,1fr)}.sl-rail{order:2;border-top:1px solid var(--card-line)}.sl-main{border-left:0}.sl-art{height:104px}.sl-body{padding:18px 18px 4px}.sl-foot{padding:12px 18px 16px}.sl-page .sl-dots{visibility:hidden}.sl-logo{padding:0 16px}.sl-logo .lg-full{height:22px}}
 
 /* ---- motion: it answers what the person did, and stops when asked to ---- */
 @keyframes spin{to{transform:rotate(360deg)}}
