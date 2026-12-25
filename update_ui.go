@@ -5,7 +5,7 @@ package main
 const updateTemplates = `
 {{define "updates"}}
 <div class="page-head">
-  <div><h1>Updates</h1><p>hostQ never updates itself. It only looks up which releases exist, and you decide when to install one.</p></div>
+  <div><h1>Updates</h1><p>hostQ never updates itself. You decide when to look for a new version and when to install it.</p></div>
   <div class="actions"><form method="post" action="/updates" data-busy="Checking…"><button class="btn" name="action" value="check">{{icon "refresh"}} Check for updates</button></form></div>
 </div>
 
@@ -22,7 +22,7 @@ const updateTemplates = `
     <p>{{if gt (len .Newer) 1}}{{$latest.Tag}} includes all of them. {{end}}The panel is locked for a few minutes while it updates. Your websites stay online.</p>
   </div>
   <form method="post" action="/updates" data-busy="Starting…" data-confirm="Update hostQ from {{.Version}} to {{$latest.Tag}} now? The panel is locked until it finishes. Your websites stay online."><input type="hidden" name="target" value="{{$latest.Tag}}"><button class="btn primary" name="action" value="update" {{if .Blocked}}disabled{{end}}>{{icon "download"}} Update to {{$latest.Tag}}</button></form>
-  {{else}}<div class="grow">{{if .Releases}}<b>hostQ is up to date</b>{{else}}<b>No release information yet</b>{{end}}{{if not .Checked.IsZero}}<p>Checked {{.Checked.Format "Jan 02 15:04"}}</p>{{end}}</div>{{end}}
+  {{else}}<div class="grow">{{if .Releases}}<b>hostQ is up to date</b>{{else}}<b>Not checked yet</b><p>Press Check for updates. hostQ then asks GitHub for the list of releases.</p>{{end}}{{if not .Checked.IsZero}}<p>Checked {{.Checked.Format "Jan 02 15:04"}}</p>{{end}}</div>{{end}}
 </div>
 {{if .Blocked}}<div class="pk-alert info">{{icon "info"}}<div class="grow">{{.Blocked}}</div></div>{{end}}
 
@@ -35,6 +35,19 @@ const updateTemplates = `
   </details>{{end}}
 </div>{{end}}
 
+<div class="pk-box"><div class="pk-box-h">What is updated where</div><table><thead><tr><th>What</th><th>Where</th><th>By itself?</th></tr></thead><tbody>
+  <tr><td><b>hostQ, this panel</b></td><td>On this page, or <span class="mono">sudo hostq-update</span></td><td>Never</td></tr>
+  <tr><td><b>Nginx, PHP and OpenSSL security fixes</b></td><td><a href="/security-updates">Security Updates</a></td><td>Not by hostQ</td></tr>
+  <tr><td><b>New PHP versions</b></td><td><a href="/services">Services</a> to install, then choose it for each website</td><td>Never</td></tr>
+  <tr><td><b>New MariaDB versions</b></td><td><span class="mono">sudo hostq upgrade-mariadb</span>, after a backup</td><td>Never</td></tr>
+  <tr><td><b>The operating system</b></td><td><span class="mono">sudo apt-get update &amp;&amp; sudo apt-get upgrade</span></td><td>{{if .OSAuto}}Yes, this server's system installs its own security patches{{else}}No{{end}}</td></tr>
+</tbody></table></div>
+
+<div class="pk-box"><div class="pk-box-h">Look for new versions</div><div class="pk-box-b">
+  <p style="margin-top:0">{{if .Auto}}hostQ asks GitHub for the list of releases at most every six hours, while somebody uses the panel. It sends nothing about this server. It never installs anything by itself.{{else}}hostQ contacts nobody by itself. It looks for a new version only when you press the button.{{end}}</p>
+  <form method="post" action="/updates">{{if .Auto}}<button class="btn" name="action" value="auto-off">Look only when I press the button</button>{{else}}<button class="btn" name="action" value="auto-on">Tell me about new versions</button>{{end}}</form>
+</div></div>
+
 {{if .Log}}<details class="up-rel pk-box"><summary><b>Last update log</b></summary><pre class="pk-log">{{.Log}}</pre></details>{{end}}
 <p class="muted" style="font-size:12px">The console works too: <span class="mono">sudo hostq-update</span></p>
 {{end}}
@@ -44,7 +57,7 @@ const updateTemplates = `
 <noscript><meta http-equiv="refresh" content="10"></noscript>
 <main class="up-lock">
   <div class="up-card">
-    <div class="brand"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></div>
+    <div class="brand">{{template "logo" .}}</div>
     <h1>Updating to {{.Update.Target}}</h1>
     <p>The panel is locked until this finishes. Your websites stay online.</p>
     <ol id="up-steps">{{range $i, $s := .Steps}}<li><span class="dot" aria-hidden="true"></span>{{$s}}</li>{{end}}</ol>

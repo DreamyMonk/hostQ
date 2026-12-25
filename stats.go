@@ -86,25 +86,8 @@ func (a *App) serverSample() ([4]float64, bool) {
 }
 
 func readMemKB() (int64, int64, bool) {
-	data, err := os.ReadFile("/proc/meminfo")
-	if err != nil {
-		return 0, 0, false
-	}
-	var total, available int64
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		v, _ := strconv.ParseInt(fields[1], 10, 64)
-		switch fields[0] {
-		case "MemTotal:":
-			total = v
-		case "MemAvailable:":
-			available = v
-		}
-	}
-	return total, available, total > 0
+	data, _ := os.ReadFile("/proc/meminfo")
+	return parseMemInfo(string(data))
 }
 
 func diskUsage(path string) (uint64, uint64, bool) {

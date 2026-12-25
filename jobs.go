@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"log"
 	"net/http"
-	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -90,9 +88,9 @@ func runAsJob(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 		defer func() {
 			// net/http only recovers panics on its own goroutines.
 			if p := recover(); p != nil {
-				log.Printf("job %s %s: panic: %v\n%s", req.Method, req.URL.Path, p, debug.Stack())
+				noteCrash(req.Method+" "+req.URL.Path+" "+tailCut(req.PostFormValue("action"), 40), p)
 				j.rec = &jobRecorder{header: http.Header{}, code: http.StatusInternalServerError}
-				j.rec.body.WriteString("hostQ hit an internal error. Details are in: journalctl -u hostq-panel")
+				j.rec.body.WriteString("hostQ crashed while doing this. Your websites stay online. The administrator can report it under Send a report.")
 			}
 			jobs.mu.Lock()
 			j.finished = time.Now()
@@ -102,9 +100,22 @@ func runAsJob(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 		next(j.rec, req)
 	}()
 
+	grace := jobGrace
+	if req.PostFormValue("current") != "" {
+		// A new password ends the session that would ask for the result.
+		grace = time.Minute
+	}
 	select {
 	case <-j.done:
-	case <-time.After(jobGrace):
+	case <-time.After(grace):
+	}
+	select {
+	case <-j.done:
+		// Only the browser that sent the form gets the new session.
+		for _, c := range j.rec.header.Values("Set-Cookie") {
+			w.Header().Add("Set-Cookie", c)
+		}
+	default:
 	}
 	writeJobReply(w, id, j)
 }

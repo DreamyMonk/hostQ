@@ -1,14 +1,17 @@
 package main
 
 import (
-	"crypto/tls"
 	"fmt"
 	"html"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -41,6 +44,7 @@ const (
 	pmaConfDDir     = "/etc/phpmyadmin/conf.d"
 	pmaConfDPath    = "/etc/phpmyadmin/conf.d/01-hostq-pmadb.php"
 	pmaIndexPath    = "/usr/share/phpmyadmin/index.php"
+	pmaDefaultLink  = "/etc/nginx/sites-enabled/00-hostq-default"
 )
 
 // pmaTables maps each phpMyAdmin configuration-storage config key to its table.
@@ -219,6 +223,12 @@ func (a *App) ensurePMAControlStorage() error {
 		return fmt.Errorf("mysql client not found")
 	}
 
+	// By itself phpMyAdmin asks its makers for new versions and offers to send
+	// them error reports.
+	if err := os.MkdirAll(pmaConfDDir, 0755); err == nil {
+		_ = os.WriteFile(filepath.Join(pmaConfDDir, "hostq-privacy.php"), []byte("<?php\n$cfg['VersionCheck'] = false;\n$cfg['SendErrorReports'] = 'never';\n"), 0644)
+	}
+
 	user, db, pass, writeConfD := a.resolvePMAControl()
 	if !safeIdent(user) {
 		user = "phpmyadmin"
@@ -237,9 +247,9 @@ func (a *App) ensurePMAControlStorage() error {
 			"GRANT SELECT, INSERT, UPDATE, DELETE ON %s.* TO '%s'@'localhost'; "+
 			"FLUSH PRIVILEGES;",
 		sqlIdent(db), user, sqlString(pass), user, sqlString(pass), sqlIdent(db), user)
-	if out, err := exec.Command(mysqlBin(), "-e", setup).CombinedOutput(); err != nil {
-		a.audit("pma.storage", "failure", strings.TrimSpace(string(out)))
-		return fmt.Errorf("control-user setup failed: %s", strings.TrimSpace(tail(string(out), 240)))
+	if _, err := runSQL(setup); err != nil {
+		a.audit("pma.storage", "failure", err.Error())
+		return fmt.Errorf("control-user setup failed: %s", tail(err.Error(), 240))
 	}
 
 	// 2. Import the pma__* tables if they aren't there yet. Non-fatal — the
@@ -259,9 +269,25 @@ func (a *App) ensurePMAControlStorage() error {
 		if err := os.WriteFile(pmaConfDPath, []byte(pmaControlConfD(user, db, pass)), 0640); err != nil {
 			return err
 		}
+		if run, ok := lookupRunner("www-data"); ok { // phpMyAdmin has to read it
+			_ = os.Chown(pmaConfDPath, 0, run.GID)
+		}
 	}
 	a.audit("pma.storage", "success", "control user '"+user+"' + pmadb '"+db+"' verified")
 	return nil
+}
+
+// pmaVersions lists the PHP versions for phpMyAdmin, the best one first: the one
+// that most websites use. It runs anyway, and each further version takes about
+// 20 MB of memory.
+func (a *App) pmaVersions() []string {
+	uses := map[string]int{a.newSitePHP(): 1}
+	for _, s := range a.listSites() {
+		uses[s.PHPVersion] += 2
+	}
+	out := []string{"8.3", "8.2", "8.4", "8.5"}
+	sort.SliceStable(out, func(i, j int) bool { return uses[out[i]] > uses[out[j]] })
+	return out
 }
 
 // ensurePMASnippet writes /etc/nginx/snippets/hostq-pma.conf when missing.
@@ -280,7 +306,7 @@ func (a *App) ensurePMASnippet() error {
 	}
 	const path = "/etc/nginx/snippets/hostq-pma.conf"
 	sock := ""
-	for _, v := range []string{"8.3", "8.2", "8.4", "8.5"} {
+	for _, v := range a.pmaVersions() {
 		s := "/run/php/php" + v + "-fpm.sock"
 		if _, err := os.Stat(s); err == nil {
 			sock = s
@@ -333,6 +359,41 @@ location = /phpmyadmin { return 301 /phpmyadmin/; }
 	return nil
 }
 
+// defaultAnswerRe finds the line that answers visitors who use no website's name.
+var defaultAnswerRe = regexp.MustCompile(`(?m)^[ \t]*(?:if \(\$host ~ "[^"\n]*"\) \{ return 302 https://\$host:\d+\$request_uri; \}\n[ \t]*)?return 404 "hostQ default vhost\.[^"\n]*";`)
+
+// defaultAnswer sends whoever types only the server's IP address to the panel, as
+// long as the panel is open to the outside.
+func defaultAnswer(addr string) string {
+	answer := `        return 404 "hostQ default vhost. Add a site or use a real domain.\n";`
+	host, port, err := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); err != nil || host == "localhost" || ip != nil && ip.IsLoopback() {
+		return answer
+	}
+	return `        if ($host ~ "^([0-9.]+|\[.*\])$") { return 302 https://$host:` + port + `$request_uri; }` + "\n" + answer
+}
+
+// refreshDefaultAnswer follows a change of the panel's address.
+func (a *App) refreshDefaultAnswer() {
+	const path = "/etc/nginx/sites-available/hostq-default"
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	conf := defaultAnswerRe.ReplaceAllLiteralString(string(old), defaultAnswer(a.cfg.Addr))
+	if conf == string(old) {
+		return
+	}
+	if err = writeFileAtomic(path, []byte(conf), 0644); err == nil {
+		if err = testAndReloadNginx(); err != nil {
+			_ = writeFileAtomic(path, old, 0644)
+		}
+	}
+	if err != nil {
+		log.Printf("the answer to the bare IP address was not changed: %v", err)
+	}
+}
+
 // ensurePMADefaultVhost writes /etc/nginx/sites-available/hostq-default the
 // first time it's needed. Without an explicit default_server on :80, nginx
 // picks an arbitrary hostQ-managed vhost — one that very likely has SSL and
@@ -340,9 +401,10 @@ location = /phpmyadmin { return 301 /phpmyadmin/; }
 // bare IP). That ricochets into a too-many-redirects loop the first time the
 // user opens /phpmyadmin/ on the IP.
 //
-// The default vhost only exposes /phpmyadmin/ (via the panel-managed snippet)
-// and returns 404 for everything else, so it can't accidentally serve a real
-// site. Idempotent: if the file already exists, we just confirm the symlink.
+// The default vhost only exposes /phpmyadmin/ (via the panel-managed snippet),
+// and only to this server: pmaProxy passes it on, encrypted and to signed-in
+// administrators. Everything else gets 404, so it can't accidentally serve a
+// real site. Idempotent.
 func (a *App) ensurePMADefaultVhost() error {
 	if err := a.ensurePMASnippet(); err != nil {
 		return err
@@ -363,18 +425,20 @@ func (a *App) ensurePMADefaultVhost() error {
 	// "00-" prefix so sites-enabled loads us before any other vhost — that
 	// guarantees we own the default_server flag on :80 even if a future
 	// package install re-creates Debian's default link.
-	const link = "/etc/nginx/sites-enabled/00-hostq-default"
 	const oldLink = "/etc/nginx/sites-enabled/hostq-default"
 	const content = `# hostQ default vhost — auto-created by the panel.
 # Catches requests where the Host header doesn't match any per-site
-# server_name (typically: bare IP access). Exposes /phpmyadmin/ via the
-# managed snippet and 404s everything else so it can't serve a site.
+# server_name (typically: bare IP access). phpMyAdmin answers only to the
+# panel itself, which passes it on over HTTPS after sign-in.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
     server_name _;
     access_log /var/log/nginx/hostq-default.access.log combined;
 
+    allow 127.0.0.1;
+    allow ::1;
+    deny all;
     include snippets/hostq-pma.conf;
 
     location / {
@@ -382,7 +446,8 @@ server {
     }
 }
 `
-	if _, err := os.Stat(path); err != nil {
+	// Releases before v0.20.0 left it open to everybody over plain HTTP.
+	if old, err := os.ReadFile(path); err != nil || strings.Contains(string(old), "hostQ default vhost") && !strings.Contains(string(old), "deny all;") {
 		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 			return err
 		}
@@ -392,8 +457,8 @@ server {
 	if _, err := os.Lstat(oldLink); err == nil {
 		_ = os.Remove(oldLink)
 	}
-	if _, err := os.Lstat(link); err != nil {
-		if err := os.Symlink(path, link); err != nil {
+	if _, err := os.Lstat(pmaDefaultLink); err != nil {
+		if err := os.Symlink(path, pmaDefaultLink); err != nil {
 			return err
 		}
 	}
@@ -407,8 +472,8 @@ server {
 // pmaLogin signs the panel user into phpMyAdmin without an interactive login.
 //
 // Strategy:
-//  1. Fetch /phpmyadmin/index.php server-side via local nginx with the user's
-//     Host header so the right vhost serves it (carrying our hostq-pma.conf).
+//  1. Fetch /phpmyadmin/index.php server-side via local nginx, whose default
+//     site serves it.
 //  2. Extract the CSRF token field and the session cookie pma sets in its
 //     login response.
 //  3. Forward that session cookie to the user's browser via Set-Cookie on the
@@ -416,55 +481,38 @@ server {
 //     the browser to phpMyAdmin carries it (same-origin) and the token
 //     matches the session it was issued for.
 //  4. Render an auto-submitting form POSTing username + password + token to
-//     the phpMyAdmin URL on the bare host (port stripped) so even a panel
-//     hit on :8090 directs the browser to nginx on :80/:443.
-//
-// For SSO to work end-to-end the panel and pma have to share an origin (same
-// host, same port). When the panel is being accessed on its setup-only :8090
-// listener, the splash page still loads but the POST will be cross-origin and
-// the forwarded cookies won't apply — the user lands on phpMyAdmin's manual
-// login. The splash hints at the recommended fix in that case.
+//     /phpmyadmin/ on the address the panel is open at. pmaProxy answers
+//     there, so the two always share an origin and the password never leaves
+//     the connection.
 func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	user := safeDBUser(r.URL.Query().Get("user"))
-	db := safeDBName(r.URL.Query().Get("db"))
+	db, _ := existingDB(r.URL.Query().Get("db"))
 	domain := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("domain")))
 	if user == "" {
 		http.Error(w, "missing user", http.StatusBadRequest)
 		return
 	}
 	cred, err := a.lookupCred(user)
+	if err != nil && db != "" {
+		// The link names the database; its user may have another name.
+		for _, u := range a.listDBUsers(db) {
+			if c, e := a.lookupCred(u.Login); e == nil {
+				cred, err, user = c, nil, u.Login
+				break
+			}
+		}
+	}
 	if err != nil {
 		renderPMAFallback(w, user, db, domain)
 		a.audit("pma.signon", "failure", user)
 		return
 	}
 
-	// Bare host (strip any port like :8090) — pma sits behind nginx on the
-	// site's normal :80/:443 listener.
-	host := r.Host
-	bareHost := host
-	if i := strings.LastIndex(host, ":"); i > 0 {
-		bareHost = host[:i]
-	}
-	if bareHost == "" {
-		bareHost = "localhost"
-	}
-	directPort := host != bareHost
-
-	// Choose scheme for the user's redirect: keep their current scheme when
-	// they came in via TLS, else http. (PMA SSO across https↔http boundaries
-	// would lose cookies, so we don't try to upgrade.)
-	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
-	pmaURL := scheme + "://" + bareHost + "/phpmyadmin/index.php"
-
 	// Server-side fetch of the pma login page through local nginx to grab the
 	// CSRF token + session cookie.
-	token, cookies := fetchPMASession(bareHost)
+	token, cookies := fetchPMASession(isHTTPS(r))
 	for _, c := range cookies {
-		c.Path = "/"
+		c.Path = "/phpmyadmin/" // as phpMyAdmin does, or its older cookie would win
 		http.SetCookie(w, c)
 	}
 
@@ -473,6 +521,8 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "same-origin")
 
+	nonce := randomToken()
+	setScriptRule(w, "'nonce-"+nonce+"'")
 	tokenInput := ""
 	if token != "" {
 		tokenInput = `<input type="hidden" name="token" value="` + html.EscapeString(token) + `">`
@@ -481,35 +531,28 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	if db != "" {
 		dbInput = `<input type="hidden" name="db" value="` + html.EscapeString(db) + `">`
 	}
-	hint := ""
-	if directPort {
-		hint = `<div class="muted" style="margin-top:14px;font-size:12.5px;max-width:380px;line-height:1.5">You are using the panel's direct setup port (` + html.EscapeString(host) + `). For phpMyAdmin single sign-on to work, access the panel through your nginx-proxied domain instead — the panel and phpMyAdmin need to share an origin.</div>`
-	}
-
 	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>Signing in to phpMyAdmin…</title>
 <style>body{margin:0;display:grid;place-items:center;height:100vh;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#e2e8f0;padding:24px;text-align:center}
 .box{max-width:520px}.spinner{width:32px;height:32px;border:3px solid #1e293b;border-top-color:#3b82f6;border-radius:50%%;margin:0 auto 14px;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 .muted{color:#94a3b8;font-size:13px;margin-top:6px}
 button.link{background:none;border:none;color:#60a5fa;text-decoration:underline;cursor:pointer;font:inherit}</style></head>
-<body><div class="box"><div class="spinner"></div><div>Signing you in to phpMyAdmin…</div><div class="muted">If nothing happens, <button class="link" onclick="document.forms.f.submit()">click here</button>.</div>
-<form id="f" name="f" method="post" action="%s" autocomplete="off">
+<body><div class="box"><div class="spinner"></div><div>Signing you in to phpMyAdmin…</div><div class="muted">If nothing happens, <button class="link" form="f">click here</button>.</div>
+<form id="f" name="f" method="post" action="/phpmyadmin/index.php" autocomplete="off">
   <input type="hidden" name="pma_username" value="%s">
   <input type="hidden" name="pma_password" value="%s">
   <input type="hidden" name="server" value="1">
   %s
   %s
 </form>
-%s
 </div>
-<script>setTimeout(function(){document.forms.f.submit();}, 80);</script>
+<script nonce="%s">setTimeout(function(){document.forms.f.submit();}, 80);</script>
 </body></html>`,
-		html.EscapeString(pmaURL),
 		html.EscapeString(cred.User),
 		html.EscapeString(cred.Password),
 		tokenInput,
 		dbInput,
-		hint,
+		nonce,
 	)
 }
 
@@ -542,49 +585,34 @@ func extractPMAToken(body string) string {
 	return ""
 }
 
-// fetchPMASession GETs the phpMyAdmin login page through local nginx (with the
-// user's Host header so the right vhost answers), and returns the CSRF token
-// + the Set-Cookie values pma issued. Tries http first, falls back to https
-// with cert verification disabled (local loopback).
-func fetchPMASession(hostHeader string) (string, []*http.Cookie) {
-	tries := []struct {
-		url       string
-		transport *http.Transport
-	}{
-		{url: "http://127.0.0.1/phpmyadmin/index.php"},
-		{url: "https://127.0.0.1/phpmyadmin/index.php",
-			transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}},
+// fetchPMASession GETs the phpMyAdmin login page through local nginx, and
+// returns the CSRF token + the Set-Cookie values pma issued.
+//
+// https tells phpMyAdmin that the browser's side is encrypted. It names its
+// cookie differently then, so this has to match what pmaProxy sends.
+func fetchPMASession(https bool) (string, []*http.Cookie) {
+	client := &http.Client{
+		Timeout:       8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	for _, t := range tries {
-		client := &http.Client{
-			Timeout: 8 * time.Second,
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-				return http.ErrUseLastResponse
-			},
-		}
-		if t.transport != nil {
-			client.Transport = t.transport
-		}
-		req, err := http.NewRequest(http.MethodGet, t.url, nil)
-		if err != nil {
-			continue
-		}
-		req.Host = hostHeader
-		req.Header.Set("User-Agent", "hostQ-pma-signon/1")
-		req.Header.Set("Accept", "text/html")
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-		resp.Body.Close()
-		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-			continue
-		}
-		token := extractPMAToken(string(body))
-		if token != "" || len(resp.Cookies()) > 0 {
-			return token, resp.Cookies()
-		}
+	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1/phpmyadmin/index.php", nil)
+	if err != nil {
+		return "", nil
 	}
-	return "", nil
+	req.Host = pmaUpstream
+	req.Header.Set("User-Agent", "hostQ-pma-signon/1")
+	req.Header.Set("Accept", "text/html")
+	if https {
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", nil
+	}
+	return extractPMAToken(string(body)), resp.Cookies()
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -56,12 +55,12 @@ func (a *App) saveAliases(domain string, list []string) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(out, "", "  ")
-	return os.WriteFile(path, data, 0644)
+	return writeFileAtomic(path, data, 0644)
 }
 
 func (a *App) addAlias(domain, alias string) error {
-	if !domainRe.MatchString(alias) {
-		return errors.New("invalid alias")
+	if err := a.checkAlias(domain, alias); err != nil {
+		return err
 	}
 	list := a.loadAliases(domain)
 	list = append(list, alias)

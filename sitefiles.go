@@ -1,0 +1,146 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// Websites can be hacked, and the panel is root. These helpers keep a website's
+// own links and programs from reaching the rest of the server.
+
+func (a *App) inWebRoot(path string) bool {
+	root := filepath.Clean(a.cfg.WebRoot)
+	clean := filepath.Clean(path)
+	return clean != root && strings.HasPrefix(clean, root+string(os.PathSeparator))
+}
+
+// staysInWebRoot follows symbolic links and reports whether path really is
+// inside the web root. Parts that do not exist yet are fine.
+func (a *App) staysInWebRoot(path string) bool {
+	root, err := filepath.EvalSymlinks(filepath.Clean(a.cfg.WebRoot))
+	if err != nil {
+		return true // no web root, so there is nothing to follow
+	}
+	for p := filepath.Clean(path); ; p = filepath.Dir(p) {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return real == root || strings.HasPrefix(real, root+string(os.PathSeparator)) || a.movedSite(real)
+		}
+		if _, err := os.Lstat(p); err == nil {
+			return false // a link to nowhere: writing would create its target
+		}
+		if filepath.Dir(p) == p {
+			return false
+		}
+	}
+}
+
+// movedSite reports whether a path is in a website folder that the operator put
+// on another disk, with a link in the web root. Websites cannot make such links.
+func (a *App) movedSite(real string) bool {
+	entries, _ := os.ReadDir(a.cfg.WebRoot)
+	for _, e := range entries {
+		link := filepath.Join(a.cfg.WebRoot, e.Name())
+		if e.Type()&os.ModeSymlink == 0 || !madeByRoot(link) {
+			continue
+		}
+		if to, err := filepath.EvalSymlinks(link); err == nil && filepath.Dir(to) != to && (real == to || strings.HasPrefix(real, to+string(os.PathSeparator))) {
+			return true
+		}
+	}
+	return false
+}
+
+// readableWebPath is safeWebPath for reading: links that leave the web root
+// lead back to the root.
+func (a *App) readableWebPath(reqPath string) string {
+	if full := a.safeWebPath(reqPath); a.staysInWebRoot(full) {
+		return full
+	}
+	return filepath.Clean(a.cfg.WebRoot)
+}
+
+// canRemoveWebPath also allows a link that leaves the web root: removing or
+// renaming it does not touch its target.
+func (a *App) canRemoveWebPath(path string) bool {
+	return a.inWebRoot(path) && a.staysInWebRoot(filepath.Dir(filepath.Clean(path))) && !blockedFileName(filepath.Base(path))
+}
+
+// mkdirOwned creates a folder and its parents with the owner of the folder they
+// are in, so that the website can use them.
+func mkdirOwned(dir string) error {
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return nil
+	}
+	parent := filepath.Dir(dir)
+	if parent != dir {
+		if err := mkdirOwned(parent); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(dir, 0755); err != nil && !os.IsExist(err) {
+		return err
+	}
+	ownerOf(parent)(dir)
+	return nil
+}
+
+// openRegular opens a plain file that a directory listing described. It refuses
+// links, pipes and anything swapped in since then.
+func openRegular(path string, listed os.FileInfo) (*os.File, error) {
+	if !listed.Mode().IsRegular() {
+		return nil, os.ErrInvalid
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	if now, err := f.Stat(); err != nil || !os.SameFile(listed, now) {
+		f.Close()
+		return nil, os.ErrInvalid
+	}
+	return f, nil
+}
+
+// webHomeOf is the home folder for the programs of a website's user (WP-CLI and
+// Composer caches). It is outside every website.
+func webHomeOf(name string) string {
+	if name == "" {
+		return "/var/cache/hostq/web"
+	}
+	return "/var/cache/hostq/web-" + name
+}
+
+func webHome(name string) string {
+	dir := webHomeOf(name)
+	if err := os.MkdirAll(dir, 0755); err == nil {
+		if name == "" {
+			name = "www-data"
+		}
+		chownToRunner(dir, name)
+	}
+	return dir
+}
+
+// webCommand prepares a program that runs a website's own code. It runs as the
+// user of the website that dir is in, never as root, without the panel's
+// environment.
+func webCommand(timeout time.Duration, dir, name string, args ...string) (cmd *exec.Cmd, cancel func(), ok bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	cmd = exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	home := webHome(runnerName(dir))
+	cmd.Env = []string{
+		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		"HOME=" + home, "LANG=C.UTF-8",
+		"WP_CLI_CACHE_DIR=" + home + "/wp-cli",
+		"WP_CLI_DISABLE_AUTO_CHECK_UPDATE=1",
+		"COMPOSER_HOME=" + home + "/composer", "COMPOSER_NO_INTERACTION=1",
+	}
+	ok = asWebUser(cmd)
+	killTogether(ctx, cmd)
+	return cmd, cancel, ok
+}

@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -58,7 +60,7 @@ var scanRules = []scanRule{
 	{"assert.input", "critical", "assert() with user input (RCE)",
 		regexp.MustCompile(`(?i)assert\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)`)},
 	{"preg.e_modifier", "high", "preg_replace with /e modifier (deprecated RCE vector)",
-		regexp.MustCompile(`preg_replace\s*\([^)]*['"][^'"]*[a-zA-Z]*e[a-zA-Z]*['"]`)},
+		regexp.MustCompile(`(?i)preg_replace\s*\(\s*["'](?:/(?:[^/\n]|\\/)*/|#[^#\n]*#|~[^~\n]*~|@[^@\n]*@|![^!\n]*!|\|[^|\n]*\|)[a-z]*e[a-z]*["']`)},
 	{"create_function", "high", "create_function() — commonly used to hide eval",
 		regexp.MustCompile(`(?i)\bcreate_function\s*\(`)},
 	{"long.b64", "medium", "Long base64-looking string assigned to a variable (~200+ chars)",
@@ -91,9 +93,40 @@ var scanSkipDirs = map[string]bool{
 	"cache":        false, // intentional — cache directories are a favorite hiding spot
 }
 
-const scanMaxBytes int64 = 5 * 1024 * 1024 // skip files larger than 5MB
+// PHP is read completely up to scanMaxBytes: malware is often added at the end.
+// Pages and scripts cannot run on the server, so their beginning is enough.
+const (
+	scanMaxBytes  int64 = 5 * 1024 * 1024
+	scanPageBytes int64 = 256 * 1024
+)
 
-func (a *App) runSiteScan(site Site) ScanReport {
+var scanCodeExts = map[string]bool{".php": true, ".phtml": true, ".phar": true, ".inc": true, ".htaccess": true}
+
+var scanMu sync.Mutex
+
+// runSiteScan checks the files of a website. One scan at a time, and visitors
+// go first.
+func (a *App) runSiteScan(site Site) (report ScanReport) {
+	scanMu.Lock()
+	defer scanMu.Unlock()
+	if a.ownUser(site.Domain) {
+		relock(site.Root) // or folders that somebody hid in the uploads stay closed
+		// With the website's own rights: it could swap a folder for a link while
+		// the scan runs, and its customer reads the report.
+		if err := asFileOwner(site.Root, func() {
+			goLast() // not gently: it would start another thread, with root's rights
+			report = a.scanSite(site)
+		}); err != nil {
+			log.Printf("scan of %s: %v", site.Domain, err)
+		}
+	} else {
+		gently(func() { report = a.scanSite(site) })
+	}
+	_ = a.saveScanReport(report)
+	return report
+}
+
+func (a *App) scanSite(site Site) ScanReport {
 	start := time.Now()
 	report := ScanReport{
 		Domain: site.Domain,
@@ -103,7 +136,11 @@ func (a *App) runSiteScan(site Site) ScanReport {
 	if site.Root == "" {
 		return report
 	}
-	_ = filepath.Walk(site.Root, func(path string, info os.FileInfo, err error) error {
+	root := site.Root
+	if real, err := filepath.EvalSymlinks(root); err == nil && a.staysInWebRoot(root) {
+		root = real // Walk does not follow a link, not even the first one
+	}
+	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil {
 			return nil
 		}
@@ -113,6 +150,9 @@ func (a *App) runSiteScan(site Site) ScanReport {
 			}
 			return nil
 		}
+		if !info.Mode().IsRegular() {
+			return nil // links lead elsewhere, and opening a pipe waits forever
+		}
 		ext := strings.ToLower(filepath.Ext(info.Name()))
 		// .htaccess has no extension on the dot side; check name
 		name := strings.ToLower(info.Name())
@@ -120,28 +160,37 @@ func (a *App) runSiteScan(site Site) ScanReport {
 			ext = ".htaccess"
 		}
 		// Path-based rule: PHP file under uploads/cache/runtime is suspicious
-		rel, _ := filepath.Rel(site.Root, path)
+		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
-		lowerRel := strings.ToLower(rel)
+		lowerRel := "/" + strings.ToLower(rel)
 		if ext == ".php" || ext == ".phtml" || ext == ".phar" {
-			for _, marker := range []string{"/uploads/", "/wp-content/uploads/", "/cache/", "/tmp/", "/runtime/"} {
+			for _, marker := range []string{"/uploads/", "/cache/", "/tmp/", "/runtime/"} {
 				if strings.Contains(lowerRel, marker) {
 					report.Findings = append(report.Findings, ScanFinding{
 						Path: rel, AbsPath: path, Rule: "php.in.uploads", Severity: "high",
 						Detail: "PHP file located under " + strings.Trim(marker, "/") + " — usually a dropper",
 						Size:   info.Size(), Modified: info.ModTime().Format("2006-01-02 15:04"),
 					})
+					break
 				}
 			}
 		}
 		if ext != ".htaccess" && !scanContentExts[ext] {
 			return nil
 		}
-		if info.Size() > scanMaxBytes {
-			return nil
+		limit := scanPageBytes
+		if scanCodeExts[ext] {
+			limit = scanMaxBytes
+			if info.Size() > limit {
+				report.Findings = append(report.Findings, ScanFinding{
+					Path: rel, AbsPath: path, Rule: "too.large", Severity: "medium",
+					Detail: "Only the first 5 MB of this file were checked. Code files are rarely this large.",
+					Size:   info.Size(), Modified: info.ModTime().Format("2006-01-02 15:04"),
+				})
+			}
 		}
 		report.Scanned++
-		data, err := readFirstBytes(path, 256*1024)
+		data, err := readFirstBytes(path, info, limit)
 		if err != nil || len(data) == 0 {
 			return nil
 		}
@@ -181,12 +230,11 @@ func (a *App) runSiteScan(site Site) ScanReport {
 		return report.Findings[i].Path < report.Findings[j].Path
 	})
 	report.Took = time.Since(start).Round(time.Millisecond).String()
-	_ = a.saveScanReport(report)
 	return report
 }
 
-func readFirstBytes(path string, n int64) ([]byte, error) {
-	f, err := os.Open(path)
+func readFirstBytes(path string, info os.FileInfo, n int64) ([]byte, error) {
+	f, err := openRegular(path, info)
 	if err != nil {
 		return nil, err
 	}
@@ -262,7 +310,7 @@ func (a *App) quarantineFile(domain, abs string) (string, error) {
 		return "", fmt.Errorf("path is not mutable")
 	}
 	rel, err := filepath.Rel(site.Root, abs)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return "", fmt.Errorf("path escapes site root")
 	}
 	stamp := time.Now().Format("20060102-150405")
@@ -270,12 +318,30 @@ func (a *App) quarantineFile(domain, abs string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
 		return "", err
 	}
-	if err := os.Rename(abs, dst); err != nil {
-		// cross-device fallback: copy + remove
-		if copyErr := copyFile(abs, dst); copyErr != nil {
-			return "", copyErr
+	// Read and removed with the website's own rights: it could swap a folder
+	// for a link meanwhile. The copy belongs to root.
+	var src *os.File
+	if e := asFileOwner(abs, func() {
+		var info os.FileInfo
+		if info, err = os.Lstat(abs); err == nil {
+			src, err = openRegular(abs, info)
 		}
-		_ = os.Remove(abs)
+	}); e != nil {
+		err = e
+	}
+	if err != nil {
+		return "", err
+	}
+	err = writeStream(dst, src, 0600)
+	src.Close()
+	if err == nil {
+		if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
+			err = e
+		}
+	}
+	if err != nil {
+		_ = os.Remove(dst)
+		return "", err
 	}
 	return dst, nil
 }

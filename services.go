@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -28,7 +30,7 @@ func (a *App) listManagedUnits() []PackageInfo {
 		return v.([]PackageInfo)
 	}
 	out := a.listPackagesInfo()
-	a.cache.set("services", out, 3*time.Second)
+	a.cache.set("services", out, 20*time.Second)
 	return out
 }
 
@@ -39,6 +41,7 @@ func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	action := r.FormValue("action")
+	defer a.cache.invalidate("services", "php")
 	def, ok := a.findPackageDef(id)
 	if !ok {
 		http.Redirect(w, r, "/services?output="+queryEscape("Unknown unit "+id), http.StatusSeeOther)
@@ -90,6 +93,13 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		} else {
 			output = def.Name + " installed."
 		}
+		if def.ID == "rclone" { // the one of Ubuntu 22.04 is too old
+			if done, err := a.updateRclone(); err != nil {
+				output += " It is too old for Cloudflare R2, and the update failed: " + err.Error()
+			} else {
+				output = done
+			}
+		}
 		a.audit("packages.install", "success", id)
 		a.cache.invalidate("services", "php")
 	case "uninstall":
@@ -125,13 +135,20 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			}
 			a.audit("packages.install", "success", id)
 		}
-		if err := exec.Command("systemctl", "enable", "--now", def.Service).Run(); err != nil {
-			output = "systemctl " + action + " failed: " + err.Error()
+		// A bad configuration would keep the service down after a restart.
+		err := testServiceConfig(def.Service)
+		for _, args := range [][]string{{"enable", "--now", def.Service}, {"restart", def.Service}} {
+			if err != nil || args[0] == "restart" && action != "restart" {
+				break
+			}
+			if out, e := exec.Command("systemctl", args...).CombinedOutput(); e != nil {
+				err = commandError(out, e)
+			}
+		}
+		if err != nil {
+			output = "Failed: " + def.Name + " did not " + action + ". " + err.Error()
 			a.audit("service."+action, "failure", id)
 			break
-		}
-		if action == "restart" {
-			_ = exec.Command("systemctl", "restart", def.Service).Run()
 		}
 		output = def.Name + ": " + action + " ok"
 		a.audit("service."+action, "success", id)
@@ -152,5 +169,26 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	default:
 		output = "Unknown action " + action
 	}
+	if action == "install" {
+		a.withConfigLock(func() { a.tuneNew(id) })
+	}
 	http.Redirect(w, r, "/services?output="+queryEscape(output), http.StatusSeeOther)
+}
+
+// testServiceConfig asks Nginx or PHP to check its configuration.
+func testServiceConfig(service string) error {
+	service = strings.TrimSuffix(service, ".service")
+	cmd := []string{"nginx", "-t"}
+	if v := strings.TrimSuffix(service, "-fpm"); v != service && strings.HasPrefix(v, "php") {
+		cmd[0] = "php-fpm" + strings.TrimPrefix(v, "php")
+	} else if service != "nginx" {
+		return nil
+	}
+	if _, err := exec.LookPath(cmd[0]); err != nil {
+		return nil
+	}
+	if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("Its configuration has an error, so it was left as it is: %w", commandError(out, err))
+	}
+	return nil
 }

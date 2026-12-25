@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,7 +46,7 @@ func (a *App) initAdmin() error {
 		"createdAt":    time.Now().Format(time.RFC3339),
 	}
 	data, _ := json.MarshalIndent(account, "", "  ")
-	if err := os.WriteFile(adminPath, data, 0600); err != nil {
+	if err := writeFileAtomic(adminPath, data, 0600); err != nil {
 		return err
 	}
 	fmt.Println("Initial hostQ admin login:")
@@ -66,13 +67,8 @@ func (a *App) resetAdminPassword() error {
 	if err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(map[string]any{
-		"username":     acc.Username,
-		"passwordHash": string(hash),
-		"role":         acc.Role,
-		"updatedAt":    time.Now().Format(time.RFC3339),
-	}, "", "  ")
-	if err := writeFileAtomic(filepath.Join(a.cfg.DataDir, "admin.json"), data, 0600); err != nil {
+	acc.PasswordHash = string(hash)
+	if err := a.saveAccount(acc); err != nil {
 		return err
 	}
 	fmt.Println("New hostQ login:")
@@ -86,7 +82,7 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+		setScriptRule(w, "'none'") // pages with scripts set their own, see nonce.go
 		// Pages are session-authenticated and full of mutable state; never cache.
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
@@ -111,7 +107,9 @@ func (a *App) readAccount() (*Account, error) {
 
 func randomToken() string {
 	buf := make([]byte, 32)
-	_, _ = rand.Read(buf)
+	if _, err := rand.Read(buf); err != nil {
+		panic("no random numbers: " + err.Error()) // passwords must never be guessable
+	}
 	return base64.RawURLEncoding.EncodeToString(buf)
 }
 
@@ -122,11 +120,53 @@ func (a *App) sign(value string) string {
 }
 
 func (a *App) sessionCookie(username string) *http.Cookie {
-	return a.signedSession(username, randomToken())
+	return a.signedSession(username, a.adminTag())
+}
+
+const adminSessionTag = "adm."
+
+// adminTag ties the admin's session to the current password and second step:
+// changing one signs out every other browser.
+func (a *App) adminTag() string {
+	name, hash := "", ""
+	if acc, err := a.readAccount(); err == nil {
+		name, hash = acc.Username, acc.PasswordHash
+		if acc.TOTPSecret != "" {
+			hash += ":" + acc.TOTPSecret
+		}
+	}
+	return adminSessionTag + a.sign("admin:" + name + ":" + hash)[:32]
+}
+
+var panelStarted = time.Now()
+
+// adminSession checks a session that verifySession has already accepted.
+// Sessions of releases before v0.20.0 carry no tag; those made before this
+// process started stay valid until they run out, which is within a day.
+func (a *App) adminSession(r *http.Request) bool {
+	fields := sessionFields(r)
+	if len(fields) < 3 {
+		return false
+	}
+	tag := fields[len(fields)-1]
+	if strings.HasPrefix(tag, adminSessionTag) {
+		return tag == a.adminTag()
+	}
+	expires, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || strings.Contains(tag, ".") || expires > panelStarted.Add(24*time.Hour).Unix() {
+		return false
+	}
+	// Sessions last a day, so this one began a day before it ends.
+	acc, err := a.readAccount()
+	if err != nil {
+		return true
+	}
+	changed, err := time.Parse(time.RFC3339, acc.UpdatedAt)
+	return err != nil || time.Unix(expires, 0).Add(-24*time.Hour).After(changed)
 }
 
 // signedSession makes a session whose last part says whose it is: customer
-// sessions carry a customerTag, the admin's a random token.
+// sessions carry a customerTag, the admin's an adminTag.
 func (a *App) signedSession(username, tag string) *http.Cookie {
 	payload := fmt.Sprintf("%s:%d:%s", username, time.Now().Add(24*time.Hour).Unix(), tag)
 	return &http.Cookie{
@@ -161,7 +201,7 @@ func (a *App) verifySession(r *http.Request) bool {
 		return false
 	}
 	expires, err := strconv.ParseInt(fields[1], 10, 64)
-	return err == nil && time.Now().Unix() < expires
+	return err == nil && time.Now().Unix() < expires && !a.sessionEnded(cookie.Value)
 }
 
 // sessionFields returns the parts of a session cookie without checking them;
@@ -197,6 +237,12 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			handler = func(w http.ResponseWriter, r *http.Request) { a.customerPortal(w, r, c) }
+		} else if !a.adminSession(r) {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		} else if !a.ipAllowed(r) {
+			a.refuseAddress(w, r)
+			return
 		} else if a.lockedForUpdate(w, r) {
 			return
 		}
@@ -224,27 +270,79 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Admin account is not initialized. Run install.sh first.", "Host": r.Host})
 		return
 	}
+	// Nobody has signed in yet, so a large body would only fill the disk.
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	username := r.FormValue("username")
 	password := r.FormValue("password")
-	if c, ok := a.findCustomer(strings.ToLower(strings.TrimSpace(username))); ok && username != account.Username {
-		if bcrypt.CompareHashAndPassword([]byte(c.PasswordHash), []byte(password)) == nil {
-			http.SetCookie(w, a.signedSession(c.Username, a.customerTag(c)))
-			a.audit("auth.login", "success", c.Username+" (customer)")
-			http.Redirect(w, r, "/", http.StatusSeeOther)
-			return
-		}
+	ip := clientIP(r)
+	if wait := logins.try(ip, time.Now()); wait > 0 {
+		a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(loginTries)+" tries: "+ip)
+		w.WriteHeader(http.StatusTooManyRequests)
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": fmt.Sprintf("Too many tries. Wait %d minutes, then try again.", int(wait.Minutes())+1), "Username": username, "Host": r.Host})
+		return
 	}
-	if username != account.Username || bcrypt.CompareHashAndPassword([]byte(account.PasswordHash), []byte(password)) != nil {
-		a.audit("auth.login", "failure", username)
+	if code := r.FormValue("code"); account.TOTPSecret != "" && r.PostForm.Has("code") {
+		a.loginSecondStep(w, r, account, code, ip)
+		return
+	}
+	// Exactly one password check in every case, so that the time taken does not
+	// tell which names exist.
+	hash, session, who := account.PasswordHash, (*http.Cookie)(nil), username
+	if username == account.Username {
+		session, who = a.sessionCookie(username), username+" from "+ip
+	} else if c, ok := a.findCustomer(strings.ToLower(strings.TrimSpace(username))); ok {
+		hash, session, who = c.PasswordHash, a.signedSession(c.Username, a.customerTag(c)), c.Username+" (customer)"
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || session == nil {
+		a.audit("auth.login", "failure", username+" from "+ip)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Wrong username or password.", "Username": username, "Host": r.Host})
 		return
 	}
-	http.SetCookie(w, a.sessionCookie(username))
-	a.audit("auth.login", "success", username)
+	if username == account.Username && account.TOTPSecret != "" {
+		step := a.stepCookie(time.Now())
+		step.Secure = isHTTPS(r)
+		http.SetCookie(w, step)
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Host": r.Host})
+		return
+	}
+	a.finishLogin(w, r, session, who, ip)
+}
+
+// loginSecondStep checks the code of the authenticator app. The number of tries
+// is limited together with the passwords.
+func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *Account, code, ip string) {
+	now := time.Now()
+	if !a.passwordWasRight(r, now) {
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "That took too long. Type your password again.", "Host": r.Host})
+		return
+	}
+	if !twoStep.accept(account.TOTPSecret, code, now) {
+		a.audit("auth.login", "failure", "wrong code for "+account.Username+" from "+ip)
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Error": "Wrong code. Wait for a new one, then type it.", "Host": r.Host})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: stepCookieName, Path: "/login", MaxAge: -1})
+	a.finishLogin(w, r, a.sessionCookie(account.Username), account.Username+" from "+ip, ip)
+}
+
+func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, session *http.Cookie, who, ip string) {
+	logins.succeeded(ip)
+	session.Secure = isHTTPS(r)
+	http.SetCookie(w, session)
+	a.audit("auth.login", "success", who)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	if c, err := r.Cookie("hostq_session"); err == nil && a.verifySession(r) {
+		if err := a.endSession(c.Value); err != nil {
+			log.Printf("sign out: %v", err)
+		}
+	}
 	http.SetCookie(w, &http.Cookie{Name: "hostq_session", Value: "", Path: "/", MaxAge: -1})
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }

@@ -3,7 +3,9 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -26,8 +28,30 @@ type SiteMeta struct {
 	Domain     string `json:"domain"`
 	Root       string `json:"root"`
 	Cache      bool   `json:"cache"`
+	CacheMin   int    `json:"cacheMin,omitempty"` // minutes that a page is kept, 0 is the usual ten
+	Smart      bool   `json:"smart,omitempty"`    // the plugin in WordPress says what changed, see smartcache.go
+	WebP       bool   `json:"webp,omitempty"`     // smaller copies of pictures, see webp.go
 	PHPVersion string `json:"php"`
-	Updated    string `json:"updated,omitempty"`
+	Suspended  bool   `json:"suspended,omitempty"`
+	User       string `json:"user,omitempty"` // its own Linux user, see separate.go
+	// Protections, see guard.go and codelock.go.
+	Locked     bool `json:"locked,omitempty"`     // its PHP cannot change the code
+	NoPrograms bool `json:"noPrograms,omitempty"` // its PHP cannot start other programs
+	// Extensions of PHP that only this website loads, see phppolicy.go.
+	Extensions []string `json:"extensions,omitempty"`
+	// Paused: offline because its traffic for this month is used up. The admin can
+	// let it go on for the rest of the month named in TrafficPass. See limits.go.
+	Paused      bool   `json:"paused,omitempty"`
+	TrafficPass string `json:"trafficPass,omitempty"`
+	Updated     string `json:"updated,omitempty"`
+}
+
+// cacheMinutes tells how long the page cache keeps a page.
+func (m SiteMeta) cacheMinutes() int {
+	if m.CacheMin < 1 || m.CacheMin > 60 {
+		return 10
+	}
+	return m.CacheMin
 }
 
 // siteMetaPath returns /etc/hostq/sites/<domain>.json for a valid domain.
@@ -38,9 +62,8 @@ func (a *App) siteMetaPath(domain string) string {
 	return filepath.Join(a.cfg.DataDir, "sites", domain+".json")
 }
 
-// saveSiteMeta writes the authoritative record for a site. It is called at the
-// start of every writeNginxSite so the metadata is committed before (and
-// independent of) the generated artifact.
+// saveSiteMeta writes the authoritative record for a site, once Nginx has
+// accepted the settings: a refused change must not come back with a rebuild.
 func (a *App) saveSiteMeta(m SiteMeta) error {
 	p := a.siteMetaPath(m.Domain)
 	if p == "" {
@@ -130,18 +153,29 @@ type RebuildResult struct {
 }
 
 // rebuildFromMetadata regenerates every site's Nginx config from its JSON
-// record. Generation is idempotent — running it repeatedly yields identical
-// output — because it always derives from metadata + sidecars, never from the
-// previously generated file. Each site goes through the safe writer, so a bad
-// one is rolled back individually without aborting the whole rebuild.
-func (a *App) rebuildFromMetadata() []RebuildResult {
-	results := []RebuildResult{}
-	for _, m := range a.listSiteMeta() {
-		php := m.PHPVersion
-		if !phpVersionRe.MatchString(php) {
-			php = defaultPHPVersion()
+// record. All of them are tried together first: when two are broken, fixing them
+// one at a time fails on the other one. If that is refused, each site goes
+// through the safe writer on its own, so a bad one does not stop the rest.
+// relink also brings back lost links in sites-enabled, except of suspended sites.
+func (a *App) rebuildFromMetadata(relink bool) []RebuildResult {
+	return a.rebuildSites(a.listSiteMeta(), relink)
+}
+
+func (a *App) rebuildSites(metas []SiteMeta, relink bool) []RebuildResult {
+	for i := range metas {
+		if !phpVersionRe.MatchString(metas[i].PHPVersion) {
+			metas[i].PHPVersion = defaultPHPVersion()
 		}
-		err := a.writeNginxSite(m.Domain, m.Root, m.Cache, php)
+	}
+	results := []RebuildResult{}
+	if a.rebuildTogether(metas, relink) == nil {
+		for _, m := range metas {
+			results = append(results, RebuildResult{Domain: m.Domain, OK: true})
+		}
+		return results
+	}
+	for _, m := range metas {
+		err := a.applySite(m, a.hasCert(m.Domain), relink)
 		r := RebuildResult{Domain: m.Domain, OK: err == nil}
 		if err != nil {
 			r.Err = err.Error()
@@ -149,4 +183,71 @@ func (a *App) rebuildFromMetadata() []RebuildResult {
 		results = append(results, r)
 	}
 	return results
+}
+
+func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
+	nginxWriteMu.Lock()
+	defer nginxWriteMu.Unlock()
+	undo := []func(){}
+	fail := func(err error) error {
+		for i := len(undo) - 1; i >= 0; i-- {
+			undo[i]()
+		}
+		return err
+	}
+	names := []string{filepath.Base(panelVhostPath)}
+	for _, m := range metas {
+		names = append(names, m.Domain)
+	}
+	ssl6 := a.sslOverIPv6(names...)
+	if host := a.loadPanelHostState().Hostname; host != "" {
+		if old, err := os.ReadFile(panelVhostPath); err == nil {
+			undo = append(undo, func() { _ = writeFileAtomic(panelVhostPath, old, 0644) })
+			if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(host, a.certExists(host), ssl6)), 0644); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	confs := map[string][]byte{}
+	for _, m := range metas {
+		live, link := filepath.Join(a.cfg.NginxSitesDir, m.Domain), a.enabledLinkPath(m.Domain)
+		old, readErr := os.ReadFile(live)
+		linked := pathTaken(link)
+		undo = append(undo, func() {
+			if readErr == nil {
+				_ = writeFileAtomic(live, old, 0644)
+			} else {
+				_ = os.Remove(live)
+			}
+			if !linked {
+				_ = os.Remove(link)
+			}
+		})
+		if a.siteBackend(m.Domain) == "apache" && apacheInstalled() {
+			if err := a.writeApacheSite(m); err != nil {
+				log.Printf("%s: apache vhost: %v", m.Domain, err)
+			}
+		}
+		conf := []byte(a.renderSite(m, a.hasCert(m.Domain), ssl6))
+		if err := writeFileAtomic(live, conf, 0644); err != nil {
+			return fail(err)
+		}
+		if relink || linked || readErr != nil || isBlankConf(old) {
+			a.ensureEnabledLink(m.Domain)
+		}
+		confs[m.Domain] = conf
+	}
+	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
+		return fail(commandError(out, err))
+	}
+	if isNginxActive() { // a repair may run while Nginx is down
+		if out, err := exec.Command("systemctl", "reload", "nginx").CombinedOutput(); err != nil {
+			return fail(commandError(out, err))
+		}
+	}
+	for domain, conf := range confs {
+		a.saveGoodConf(domain, conf)
+	}
+	a.cache.invalidate("sites")
+	return nil
 }

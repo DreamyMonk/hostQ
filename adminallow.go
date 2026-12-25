@@ -10,11 +10,12 @@ import (
 	"time"
 )
 
-// AdminAllowlist gates the /admin scope by IP/CIDR. When Enabled is false
-// (or the file is missing), the gate is a no-op so a fresh install never
-// locks anyone out. When Enabled is true, requests to admin routes from an
-// IP not in Entries get 403. Loopback (127.0.0.1, ::1) is *always* allowed —
-// the operator can always recover via the panel direct port on the box.
+// AdminAllowlist limits the addresses an administrator may work from. When
+// Enabled is false (or the file is missing) everybody with the password may, so
+// a fresh install never locks anyone out. When it is true, requireAuth answers
+// every admin page with 403 for other addresses. Customers are not affected.
+// Loopback (127.0.0.1, ::1) is *always* allowed: the operator can recover
+// through an SSH tunnel.
 type AdminAllowlist struct {
 	Enabled bool                  `json:"enabled"`
 	Entries []AdminAllowlistEntry `json:"entries"`
@@ -28,22 +29,6 @@ type AdminAllowlistEntry struct {
 }
 
 const adminAllowlistFile = "admin-allowlist.json"
-
-// adminScopePrefixes is the set of routes the allowlist gates. Kept in sync
-// with the IsAdmin switch in render() so the gate matches what the sidebar
-// considers "admin".
-var adminScopePrefixes = []string{
-	"/services",
-	"/security",
-	"/malfix",
-	"/account",
-	"/customers",
-	"/audit",
-	"/php",
-	"/redis",
-	"/firewall",
-	"/cron",
-}
 
 func (a *App) loadAdminAllowlist() AdminAllowlist {
 	var s AdminAllowlist
@@ -61,27 +46,7 @@ func (a *App) saveAdminAllowlist(s AdminAllowlist) error {
 	}
 	s.Updated = time.Now().Format(time.RFC3339)
 	data, _ := json.MarshalIndent(s, "", "  ")
-	return os.WriteFile(filepath.Join(a.cfg.DataDir, adminAllowlistFile), data, 0600)
-}
-
-// clientIP returns the best-guess source IP for a request. The panel runs
-// behind nginx with X-Forwarded-For set, so prefer the leftmost entry there
-// (the original client) and fall back to RemoteAddr when direct.
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i >= 0 {
-			xff = xff[:i]
-		}
-		ip := strings.TrimSpace(xff)
-		if ip != "" {
-			return ip
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+	return writeFileAtomic(filepath.Join(a.cfg.DataDir, adminAllowlistFile), data, 0600)
 }
 
 // ipMatchesEntry returns true if ip is inside cidr, where cidr may be a bare
@@ -108,12 +73,15 @@ func (a *App) ipAllowed(r *http.Request) bool {
 	if !list.Enabled || len(list.Entries) == 0 {
 		return true
 	}
-	ip := clientIP(r)
+	return list.allows(clientIP(r))
+}
+
+func (l AdminAllowlist) allows(ip string) bool {
 	// Loopback always allowed — last-resort recovery.
-	if ip == "127.0.0.1" || ip == "::1" {
+	if p := net.ParseIP(ip); p != nil && p.IsLoopback() {
 		return true
 	}
-	for _, e := range list.Entries {
+	for _, e := range l.Entries {
 		if ipMatchesEntry(ip, e.CIDR) {
 			return true
 		}
@@ -121,17 +89,10 @@ func (a *App) ipAllowed(r *http.Request) bool {
 	return false
 }
 
-// requireAdminAllow wraps requireAuth-protected admin handlers with the
-// allowlist gate. Non-admin scope routes are unaffected.
-func (a *App) requireAdminAllow(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !a.ipAllowed(r) {
-			a.audit("admin.blocked", "failure", clientIP(r)+" "+r.URL.Path)
-			http.Error(w, "Admin area is restricted. Your IP is not on the allowlist.\n\nIf you are the operator, sign in via the panel direct port from localhost (127.0.0.1) and remove or update the allowlist on /account.", http.StatusForbidden)
-			return
-		}
-		next(w, r)
-	}
+// refuseAddress answers an administrator who is not on the allowlist.
+func (a *App) refuseAddress(w http.ResponseWriter, r *http.Request) {
+	a.audit("admin.blocked", "failure", clientIP(r)+" "+r.URL.Path)
+	http.Error(w, "This control panel is limited to certain addresses, and yours is not on the list.\n\nhostQ sees your address as "+clientIP(r)+". If you are the operator, run this on the server and set the list up again: sudo hostq allowlist-off", http.StatusForbidden)
 }
 
 // allowlistAction handles add/remove/toggle from the Account page.
@@ -174,6 +135,9 @@ func (a *App) allowlistAction(r *http.Request) string {
 			}
 		}
 		list.Entries = kept
+		if list.Enabled && len(kept) > 0 && !list.allows(clientIP(r)) {
+			return "Not removed: it would lock you out. Your address is " + clientIP(r) + "."
+		}
 		if err := a.saveAdminAllowlist(list); err != nil {
 			return "Save failed: " + err.Error()
 		}
@@ -186,6 +150,9 @@ func (a *App) allowlistAction(r *http.Request) string {
 		want := r.FormValue("enabled") == "1"
 		if want && len(list.Entries) == 0 {
 			return "Add at least one IP/CIDR before enabling the allowlist."
+		}
+		if want && !list.allows(clientIP(r)) {
+			return "Not enabled: it would lock you out. Add your own address first: " + clientIP(r) + "."
 		}
 		list.Enabled = want
 		if err := a.saveAdminAllowlist(list); err != nil {

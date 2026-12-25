@@ -1,23 +1,50 @@
 package main
 
 import (
-	"os"
-	"errors"
 	"net/http"
-	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
 func (a *App) php(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
+		if r.FormValue("action") != "" {
+			a.phpPolicyAction(w, r)
+			return
+		}
 		a.phpAction(w, r)
 		return
 	}
+	policy, installed := a.phpPolicy(), []string{}
+	for _, v := range phpVersions {
+		if phpInstalled(v) {
+			installed = append(installed, v)
+		}
+	}
+	ver := r.URL.Query().Get("v")
+	if !phpInstalled(ver) {
+		ver = a.newSitePHP()
+	}
+	hidden := map[string]bool{}
+	for _, v := range policy.Hidden {
+		hidden[v] = true
+	}
+	uses := map[string]int{}
+	for _, s := range a.listSites() {
+		uses[s.PHPVersion]++
+	}
 	a.render(w, "php", map[string]any{
-		"Title": "PHP Versions",
-		"PHP":   a.listPHP(),
-		"Sites": a.listSites(),
+		"Title":     "PHP",
+		"PHP":       a.listPHP(),
+		"Sites":     a.listSites(),
+		"Installed": installed,
+		"Hidden":    hidden,
+		"Default":   policy.Default,
+		"Auto":      defaultPHPVersion(),
+		"Uses":      uses,
+		"ExtFor":    ver,
+		"Exts":      a.phpExtRows(ver),
 	})
 }
 
@@ -27,11 +54,16 @@ func (a *App) listPHP() []PHPInfo {
 	}
 	versions := []string{"8.2", "8.3", "8.4", "8.5"}
 	out := []PHPInfo{}
+	units := []string{}
+	for _, version := range versions {
+		units = append(units, "php"+version+"-fpm")
+	}
+	states := unitStates(units)
 	for _, version := range versions {
 		service := "php" + version + "-fpm"
-		status := "missing"
-		if data, err := exec.Command("systemctl", "is-active", service).Output(); err == nil {
-			status = strings.TrimSpace(string(data))
+		status := states[service]
+		if status != "active" && (status == "" || !fileExists(filepath.Join(phpFPMDir, "php-fpm"+version))) {
+			status = "missing"
 		}
 		out = append(out, PHPInfo{Version: version, Service: service, Status: status})
 	}
@@ -46,19 +78,15 @@ func (a *App) phpAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain or PHP version."), http.StatusSeeOther)
 		return
 	}
+	defer a.lockConfig()()
+	a.cache.invalidate("sites")
 	site, ok := a.findSite(domain)
 	if !ok {
 		http.Redirect(w, r, "/php?output="+queryEscape("Invalid domain: "+domain+" is not on this server."), http.StatusSeeOther)
 		return
 	}
 	msg, status := domain+" now runs on PHP "+version+".", "success"
-	var err error
-	if _, statErr := os.Stat("/usr/sbin/php-fpm" + version); statErr != nil {
-		err = errors.New("PHP " + version + " is not installed. Install it on the Services page first")
-	} else {
-		err = a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
-	}
-	if err != nil {
+	if err := a.switchPHP(domain, version); err != nil {
 		msg, status = "PHP was not switched, so "+domain+" stays on "+site.PHPVersion+": "+err.Error(), "failure"
 		w.Header().Set(resultHeader, "failed")
 	}

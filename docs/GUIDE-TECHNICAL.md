@@ -1,0 +1,103 @@
+# hostQ technical guide
+
+Two steps: install, then harden. For a guide without Linux knowledge, see the
+[simple guide](GUIDE-SIMPLE.md).
+
+> This is a beta that runs as root. Read [SECURITY.md](../SECURITY.md) first and
+> use a fresh server: Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12.
+
+## Step 1: Install
+
+As root:
+
+```bash
+apt-get update && apt-get install -y git
+git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+cd /opt/hostq
+bash install.sh
+```
+
+Put these in front of `bash install.sh` to change what it does:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx, for `.htaccess` |
+| `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
+| `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
+| `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
+
+What it installs:
+
+| Component | Version |
+|---|---|
+| Nginx | From your OS, with its security patches |
+| MariaDB | 12.3 LTS from MariaDB's own repository |
+| PHP-FPM | 8.2, 8.3, 8.4 and 8.5, where available |
+| Tools | Certbot, phpMyAdmin, WP-CLI, rclone, and Pure-FTPd (installed but turned off). SFTP logins use OpenSSH |
+| Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
+
+It turns on UFW and opens 80, 443, 8090 and the ports SSH listens on. Check with
+`sudo ufw status` before you close your session.
+
+The admin login is printed once, at the end. Open `https://your-server-ip:8090`
+and compare the certificate's SHA-256 fingerprint with the one that this prints:
+
+```bash
+sudo hostq fingerprint
+```
+
+## Step 2: Harden and check
+
+1. **Account & Access**: change the password, then turn on **Two-step login**.
+2. **Account & Access > Panel address**: give the panel a hostname with a Let's
+   Encrypt certificate, and sign in there. Then close the setup port:
+
+   ```bash
+   sudo ufw delete allow 8090/tcp
+   ```
+
+3. **Account & Access > Admin IP allowlist**: add your address if it does not
+   change, then turn the list on.
+4. New websites have their own Linux user and PHP-FPM pool. If **Websites &
+   Domains** shows websites that still share `www-data`, make a backup and press
+   **Separate them**: a shared website can read most files of the others.
+   Then turn on **Web server > Lock code** for WordPress websites that you update
+   from hostQ, and press **Block** under **Starting other programs** for websites
+   from an older hostQ.
+5. **Backup Storage**: add a destination outside the server, then choose it on
+   each website's **Backups** page.
+6. Check the result:
+
+   ```bash
+   sudo hostq validate
+   sudo hostq status
+   sudo hostq security
+   ```
+
+## Reference
+
+| What | Where |
+|---|---|
+| Panel settings, login, site records | `/etc/hostq/` |
+| Websites | `/var/www/<domain>/htdocs` |
+| Backups | `/var/backups/hostq/` |
+| Source | `/opt/hostq` |
+| Memory and tuning | `sudo hostq tune --check`, see [Performance and memory](PERFORMANCE.md) |
+| Service and log | `systemctl status hostq-panel`, `journalctl -u hostq-panel` |
+
+Locked out:
+
+```bash
+sudo hostq reset-password   # new password
+sudo hostq 2fa-off          # lost phone
+sudo hostq allowlist-off    # wrong address in the allowlist
+```
+
+**Updating.** Open **Updates** in the panel and press the button, or run
+`sudo hostq-update`. Both install published releases only, and only when you ask.
+
+After an update from v0.16.0 or older, open **Websites & Domains** and press
+**Refresh all websites**. That gives your websites the new speed and protection.
+
+All commands are listed in the [README](../README.md#commands). The production
+checklist is in [SECURITY_PRODUCTION.md](../SECURITY_PRODUCTION.md).

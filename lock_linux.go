@@ -5,29 +5,25 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 )
 
-// withConfigLock runs fn while holding an exclusive advisory lock on
-// /etc/hostq/nginx-config.lock, so a CLI maintenance command (repair/rebuild/
-// doctor) and, say, an SSL renewal can't regenerate Nginx concurrently. The
-// lock is released automatically if the process dies, so a crash never leaves
-// it stuck. If locking is unavailable we still run — atomic writes keep the
-// worst case safe.
-func (a *App) withConfigLock(fn func()) {
+var configMu sync.Mutex
+
+// lockConfig keeps everything else that changes websites waiting: other
+// requests, and commands such as hostq rebuild. Read a website's settings after
+// taking it, or somebody else's change is lost. It must not be taken twice.
+func (a *App) lockConfig() (unlock func()) {
+	configMu.Lock()
 	_ = os.MkdirAll(a.cfg.DataDir, 0700)
 	f, err := os.OpenFile(filepath.Join(a.cfg.DataDir, "nginx-config.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
-		fn()
-		return
+		return configMu.Unlock
 	}
-	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		fn()
-		return
-	}
-	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
-	fn()
+	// The lock ends with the file, also when the process dies.
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	return func() { f.Close(); configMu.Unlock() }
 }
 
 // lockHeld reports whether another process holds an flock on path.

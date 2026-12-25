@@ -172,6 +172,22 @@ type UpdateState struct {
 func (s UpdateState) Running() bool         { return s.State == "running" }
 func (s UpdateState) FinishedAt() time.Time { return time.Unix(s.Finished, 0) }
 
+// checksForUpdates reports whether an administrator asked hostQ to look for
+// releases by itself. Without that, it asks GitHub only when the button is pressed.
+func (a *App) checksForUpdates() bool { return fileExists(a.checkUpdatesPath()) }
+
+func (a *App) checkUpdatesPath() string { return filepath.Join(a.cfg.DataDir, "check-updates") }
+
+func (a *App) setChecksForUpdates(on bool) error {
+	if !on {
+		if err := os.Remove(a.checkUpdatesPath()); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return writeFileAtomic(a.checkUpdatesPath(), []byte("on\n"), 0600)
+}
+
 func (a *App) updateDir() string { return filepath.Join(a.cfg.DataDir, "update") }
 
 func (a *App) updateState() UpdateState {
@@ -318,6 +334,13 @@ func (a *App) panelUpdates(w http.ResponseWriter, r *http.Request) {
 		switch r.FormValue("action") {
 		case "check":
 			releases.refresh(30 * time.Second)
+		case "auto-on", "auto-off":
+			on := r.FormValue("action") == "auto-on"
+			if err := a.setChecksForUpdates(on); err != nil {
+				msg = "Failed: " + err.Error()
+			} else if a.audit("panel.update-check", "success", r.FormValue("action")); on {
+				releases.refresh(30 * time.Second)
+			}
 		case "update":
 			tag := r.FormValue("target")
 			known := false
@@ -341,7 +364,9 @@ func (a *App) panelUpdates(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/updates", http.StatusSeeOther)
 		return
 	}
-	releases.refresh(releasesKeep)
+	if a.checksForUpdates() {
+		releases.refresh(releasesKeep)
+	}
 	releases.mu.Lock()
 	all, checkErr, checked := releases.list, releases.err, releases.checked
 	releases.mu.Unlock()
@@ -355,9 +380,18 @@ func (a *App) panelUpdates(w http.ResponseWriter, r *http.Request) {
 		"Releases": all,
 		"CheckErr": checkErr,
 		"Checked":  checked,
+		"Auto":     a.checksForUpdates(),
+		"OSAuto":   osUpdatesItself(),
 		"Blocked":  updateBlocked(),
 		"Last":     a.updateState(),
 		"Log":      a.updateLog(),
 		"Output":   r.URL.Query().Get("output"),
 	})
+}
+
+// osUpdatesItself reports whether Ubuntu or Debian installs its own security
+// patches. That is the system's setting. hostQ does not change it.
+func osUpdatesItself() bool {
+	out, err := exec.Command("apt-config", "dump", "APT::Periodic::Unattended-Upgrade").Output()
+	return err == nil && strings.Contains(string(out), `"1"`) && fileExists("/usr/bin/unattended-upgrade")
 }

@@ -2,8 +2,6 @@ package main
 
 import (
 	"net/http"
-	"os/exec"
-	"strings"
 )
 
 // backupStorage serves /backup-storage: add, test and remove off-site backup
@@ -48,6 +46,13 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 				a.recordDestTest(d.ID, true, "")
 				msg = d.Name + ": connection OK (wrote and deleted a test file)."
 			}
+		case "rclone-update":
+			done, err := a.updateRclone()
+			if msg = done; err != nil {
+				w.Header().Set(resultHeader, "failed")
+				a.audit("rclone.update", "failure", err.Error())
+				msg = "Failed: " + err.Error()
+			}
 		case "delete":
 			id := r.FormValue("id")
 			d, _ := a.findDest(id)
@@ -62,12 +67,7 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	version := ""
-	if rcloneInstalled() {
-		if out, err := exec.Command("rclone", "version").Output(); err == nil {
-			version = strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
-		}
-	}
+	version := rcloneVersion()
 	// Which sites use each destination.
 	usage := map[string][]string{}
 	for _, s := range a.listSites() {
@@ -81,6 +81,7 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		"Usage":   usage,
 		"Rclone":  rcloneInstalled(),
 		"Version": version,
+		"TooOld":  rcloneTooOld(version),
 		"Output":  r.URL.Query().Get("output"),
 	})
 }

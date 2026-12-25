@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -135,10 +136,13 @@ func (a *App) ensureApacheHybrid() error {
 	return nil
 }
 
+var errApacheCache = errors.New("the page cache works only with Nginx, and this website runs through Apache")
+
 // writeApacheSite renders the loopback VirtualHost for a domain and enables it.
 // PHP is handed to the same php-fpm socket Nginx would have used, so switching
 // backends never changes the PHP runtime — only who interprets .htaccess.
-func (a *App) writeApacheSite(domain, root, phpVersion string) error {
+func (a *App) writeApacheSite(m SiteMeta) error {
+	domain, root, phpVersion := m.Domain, m.Root, m.PHPVersion
 	if !domainRe.MatchString(domain) {
 		return fmt.Errorf("invalid domain")
 	}
@@ -149,7 +153,15 @@ func (a *App) writeApacheSite(domain, root, phpVersion string) error {
 	if aliases := a.loadAliases(domain); len(aliases) > 0 {
 		serverAlias += " " + strings.Join(aliases, " ")
 	}
-	conf := renderApacheVhost(domain, serverAlias, root, phpVersion)
+	conf := renderApacheVhost(domain, serverAlias, root, phpSocket(phpVersion, m.User))
+	if m.User != "" {
+		// Apache can read every website, so links must lead to files of this one.
+		conf = strings.Replace(conf, "+FollowSymLinks", "+SymLinksIfOwnerMatch", 1)
+	}
+
+	if wp, ok := a.siteWP(Site{Domain: domain, Root: root}); ok && !a.loadWebRules(domain).UploadPHP {
+		conf = guardApache(conf, wp)
+	}
 
 	dir := "/etc/apache2/sites-available"
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -170,7 +182,7 @@ func (a *App) writeApacheSite(domain, root, phpVersion string) error {
 // has to pass two facts on to PHP: that the visitor used HTTPS (without it
 // WordPress redirects forever) and the visitor's real address (X-Real-IP is
 // always set by Nginx, so a visitor cannot forge it).
-func renderApacheVhost(domain, serverAlias, root, phpVersion string) string {
+func renderApacheVhost(domain, serverAlias, root, socket string) string {
 	return fmt.Sprintf(`# hostQ managed - %s (Apache backend behind Nginx)
 <VirtualHost %s>
     ServerName %s
@@ -188,16 +200,26 @@ func renderApacheVhost(domain, serverAlias, root, phpVersion string) string {
         Options -Indexes +FollowSymLinks
         AllowOverride All
         Require all granted
+        # The same rule as with Nginx, so that links keep working after a switch.
+        # Rules in the website's own .htaccess replace it.
+        <IfModule mod_rewrite.c>
+            RewriteEngine On
+            RewriteRule .* - [E=HTTP_AUTHORIZATION:%%{HTTP:Authorization}]
+            RewriteRule ^index\.php$ - [L]
+            RewriteCond %%{REQUEST_FILENAME} !-f
+            RewriteCond %%{REQUEST_FILENAME} !-d
+            RewriteRule . /index.php [L]
+        </IfModule>
     </Directory>
 
     <FilesMatch \.php$>
-        SetHandler "proxy:unix:/run/php/php%s-fpm.sock|fcgi://localhost"
+        SetHandler "proxy:unix:%s|fcgi://localhost"
     </FilesMatch>
 
     ErrorLog ${APACHE_LOG_DIR}/%s.error.log
     CustomLog ${APACHE_LOG_DIR}/%s.access.log combined
 </VirtualHost>
-`, domain, apacheBackendAddr, domain, serverAlias, root, root, phpVersion, domain, domain)
+`, domain, apacheBackendAddr, domain, serverAlias, root, root, socket, domain, domain)
 }
 
 // removeApacheSite disables and deletes a domain's Apache vhost. Called when a

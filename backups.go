@@ -1,19 +1,16 @@
 package main
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"html/template"
-	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
+	"sync/atomic"
 )
 
 func (a *App) backups(w http.ResponseWriter, r *http.Request) {
@@ -69,11 +66,11 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("backup.create", "failure", site.Domain)
 			break
 		}
-		output = "Backup created: " + filepath.Base(path)
+		output = "Backup created: " + filepath.Base(path) + " (" + a.backupContents(site) + ")"
 		a.audit("backup.create", "success", site.Domain)
 		if a.backupPolicy(site.Domain).Destination != "" {
 			// Upload in the background so a large archive can't time out the request.
-			go func(domain, p string) { _, _ = a.offsiteCopy(domain, p) }(site.Domain, path)
+			a.copyOffsite(site.Domain, path)
 			output += " — copying it off-site in the background."
 		}
 	case "policy":
@@ -112,7 +109,7 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			output = "Choose an off-site destination in the automatic backup settings first."
 			break
 		}
-		go func(domain, p string) { _, _ = a.offsiteCopy(domain, p) }(site.Domain, local)
+		a.copyOffsite(site.Domain, local)
 		output = "Copying " + name + " off-site in the background. Refresh in a minute to see it under Off-site copies."
 	case "fetch":
 		name := filepath.Base(r.FormValue("name"))
@@ -121,13 +118,14 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			output = "No off-site destination configured."
 			break
 		}
-		go func(domain string) {
+		inBackground(func() {
+			domain := site.Domain
 			if err := a.fetchRemoteBackup(dest, domain, name); err != nil {
 				a.audit("backup.fetch", "failure", domain+"/"+name+": "+err.Error())
 				return
 			}
 			a.audit("backup.fetch", "success", domain+"/"+name+" ← "+dest.Name)
-		}(site.Domain)
+		})
 		output = "Downloading " + name + " from " + dest.Name + ". Refresh shortly — it will appear in the local list, ready to restore."
 	case "delete":
 		name := filepath.Base(r.FormValue("name"))
@@ -152,91 +150,40 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/backups?site="+site.Domain+"&output="+template.URLQueryEscaper(output), http.StatusSeeOther)
 }
 
+// backupContents says what a backup made now holds.
+func (a *App) backupContents(site Site) string {
+	dbs, err := a.databasesToBackUp(site)
+	switch {
+	case err != nil:
+		return "files"
+	case len(dbs) == 0:
+		return "files; no database belongs to this website"
+	}
+	return "files and database " + strings.Join(dbs, ", ")
+}
+
+// inBackground runs work that outlives its request. It counts as running work,
+// so a panel update waits for it.
+func inBackground(work func()) {
+	atomic.AddInt32(&activeWork, 1)
+	go func() {
+		defer atomic.AddInt32(&activeWork, -1)
+		work()
+	}()
+}
+
+func (a *App) copyOffsite(domain, path string) {
+	inBackground(func() { gently(func() { _, _ = a.offsiteCopy(domain, path) }) })
+}
+
+var siteBackupDir = "/var/backups/hostq/sites"
+
 func (a *App) backupRoot(domain string) string {
-	return filepath.Join("/var/backups/hostq/sites", domain)
+	return filepath.Join(siteBackupDir, domain)
 }
 
 func (a *App) backupPath(domain, name string) string {
 	return filepath.Join(a.backupRoot(domain), filepath.Base(name))
-}
-
-func (a *App) createSiteBackup(site Site) (string, error) {
-	if err := os.MkdirAll(a.backupRoot(site.Domain), 0750); err != nil {
-		return "", err
-	}
-	target := filepath.Join(a.backupRoot(site.Domain), fmt.Sprintf("%s-%s.zip", site.Domain, time.Now().Format("2006-01-02-150405")))
-	file, err := os.Create(target)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	zw := zip.NewWriter(file)
-	defer zw.Close()
-	manifest := map[string]string{
-		"domain":    site.Domain,
-		"root":      site.Root,
-		"createdAt": time.Now().Format(time.RFC3339),
-		"format":    "hostq-site-backup-v1",
-	}
-	data, _ := json.MarshalIndent(manifest, "", "  ")
-	if err := addZipBytes(zw, "manifest.json", data); err != nil {
-		return "", err
-	}
-	if err := addZipDirectory(zw, site.Root, "files"); err != nil {
-		return "", err
-	}
-	dbName := safeDBName(strings.ReplaceAll(site.Domain, ".", "_"))
-	if out, err := exec.Command(mysqldumpBin(), "--single-transaction", "--skip-lock-tables", "--databases", dbName).Output(); err == nil && len(out) > 0 {
-		if err := addZipBytes(zw, "database.sql", out); err != nil {
-			return "", err
-		}
-	}
-	a.pruneBackups(site.Domain, a.backupPolicy(site.Domain).Keep)
-	return target, nil
-}
-
-func addZipDirectory(zw *zip.Writer, root, prefix string) error {
-	return filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil {
-			return nil
-		}
-		if blockedFileName(info.Name()) {
-			if info.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, _ := filepath.Rel(root, path)
-		rel = filepath.ToSlash(rel)
-		if rel == "." {
-			return nil
-		}
-		name := prefix + "/" + rel
-		if info.IsDir() {
-			_, err := zw.Create(name + "/")
-			return err
-		}
-		writer, err := zw.Create(name)
-		if err != nil {
-			return err
-		}
-		src, err := os.Open(path)
-		if err != nil {
-			return nil
-		}
-		defer src.Close()
-		_, err = io.Copy(writer, src)
-		return err
-	})
-}
-
-func addZipBytes(zw *zip.Writer, name string, data []byte) error {
-	writer, err := zw.Create(name)
-	if err != nil {
-		return err
-	}
-	_, err = writer.Write(data)
-	return err
 }
 
 func (a *App) listBackups(domain string) []BackupInfo {
@@ -276,70 +223,6 @@ func (a *App) downloadBackup(w http.ResponseWriter, r *http.Request, site Site, 
 	http.ServeFile(w, r, path)
 }
 
-func (a *App) restoreBackup(site Site, archivePath, mode string) error {
-	if mode != "full" && mode != "files" && mode != "database" {
-		return fmt.Errorf("invalid restore mode")
-	}
-	zr, err := zip.OpenReader(archivePath)
-	if err != nil {
-		return err
-	}
-	defer zr.Close()
-	if mode == "full" || mode == "files" {
-		for _, file := range zr.File {
-			if !strings.HasPrefix(file.Name, "files/") || strings.HasSuffix(file.Name, "/") {
-				continue
-			}
-			rel := strings.TrimPrefix(file.Name, "files/")
-			if rel == "" || strings.Contains(rel, "..") || filepath.IsAbs(rel) || blockedFileName(filepath.Base(rel)) {
-				return fmt.Errorf("unsafe file in backup: %s", file.Name)
-			}
-			target := filepath.Join(site.Root, filepath.FromSlash(rel))
-			if !a.canMutateWebPath(target) {
-				return fmt.Errorf("restore target blocked: %s", rel)
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
-				return err
-			}
-			src, err := file.Open()
-			if err != nil {
-				return err
-			}
-			dst, err := os.Create(target)
-			if err != nil {
-				_ = src.Close()
-				return err
-			}
-			_, copyErr := io.Copy(dst, src)
-			_ = src.Close()
-			_ = dst.Close()
-			if copyErr != nil {
-				return copyErr
-			}
-		}
-	}
-	if mode == "full" || mode == "database" {
-		for _, file := range zr.File {
-			if file.Name != "database.sql" {
-				continue
-			}
-			src, err := file.Open()
-			if err != nil {
-				return err
-			}
-			cmd := exec.Command(mysqlBin())
-			cmd.Stdin = src
-			err = cmd.Run()
-			_ = src.Close()
-			return err
-		}
-		if mode == "database" {
-			return fmt.Errorf("backup has no database.sql")
-		}
-	}
-	return nil
-}
-
 func (a *App) backupPolicy(domain string) BackupPolicy {
 	policies := a.readBackupPolicies()
 	if policy, ok := policies[domain]; ok {
@@ -371,47 +254,7 @@ func (a *App) saveBackupPolicy(policy BackupPolicy) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(policies, "", "  ")
-	return os.WriteFile(filepath.Join(a.cfg.DataDir, "backup-policies.json"), data, 0600)
-}
-
-func (a *App) runScheduledBackups() error {
-	for _, site := range a.listSites() {
-		policy := a.backupPolicy(site.Domain)
-		if !backupDue(policy, time.Now()) || !loadIsLow(policy.MaxLoad) {
-			continue
-		}
-		path, err := a.createSiteBackup(site)
-		if err != nil {
-			a.audit("backup.auto", "failure", site.Domain)
-			continue
-		}
-		backupPolicyMu.Lock()
-		policy = a.backupPolicy(site.Domain)
-		policy.LastRun = time.Now().Format(time.RFC3339)
-		_ = a.saveBackupPolicy(policy)
-		backupPolicyMu.Unlock()
-		a.audit("backup.auto", "success", site.Domain)
-		// Off-site copy runs inline here: this is the cron process, not a request.
-		if name, err := a.offsiteCopy(site.Domain, path); err != nil {
-			fmt.Printf("%s: off-site copy to %s failed: %v\n", site.Domain, name, err)
-		}
-	}
-	return nil
-}
-
-func backupDue(policy BackupPolicy, now time.Time) bool {
-	if now.Hour() != policy.Hour {
-		return false
-	}
-	last, _ := time.Parse(time.RFC3339, policy.LastRun)
-	switch policy.Frequency {
-	case "weekly":
-		return last.IsZero() || now.Sub(last) >= 7*24*time.Hour
-	case "monthly":
-		return last.IsZero() || now.Month() != last.Month() || now.Year() != last.Year()
-	default:
-		return last.IsZero() || now.Sub(last) >= 24*time.Hour
-	}
+	return writeFileAtomic(filepath.Join(a.cfg.DataDir, "backup-policies.json"), data, 0600)
 }
 
 func loadIsLow(maxLoad string) bool {

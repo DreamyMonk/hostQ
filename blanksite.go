@@ -20,6 +20,19 @@ func blankSitePage(domain string) string {
 	return strings.ReplaceAll(page, "example.com", html.EscapeString(domain))
 }
 
+// isBlankSitePage reports whether a file is a starter page nobody has changed.
+func isBlankSitePage(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	title := strings.SplitN(string(data), "<title>", 2)
+	if len(title) != 2 {
+		return false
+	}
+	return string(data) == blankSitePage(strings.SplitN(title[1], "</title>", 2)[0])
+}
+
 // writeBlankSite puts the starter page in a new document root, unless the site
 // already has a front page.
 func writeBlankSite(root, domain string) error {
@@ -28,5 +41,10 @@ func writeBlankSite(root, domain string) error {
 			return nil
 		}
 	}
-	return os.WriteFile(filepath.Join(root, "index.html"), []byte(blankSitePage(domain)), 0644)
+	index := filepath.Join(root, "index.html")
+	if err := os.WriteFile(index, []byte(blankSitePage(domain)), 0644); err != nil {
+		return err
+	}
+	ownerOf(root)(index)
+	return nil
 }

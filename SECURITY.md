@@ -1,21 +1,94 @@
-# Security Policy
+# Security
 
-## Supported Versions
+hostQ is beta software that runs as root. This page says what it does to protect
+a server, and what it does not do. The checklist for running it in production is
+in [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md).
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+## Report a vulnerability
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Please report it privately: open the repository's
+[Security page](https://github.com/DreamyMonk/hostQ/security) and choose **Report
+a vulnerability**. Do not open a public issue, and do not test on servers that
+are not yours.
 
-## Reporting a Vulnerability
+Helpful to include: the hostQ version, the steps, and what an attacker gains.
+**Help & Diagnostics** in the panel makes a report without private data.
 
-Use this section to tell people how to report a vulnerability.
+Fixes go into the newest release only. There is no bug bounty.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+## Who can do what
+
+| Who | Rights |
+|---|---|
+| Administrator | Everything. The panel is root, so this password controls the server. |
+| Customer | Only the websites given to them, and only what the README lists under Customers. |
+| A website's code | Its own Linux user. Websites made before v0.20.0 share `www-data` until you separate them. |
+| Visitors | The websites, and the sign-in page if they can reach the panel. |
+
+- Programs that run a website's code (WP-CLI, Composer, Artisan) never run as
+  root. The file manager works with the website's file rights.
+- Every new website has its own Linux user and cannot read the files of the others.
+  Websites made before v0.20.0 share `www-data` and can read each other's files.
+  **Websites & Domains** has a button that separates all of them.
+- PHP files among the uploads do not run, password guessing on WordPress is slowed
+  down, and new websites cannot start programs on the server. **Lock code** also stops
+  a WordPress website from changing its own code. None of this protects the database
+  of a website that somebody has taken over.
+
+## Signing in
+
+- Passwords are stored as bcrypt hashes. The installer makes the first one.
+- Two-step login with an authenticator app is available for the administrator.
+  Customers have a password only.
+- Sessions are signed cookies that end after a day, when you sign out, or when
+  the password changes.
+- After 10 wrong tries, an address waits 15 minutes.
+- An allowlist can limit the administrator pages to your addresses.
+- The panel accepts forms only from its own pages, and browsers run only the
+  scripts that the panel itself put in a page.
+
+## HTTPS
+
+The setup port speaks HTTPS from the first start, with a certificate that the
+server makes itself. Browsers warn about it. Compare its fingerprint with
+`sudo hostq fingerprint`. Then give the panel a hostname with a Let's Encrypt
+certificate and close the setup port.
+
+## No telemetry
+
+hostQ contains no analytics, crash reporting or tracking, and sends its makers
+nothing. By itself it does not even look for updates.
+
+It contacts other servers only for something you asked for:
+
+| When | Whom |
+|---|---|
+| You check for updates, or turned on "Tell me about new versions" | GitHub, for the list of releases |
+| You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer |
+| You request a certificate, and when it renews | Let's Encrypt |
+| You set up a backup destination | That storage service |
+
+GitHub and the others see your server's IP address then, as with any download.
+WordPress and its plugins, the operating system and Certbot have their own rules
+and may contact their makers themselves.
+
+## What security patching covers
+
+- **Security Updates** compares the installed Nginx, PHP and OpenSSL with a list
+  of known problems that comes with each hostQ release, and checks risky settings.
+- When you press **Apply**, it installs the newest packages that your system's
+  package sources offer and applies the hardening settings.
+- Problems that became known after your hostQ release are not in the list. No
+  tool can fix a vulnerability before a patch exists.
+- WordPress core, plugins, themes and your own code are not covered.
+- hostQ installs nothing on its own. Ubuntu and Debian may install their own
+  security patches. The **Updates** page shows whether yours does.
+
+## Known limits
+
+- One password and one phone control the whole server. Keep the panel behind a
+  hostname with HTTPS, and use the allowlist if your address does not change.
+- hostQ updates come from GitHub over HTTPS. They are not signed separately.
+- The scrubber for diagnostics is careful, not perfect. Read a report before you
+  post it.
+- Nobody outside the project has audited hostQ.

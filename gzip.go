@@ -2,8 +2,10 @@ package main
 
 import (
 	"compress/gzip"
+	"io"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 // gzipResponseWriter wraps http.ResponseWriter so we can:
@@ -103,6 +105,9 @@ func gzippableType(ct string) bool {
 	return false
 }
 
+// Each writer needs 0.8 MB, so they are used again.
+var gzipWriters = sync.Pool{New: func() interface{} { return gzip.NewWriter(io.Discard) }}
+
 // gzipMiddleware compresses responses for clients that advertise gzip support
 // — but only when the response is text-like *and* carries a body. Redirects,
 // 304s, attachments, and binary downloads stream through untouched so they
@@ -113,12 +118,15 @@ func gzipMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		gz := gzip.NewWriter(w)
+		gz := gzipWriters.Get().(*gzip.Writer)
+		gz.Reset(w)
 		gw := &gzipResponseWriter{ResponseWriter: w, gz: gz}
 		defer func() {
 			if gw.gzStarted {
 				_ = gz.Close()
 			}
+			gz.Reset(io.Discard)
+			gzipWriters.Put(gz)
 		}()
 		next.ServeHTTP(gw, r)
 	})

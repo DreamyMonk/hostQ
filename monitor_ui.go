@@ -32,7 +32,7 @@ const monitorTemplates = `
     </tbody>
   </table>
   </div>
-  <div class="actions" style="margin-top:16px"><button type="button" class="btn primary" onclick="openModal('m-port')">{{icon "plus"}} Open a port</button><button type="button" class="btn" onclick="openModal('m-block')">{{icon "x"}} Block an address</button></div>
+  <div class="actions" style="margin-top:16px"><button type="button" class="btn primary" data-click="openModal" data-arg="m-port">{{icon "plus"}} Open a port</button><button type="button" class="btn" data-click="openModal" data-arg="m-block">{{icon "x"}} Block an address</button></div>
   <div class="modal-bg" id="m-port"><div class="modal"><h3>Open a port</h3><p class="muted">Lets traffic from the internet reach a service on this server.</p>
     <form method="post" action="/firewall">
       <div class="row">
@@ -43,14 +43,14 @@ const monitorTemplates = `
         <div class="field"><label for="fw-from">Only from this IP (optional)</label><input class="input" id="fw-from" name="from" placeholder="Anyone"></div>
         <div class="field"><label for="fw-note">Note (optional)</label><input class="input" id="fw-note" name="comment" maxlength="60"></div>
       </div>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-port')">Cancel</button><button class="btn primary" name="action" value="ufw-open">Open port</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-port">Cancel</button><button class="btn primary" name="action" value="ufw-open">Open port</button></div>
     </form>
   </div></div>
   <div class="modal-bg" id="m-block"><div class="modal"><h3>Block an address</h3><p class="muted">Stops an address from reaching this server at all.</p>
     <form method="post" action="/firewall">
       <div class="field"><label for="fw-ip">IP address or range</label><input class="input" id="fw-ip" name="ip" placeholder="203.0.113.7 or 203.0.113.0/24" required></div>
-      <p class="muted" style="margin-top:8px">Blocks every port for that address. If your sites are behind Cloudflare, block visitors in Cloudflare instead, because the server only sees Cloudflare's addresses.</p>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-block')">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
+      <p class="muted" style="margin-top:8px">Blocks every port for that address. This does not stop visitors who come through Cloudflare. Block those on the Web server page of the website.</p>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-block">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
     </form>
   </div></div>
   {{else}}<p class="muted" style="margin:0">The ufw firewall is not installed on this server.</p>{{end}}

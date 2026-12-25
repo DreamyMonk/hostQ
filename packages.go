@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -90,17 +91,41 @@ func aptInstall(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"install", "-y", "-qq"}, strings.Fields(apt)...)
+	args := append([]string{"-o", aptWait, "install", "-y", "-qq"}, strings.Fields(apt)...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
+}
+
+// aptWait makes apt wait while another program, such as Ubuntu's own automatic
+// updates, installs something. By default it gives up at once.
+const aptWait = "DPkg::Lock::Timeout=600"
+
+// realPackages returns the installed packages that hold the program itself. On
+// Ubuntu 22.04 nginx and mariadb-server are only empty packages that point at
+// them, so removing just those would leave the program running.
+func realPackages(name, installed string) []string {
+	want := map[string]*regexp.Regexp{
+		"nginx":          regexp.MustCompile(`^nginx-(?:core|full|light|extras)$`),
+		"mariadb-server": regexp.MustCompile(`^mariadb-server-\d+\.\d+$`),
+	}[name]
+	var found []string
+	for _, line := range strings.Split(installed, "\n") {
+		if f := strings.Split(line, "\t"); want != nil && len(f) == 2 && want.MatchString(f[0]) && strings.TrimSpace(f[1]) == "install ok installed" {
+			found = append(found, f[0])
+		}
+	}
+	return found
 }
 
 func aptRemove(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"purge", "-y", "-qq"}, strings.Fields(apt)...)
+	names := strings.Fields(apt)
+	out, _ := exec.Command("dpkg-query", "-W", "-f=${Package}\t${Status}\n").Output()
+	names = append(names, realPackages(names[0], string(out))...)
+	args := append([]string{"-o", aptWait, "purge", "-y", "-qq"}, names...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
@@ -108,22 +133,55 @@ func aptRemove(apt string) ([]byte, error) {
 
 func (a *App) listPackagesInfo() []PackageInfo {
 	defs := managedPackages()
+	pkgs, units := []string{}, []string{}
+	for _, d := range defs {
+		if d.Apt != "" {
+			pkgs = append(pkgs, strings.Fields(d.Apt)[0])
+		}
+		if d.Service != "" {
+			units = append(units, d.Service)
+		}
+	}
+	// Two programs in all, not three for each entry: Home shows this list.
+	versions, states := aptVersions(pkgs), unitStates(units)
 	out := make([]PackageInfo, 0, len(defs))
 	for _, d := range defs {
-		info := PackageInfo{PackageDef: d}
+		info := PackageInfo{PackageDef: d, Active: states[d.Service] == "active"}
 		if d.ID == "wpcli" {
-			info.Installed = exec.Command("wp", "--version").Run() == nil
-			info.Active = info.Installed
+			_, err := exec.LookPath("wp")
+			info.Installed, info.Active = err == nil, err == nil
 		} else {
-			info.Installed = isAptInstalled(d.Apt)
-			if info.Installed {
-				info.Version = aptPackageVersion(d.Apt)
-			}
-			info.Active = systemdActive(d.Service)
+			info.Version, info.Installed = versions[strings.Fields(d.Apt)[0]]
 		}
 		out = append(out, info)
 	}
 	return out // in the order above: web server, database, PHP, then the rest
+}
+
+// aptVersions returns the versions of those packages that are installed.
+func aptVersions(pkgs []string) map[string]string {
+	// It reports an error when one of them is unknown, and still lists the rest.
+	out, _ := exec.Command("dpkg-query", append([]string{"-W", "-f=${Package}\t${Status}\t${Version}\n"}, pkgs...)...).Output()
+	found := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if f := strings.Split(line, "\t"); len(f) == 3 && f[1] == "install ok installed" {
+			found[f[0]] = strings.TrimSpace(f[2])
+		}
+	}
+	return found
+}
+
+// unitStates asks systemd for all states at once: active, inactive, failed.
+func unitStates(units []string) map[string]string {
+	out, _ := exec.Command("systemctl", append([]string{"is-active"}, units...)...).Output()
+	states := map[string]string{}
+	lines := strings.Fields(string(out))
+	if len(lines) == len(units) {
+		for i, u := range units {
+			states[u] = lines[i]
+		}
+	}
+	return states
 }
 
 func (a *App) findPackageDef(id string) (PackageDef, bool) {

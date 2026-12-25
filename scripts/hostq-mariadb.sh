@@ -24,6 +24,22 @@ PACKAGES=(mariadb-server mariadb-client mariadb-server-compat mariadb-client-com
 
 export DEBIAN_FRONTEND=noninteractive
 
+apt-get() { # waits while Ubuntu's own automatic updates run, instead of failing
+  local try out
+  if [[ "${1:-}" != update ]]; then
+    command apt-get -o DPkg::Lock::Timeout=600 "$@"
+    return
+  fi
+  for try in {1..40}; do
+    if out="$(command apt-get "$@" 2>&1)"; then return 0; fi
+    [[ "$out" == *"Could not get lock"* ]] || break
+    [[ "$try" != 1 ]] || echo "Another program is updating the system. Waiting for it..." >&2
+    sleep 15
+  done
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
 say()  { echo "[mariadb] $*"; }
 fail() { echo "[mariadb] ERROR: $*" >&2; exit 1; }
 

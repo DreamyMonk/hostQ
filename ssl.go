@@ -65,17 +65,11 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	res := SSLResult{Domain: domain}
 	switch {
 	case action == "issue" && domain != "":
-		res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email")))
+		a.withConfigLock(func() { res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email"))) })
 	case action == "renew":
 		res = renewCert(domain)
 	case action == "delete" && domain != "":
-		out, err := runCertbot("delete", "--cert-name", domain)
-		res.OK, res.Log = err == nil, out
-		res.Title, res.Reason = "Certificate deleted", "The certificate for "+domain+" was removed from this server."
-		if err != nil {
-			res.Title = "The certificate was not deleted"
-			res.Reason, res.Steps = explainCertbot(domain, out, "")
-		}
+		a.withConfigLock(func() { res = a.deleteCert(domain) })
 	default:
 		http.Redirect(w, r, back, http.StatusSeeOther)
 		return
@@ -115,6 +109,7 @@ func (a *App) issueCert(domain, email string) SSLResult {
 		res.Reason, res.Steps = explainCertbot(domain, "NXDOMAIN", "")
 		return res
 	}
+	a.cache.invalidate("sites")
 	repair := a.removeBrokenNginxSSL(domain)
 	names := certHostnames(domain, a.loadAliases(domain), net.LookupHost)
 	for _, name := range names {
@@ -127,6 +122,14 @@ func (a *App) issueCert(domain, email string) SSLResult {
 		return res
 	}
 	res.OK = true
+	// Certbot edited the configuration. Write hostQ's own version of it, which
+	// has the same certificate and everything else a website needs.
+	a.cache.invalidate("sites", "certs")
+	if m, ok := a.siteMetaOf(domain); ok {
+		if err := a.applySite(m, true, false); err != nil {
+			res.Log += "\nhostQ kept Certbot's version of the configuration: " + err.Error()
+		}
+	}
 	res.Title = "SSL is active"
 	res.Reason = "The certificate covers " + strings.Join(names, ", ") + " and renews itself."
 	return res
@@ -134,7 +137,8 @@ func (a *App) issueCert(domain, email string) SSLResult {
 
 func renewCert(domain string) SSLResult {
 	res := SSLResult{Domain: domain, Title: "The certificate was not renewed"}
-	args := []string{"renew"}
+	// Without a terminal Certbot first waits up to eight minutes.
+	args := []string{"renew", "--no-random-sleep-on-renew"}
 	if domain != "" {
 		args = append(args, "--cert-name", domain)
 	}
@@ -205,8 +209,49 @@ func (a *App) certExists(domain string) bool {
 	return certErr == nil && keyErr == nil
 }
 
+var certLineRe = regexp.MustCompile(`(?m)^\s*ssl_certificate(_key)?\s+"?([^;"\s]+)"?\s*;`)
+
+// ownCertificate returns the certificate and key a configuration names, when
+// both are there: a bought certificate, one from Cloudflare, or one that Certbot
+// saved under another name.
+func ownCertificate(conf string) []string {
+	files := []string{"", ""}
+	for _, m := range certLineRe.FindAllStringSubmatch(conf, -1) {
+		i := 0
+		if m[1] != "" {
+			i = 1
+		}
+		if files[i] == "" && fileExists(m[2]) {
+			files[i] = m[2]
+		}
+	}
+	if files[0] == "" || files[1] == "" {
+		return nil
+	}
+	return files
+}
+
+// siteCert returns the files a website's HTTPS uses. The certificate hostQ
+// issued comes first, then the one its configuration already has.
+func (a *App) siteCert(domain string) (cert, key string) {
+	if !a.certExists(domain) {
+		if data, err := os.ReadFile(filepath.Join(a.cfg.NginxSitesDir, domain)); err == nil {
+			if own := ownCertificate(string(data)); own != nil {
+				return own[0], own[1]
+			}
+		}
+	}
+	live := "/etc/letsencrypt/live/" + domain
+	return live + "/fullchain.pem", live + "/privkey.pem"
+}
+
+func (a *App) hasCert(domain string) bool {
+	cert, key := a.siteCert(domain)
+	return fileExists(cert) && fileExists(key)
+}
+
 func (a *App) removeBrokenNginxSSL(domain string) string {
-	if a.certExists(domain) {
+	if a.hasCert(domain) {
 		return ""
 	}
 	site, ok := a.findSite(domain)

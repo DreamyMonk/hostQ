@@ -124,7 +124,6 @@
     - { key: "HOSTQ_ADDR", value: "0.0.0.0:{{ hostq_panel_public_port }}" }
     - { key: "PANEL_PUBLIC_PORT", value: "{{ hostq_panel_public_port }}" }
     - { key: "PANEL_DOMAIN", value: "{{ hostq_panel_domain }}" }
-    - { key: "HOSTQ_ALLOW_INSECURE_HTTP", value: "{{ hostq_allow_insecure_http | ternary('true', 'false') }}" }
   no_log: false
   tags: [install, config]
 

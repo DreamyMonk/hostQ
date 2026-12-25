@@ -4,23 +4,26 @@ package main
 // keeps a button in its loading state until the server has finished. It is
 // parsed together with layoutTemplate.
 const feedbackTemplates = `
+{{define "lghost"}}{{if .Host}}<p class="lg-host">to the server <b class="mono">{{.Host}}</b></p>{{end}}{{end}}
+
 {{define "login"}}
 <script>document.documentElement.dataset.theme=localStorage.getItem('hostq-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');</script>
 <div class="lg-page">
   <section class="lg-side">
-    <div class="brand"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></div>
-    <svg class="lg-rack" viewBox="0 0 320 236" aria-hidden="true">
-      <g class="unit"><rect x="1" y="1" width="318" height="50" rx="4"/><path d="M24 18h96M24 26h96M24 34h96"/><circle class="led b" cx="270" cy="26" r="4"/><circle class="led" cx="290" cy="26" r="4"/></g>
-      <g class="unit on"><rect x="1" y="62" width="318" height="50" rx="4"/><path class="bar" d="M2.5 66v42"/><path d="M24 79h96M24 87h96M24 95h96"/><circle class="led c" cx="250" cy="87" r="4"/><circle class="led b" cx="270" cy="87" r="4"/><circle class="led" cx="290" cy="87" r="4"/></g>
-      <g class="unit"><rect x="1" y="123" width="318" height="50" rx="4"/><path d="M24 140h30v16H24zM62 140h30v16H62zM100 140h30v16h-30zM138 140h30v16h-30z"/><circle class="led c" cx="290" cy="148" r="4"/></g>
-      <g class="unit"><rect x="1" y="184" width="318" height="50" rx="4"/><path d="M24 201h96M24 209h96M24 217h96"/><circle class="led" cx="270" cy="209" r="4"/><circle class="led b" cx="290" cy="209" r="4"/></g>
-    </svg>
-    {{if .Host}}<p class="lg-host">You are signing in to<b class="mono">{{.Host}}</b></p>{{end}}
+    {{template "logoart"}}
   </section>
   <main class="lg-main">
-    <form method="post" action="/login" class="lg-form" id="lg-form">
-      <h1>Sign in</h1>
+    {{if .Step}}<form method="post" action="/login" class="lg-form">
+      <h1>Type your code</h1>{{template "lghost" .}}
       {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
+      <div class="field"><label for="lg-code">Six digits from your authenticator app</label><input class="input mono" id="lg-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
+      <button class="btn primary" type="submit">Sign in</button>
+      <details><summary>Lost your phone?</summary><p>Run this on the server over SSH. It turns two-step login off.</p><code class="mono">sudo hostq 2fa-off</code></details>
+      <p><a href="/login">Use another account</a></p>
+    </form>{{else}}<form method="post" action="/login" class="lg-form" id="lg-form">
+      <h1>Sign in</h1>{{template "lghost" .}}
+      {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
+      <div class="pk-alert warn" id="lg-plain" hidden>{{icon "alert"}}<div class="grow"><b>This connection is not encrypted.</b> Your password could be read on the way. Open the panel with https:// instead.</div></div>
       <div class="field"><label for="lg-user">Username</label><input class="input" id="lg-user" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required {{if not .Username}}autofocus{{end}}></div>
       <div class="field"><label for="lg-pass">Password</label>
         <div class="lg-pass"><input class="input" id="lg-pass" type="password" name="password" autocomplete="current-password" required {{if .Username}}autofocus{{end}}><button type="button" id="lg-show" aria-pressed="false" aria-label="Show password">Show</button></div>
@@ -28,18 +31,20 @@ const feedbackTemplates = `
       </div>
       <button class="btn primary" type="submit" id="lg-go">Sign in</button>
       <details><summary>Forgot your password?</summary><p>Run this on the server over SSH. It prints a new password.</p><code class="mono">sudo hostq reset-password</code></details>
-    </form>
+    </form>{{end}}
   </main>
 </div>
-<script>
+{{if not .Step}}<script>
 (function(){
   var f=document.getElementById('lg-form'), p=document.getElementById('lg-pass'), s=document.getElementById('lg-show'), g=document.getElementById('lg-go'), c=document.getElementById('lg-caps');
   s.addEventListener('click',function(){ var on=p.type==='password'; p.type=on?'text':'password'; s.textContent=on?'Hide':'Show'; s.setAttribute('aria-pressed',on); s.setAttribute('aria-label',on?'Hide password':'Show password'); p.focus(); });
+  if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.hostname)) document.getElementById('lg-plain').hidden=false;
   p.addEventListener('keyup',function(e){ if(e.getModifierState) c.hidden=!e.getModifierState('CapsLock'); });
   f.addEventListener('submit',function(){ p.type='password'; g.classList.add('busy'); g.textContent='Signing in…'; setTimeout(function(){ g.disabled=true; },0); });
   window.addEventListener('pageshow',function(e){ if(e.persisted){ g.classList.remove('busy'); g.disabled=false; g.textContent='Sign in'; } });
 })();
 </script>
+{{end}}
 {{end}}
 
 {{define "sslresult"}}
@@ -94,12 +99,12 @@ const feedbackTemplates = `
 {{end}}
 
 {{define "feedbackscript"}}
-<script>
+<script data-shared>
 // Keep the clicked button loading until the server has really finished. The
 // form is sent as a job (see jobs.go), so no proxy timeout can cut it off and
 // the user may leave the page or reload it meanwhile.
 (function(){
-  var KEY='hostq-jobs', dock=null;
+  var KEY='hostq-jobs', dock=null, NONCE=document.currentScript.nonce;
   function load(){ try{ return JSON.parse(sessionStorage.getItem(KEY))||[]; }catch(e){ return []; } }
   function save(l){ try{ sessionStorage.setItem(KEY,JSON.stringify(l)); }catch(e){} }
   function forget(id){ save(load().filter(function(j){ return j.id!==id; })); }
@@ -140,7 +145,10 @@ const feedbackTemplates = `
   function show(reply,action){
     if(reply.location){ location.assign(reply.location); return; }
     if(action) history.replaceState(null,'',action);
-    document.open(); document.write(reply.html); document.close();
+    // The rules of this page stay in force, so the new page takes over its number.
+    var html=reply.html, n=/<script nonce="([\w-]+)"/.exec(html);
+    if(n) html=html.split(n[1]).join(NONCE);
+    document.open(); document.write(html); document.close();
   }
   // follow polls until the job is done. form is null when the user has moved on.
   function follow(job,form,ui){

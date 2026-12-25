@@ -2,7 +2,7 @@
 # hostQ updater. Runs only when someone asks for it: from the console, or with
 # the Update button in the panel. Usage:
 #   sudo hostq-update            # update to the latest GitHub release
-#   sudo hostq-update v0.16.0    # update to a specific release
+#   sudo hostq-update v0.20.0    # update to a specific release
 #   --yes skips the question (the panel has already asked it).
 #
 # The new version is built before anything is replaced. If it does not start,
@@ -63,6 +63,17 @@ on_exit() {
   exit "$code"
 }
 
+# early_exit reports a problem found before the update began. Without the state,
+# the panel would keep waiting for an update that is already over.
+early_exit() {
+  echo "$1" >&2
+  if [[ "$ASSUME_YES" == true ]]; then
+    mkdir -p "$STATE_DIR"
+    write_state failed "$1"
+  fi
+  exit 1
+}
+
 # healthy waits until the panel answers on its own address.
 healthy() {
   local addr i
@@ -114,11 +125,12 @@ main() {
     exit 1
   fi
 
+  # systemd and sudo do not know where the installer put Go.
+  export PATH="$PATH:/usr/local/go/bin"
   if ! command -v go >/dev/null 2>&1; then
-    echo "The native build toolchain is required for hostQ updates. Run install.sh first." >&2
-    exit 1
+    early_exit "The Go toolchain is missing. Run install.sh again, then update."
   fi
-  test -d "$PANEL_DIR"
+  test -d "$PANEL_DIR" || early_exit "$PANEL_DIR is missing. Run install.sh again."
 
   FROM="$(sed -n 's/^var panelVersion = "\(v[0-9.]*\)"$/\1/p' "$PANEL_DIR/version.go" 2>/dev/null | head -n1 || true)"
 
@@ -141,7 +153,7 @@ main() {
   # update can never leave the panel locked.
   exec 9>"$STATE_DIR/lock"
   if ! flock -w 10 9; then
-    echo "Another hostQ update is already running." >&2
+    echo "Another hostQ update is already running." >&2 # it writes its own state
     exit 1
   fi
   trap on_exit EXIT
@@ -164,7 +176,10 @@ main() {
     cd "$WORK/src"
     export TMPDIR="$WORK/tmp"
     go mod download
-    go build -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
+    # Visitors go first, and on a small server one package at a time saves memory.
+    PARALLEL=()
+    [[ "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)" -ge 2800 ]] || PARALLEL=(-p 1)
+    nice -n 19 go build "${PARALLEL[@]}" -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
   ) 9>&-
 
   step 4 "Restarting the panel" "$TAG did not start, so the previous version was put back."
@@ -182,6 +197,8 @@ main() {
   ln -sf "$BIN" /usr/local/bin/hostq
   systemctl reload nginx || true
   rm -f "$BIN.prev"
+  # Keep the five newest copies of the panel.
+  find /var/backups/hostq -maxdepth 1 -type f -name 'panel-*.tar.gz' -printf '%T@ %p\n' | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r -d '\n' rm -f -- || true
 
   write_state done "hostQ was updated to $TAG."
   echo "Updated hostQ to ${TAG}."

@@ -5,6 +5,9 @@ import "html/template"
 // icon returns a small inline SVG for the given Lucide icon name.
 // We embed a curated subset to avoid an external CDN call and stay within CSP.
 func icon(name string) template.HTML {
+	if brandIcons[name] != "" { // a real product keeps its own logo
+		return brandSVG(name, "18")
+	}
 	if svg, ok := lucideIcons[name]; ok {
 		return template.HTML(svg)
 	}
@@ -19,7 +22,6 @@ var lucideIcons = map[string]string{
 	"folderOpen": svg(`<path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v1H5a2 2 0 0 0-2 2z"/><path d="M3 13l1.5 6a1 1 0 0 0 1 .8h13a1 1 0 0 0 1-.8L21 13z"/>`),
 	"file":       svg(`<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>`),
 	"database":   svg(`<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v6c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 11v6c0 1.7 4 3 9 3s9-1.3 9-3v-6"/>`),
-	"wordpress":  svg(`<circle cx="12" cy="12" r="10"/><path d="M4 9h6l3 8 3-8h3M7 9l4 11"/>`),
 	"shield":     svg(`<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`),
 	"cpu":        svg(`<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/>`),
 	"clock":      svg(`<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>`),
@@ -50,6 +52,7 @@ var lucideIcons = map[string]string{
 	"terminal":   svg(`<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>`),
 	"box":        svg(`<path d="M21 16V8l-9-5-9 5v8l9 5z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>`),
 	"hardDrive":  svg(`<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/>`),
+	"doctor":     svg(`<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>`),
 	"activity":   svg(`<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`),
 	"circle":     svg(`<circle cx="12" cy="12" r="9"/>`),
 	"code":       svg(`<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>`),
@@ -63,7 +66,6 @@ var lucideIcons = map[string]string{
 	"menu":       svg(`<path d="M4 6h16M4 12h16M4 18h16"/>`),
 	"more":       svg(`<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>`),
 	"collapse":   svg(`<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>`),
-	"logo":       svg(`<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9h6v6H9z"/><path d="M12 15v3"/>`),
 }
 
 func svg(inner string) string {
@@ -73,6 +75,7 @@ func svg(inner string) string {
 const layoutTemplate = styleTemplates + `
 {{define "layout"}}<!doctype html>
 <html lang="en"><head>
+<link rel="icon" type="image/svg+xml" href="` + logoIcon + `">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — {{.Title}}</title>
 {{template "styles"}}
@@ -82,9 +85,11 @@ const layoutTemplate = styleTemplates + `
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
   d.dataset.theme=get('hostq-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
   if(get('hostq-nav')==='mini') d.dataset.nav='mini';
+  // The menu of a phone stays open while somebody changes between Website and Admin.
+  try{ if(sessionStorage.getItem('hostq-menu')){ sessionStorage.removeItem('hostq-menu'); if(matchMedia('(max-width:900px)').matches) d.dataset.drawer='open'; } }catch(e){}
 })(document.documentElement);
 </script>
-</head><body>
+</head><body{{if .Nav}}{{if .Nav.Domain}} data-site="{{.Nav.Domain}}"{{end}}{{end}}>
 {{if eq .View "login"}}
   {{template "login" .}}
 {{else if eq .View "updating"}}
@@ -92,64 +97,35 @@ const layoutTemplate = styleTemplates + `
 {{else}}
 <div class="shell">
   <aside class="side" id="side">
-    <a class="brand" href="/"><span class="mark">{{icon "logo"}}</span><span>hostQ</span></a>
+    <a class="brand" href="/">{{template "logo" .}}</a>
     <div class="side-scroll">
-{{if .Customer}}    <nav class="nav" aria-label="Main" style="padding-top:10px">
-      <a href="/" title="Your websites"{{if eq .View "c-home"}} class="active" aria-current="page"{{end}}>{{icon "globe"}}<span>Your websites</span></a>
-      <a href="/account" title="Password"{{if eq .View "c-account"}} class="active" aria-current="page"{{end}}>{{icon "key"}}<span>Password</span></a>
-    </nav>
-{{else}}    <div class="navgroup">Hosting</div>
-    <nav class="nav" aria-label="Hosting">
-      <a href="/" title="Home"{{if eq .View "dashboard"}} class="active" aria-current="page"{{end}}>{{icon "home"}}<span>Home</span></a>
-      <a href="/sites" title="Websites &amp; Domains"{{if or (eq .View "sites") (eq .View "site") (eq .View "siteadd") (eq .View "backups")}} class="active" aria-current="page"{{end}}>{{icon "globe"}}<span>Websites &amp; Domains</span></a>
-      <a href="/files?path=/" title="File Manager"{{if or (eq .View "files") (eq .View "fileedit")}} class="active" aria-current="page"{{end}}>{{icon "folder"}}<span>File Manager</span></a>
-      <a href="/databases" title="Databases"{{if eq .View "databases"}} class="active" aria-current="page"{{end}}>{{icon "database"}}<span>Databases</span></a>
-      <a href="/wordpress" title="WordPress"{{if eq .View "wordpress"}} class="active" aria-current="page"{{end}}>{{icon "wordpress"}}<span>WordPress</span></a>
-    </nav>
-    <div class="navgroup">Server</div>
-    <nav class="nav" aria-label="Server">
-      <a href="/services" title="Services"{{if eq .View "services"}} class="active" aria-current="page"{{end}}>{{icon "server"}}<span>Services</span></a>
-      <a href="/monitoring" title="Monitoring"{{if eq .View "monitoring"}} class="active" aria-current="page"{{end}}>{{icon "bar"}}<span>Monitoring</span></a>
-      <a href="/php" title="PHP Versions"{{if eq .View "php"}} class="active" aria-current="page"{{end}}>{{icon "code"}}<span>PHP Versions</span></a>
-      <a href="/ssl" title="SSL/TLS Certificates"{{if eq .View "ssl"}} class="active" aria-current="page"{{end}}>{{icon "lock"}}<span>SSL/TLS Certificates</span></a>
-      <a href="/redis" title="Redis Cache"{{if eq .View "redis"}} class="active" aria-current="page"{{end}}>{{icon "layers"}}<span>Redis Cache</span></a>
-      <a href="/cron" title="Scheduled Tasks"{{if eq .View "cron"}} class="active" aria-current="page"{{end}}>{{icon "clock"}}<span>Scheduled Tasks</span></a>
-      <a href="/backup-storage" title="Backup Storage"{{if eq .View "backupstorage"}} class="active" aria-current="page"{{end}}>{{icon "archive"}}<span>Backup Storage</span></a>
-      <a href="/updates" title="Updates"{{if eq .View "updates"}} class="active" aria-current="page"{{end}}>{{icon "download"}}<span>Updates</span>{{if .Updates}}<span class="cnt up" title="Updates available">{{.Updates}}</span>{{end}}</a>
-    </nav>
-    <div class="navgroup">Security</div>
-    <nav class="nav" aria-label="Security">
-      <a href="/security-updates" title="Security Updates"{{if eq .View "secupdates"}} class="active" aria-current="page"{{end}}>{{icon "shield"}}<span>Security Updates</span>{{if .SecBad}}<span class="cnt" title="Critical issues">{{.SecBad}}</span>{{end}}</a>
-      <a href="/firewall" title="Firewall"{{if eq .View "firewall"}} class="active" aria-current="page"{{end}}>{{icon "sliders"}}<span>Firewall</span></a>
-      <a href="/audit" title="Activity Log"{{if eq .View "audit"}} class="active" aria-current="page"{{end}}>{{icon "activity"}}<span>Activity Log</span></a>
-      <a href="/customers" title="Customers"{{if eq .View "customers"}} class="active" aria-current="page"{{end}}>{{icon "users"}}<span>Customers</span></a>
-      <a href="/account" title="Account &amp; Access"{{if eq .View "account"}} class="active" aria-current="page"{{end}}>{{icon "key"}}<span>Account &amp; Access</span></a>
+{{if not .Customer}}<nav class="seg in-side" aria-label="Area">{{template "seg" .}}</nav>{{end}}
+{{range .Nav.Groups}}    <div class="navgroup">{{.Name}}</div>
+    <nav class="nav" aria-label="{{.Name}}">{{range .Items}}
+      <a href="{{.Href}}" title="{{.Name}}"{{if .On}} class="active" aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Name}}</span>{{if .Count}}<span class="cnt{{if not .Bad}} up{{end}}">{{.Count}}</span>{{end}}</a>{{end}}
     </nav>
 {{end}}    </div>
-    <div class="side-foot"><span>{{if .Customer}}{{else}}hostQ {{.Version}}{{end}}</span><button type="button" onclick="toggleNav()" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
+    <div class="side-foot"><span>{{if .Customer}}{{else}}hostQ {{.Version}}{{end}}</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
   </aside>
-  <div class="scrim" onclick="closeDrawer()"></div>
+  <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">
     <header class="topbar">
-      <button type="button" class="iconbtn burger" onclick="openDrawer()" aria-label="Open the menu" aria-controls="side">{{icon "menu"}}</button>
-      <button type="button" class="pk-search" onclick="openPalette()">{{icon "search"}}<span>Search</span><span class="kbd">Ctrl K</span></button>
+      <button type="button" class="iconbtn burger" data-click="openDrawer" aria-label="Open the menu" aria-controls="side">{{icon "menu"}}</button>
+      <button type="button" class="pk-search" data-click="openPalette">{{icon "search"}}<span>Search</span><span class="kbd">Ctrl K</span></button>
+      {{template "switcher" .}}
       <div class="right">
+        {{if not .Customer}}<nav class="seg" aria-label="Area">{{template "seg" .}}</nav>{{else if and .SitesLeft (ne .View "c-siteadd")}}<a class="btn primary top-new" href="/sites/add{{with .Nav.Domain}}?site={{.}}{{end}}" title="Add website">{{icon "plus"}}<span>Add website</span></a>{{end}}
         {{if .Updates}}<a class="iconbtn" href="/updates" title="{{.Updates}} hostQ update{{if gt .Updates 1}}s{{end}} available" aria-label="Updates">{{icon "download"}}<span class="n">{{.Updates}}</span></a>{{end}}
-        <button type="button" class="iconbtn" id="themeBtn" onclick="toggleTheme()" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
+        <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
         <details class="menu">
-          <summary class="pk-user"><span class="av">{{if .Customer}}{{icon "users"}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
-          <div class="menu-pop">{{if .Customer}}<a href="/account">{{icon "key"}} Change password</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
+          <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
+          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Change password</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
         </details>
       </div>
     </header>
     <div class="content">
-      {{if .Customer}}{{if ne .View "c-home"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Your websites</a></nav>{{end}}{{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb">
-        <a href="/">Home</a>
-        {{if or (eq .View "site") (eq .View "backups")}}<span class="sep">›</span><a href="/sites">Websites &amp; Domains</a><span class="sep">›</span><a href="/site?domain={{.Site.Domain}}">{{.Site.Domain}}</a>
-        {{else if eq .View "siteadd"}}<span class="sep">›</span><a href="/sites">Websites &amp; Domains</a>
-        {{else if eq .View "files"}}{{if .FMSite}}<span class="sep">›</span><a href="/files?path=/">File Manager</a>{{end}}
-        {{else if eq .View "fileedit"}}<span class="sep">›</span><a href="/files?path={{.Parent}}">File Manager</a>{{end}}
-      </nav>{{end}}
+      {{if .Nav.Domain}}{{else if .Customer}}
+      {{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Home</a>{{if eq .View "siteadd"}}<span class="sep">›</span><a href="/sites">Websites</a>{{end}}</nav>{{end}}
       {{if eq .View "dashboard"}}{{template "dashboard" .}}
       {{else if eq .View "sites"}}{{template "sites" .}}
       {{else if eq .View "site"}}{{template "site" .}}
@@ -166,14 +142,16 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "redis"}}{{template "redis" .}}
       {{else if eq .View "firewall"}}{{template "firewall" .}}
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}
+      {{else if eq .View "performance"}}{{template "performance" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
-      {{else if eq .View "updates"}}{{template "updates" .}}
+      {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}
       {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
       {{else if eq .View "customers"}}{{template "customers" .}}
       {{else if eq .View "c-home"}}{{template "c-home" .}}
       {{else if eq .View "c-site"}}{{template "c-site" .}}
+      {{else if eq .View "c-siteadd"}}{{template "c-siteadd" .}}
       {{else if eq .View "c-account"}}{{template "c-account" .}}
       {{end}}
     </div>
@@ -184,6 +162,7 @@ const layoutTemplate = styleTemplates + `
 <!-- Cmd+K command palette -->
 <div class="modal-bg mid" id="hq-confirm"><div class="modal" role="alertdialog" aria-labelledby="hq-ct" aria-describedby="hq-cm">
   <h3 id="hq-ct"></h3><p id="hq-cm"></p>
+  <div class="field" id="hq-ctype" hidden><label for="hq-cword">Type <b class="mono" id="hq-cname"></b> to confirm</label><input class="input mono" id="hq-cword" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
   <div class="modal-foot"><button type="button" class="btn" id="hq-cno">Cancel</button><button type="button" class="btn" id="hq-cyes"></button></div>
 </div></div>
 <div class="modal-bg mid" id="palette">
@@ -194,12 +173,13 @@ const layoutTemplate = styleTemplates + `
   </div>
 </div>
 <div id="palette-data" hidden>
-{{if .Customer}}  <a data-cat="Pages" data-icon="globe" href="/">Your websites</a>
-  <a data-cat="Pages" data-icon="key" href="/account">Change password</a>
+{{if .Nav.Domain}}{{range .Nav.Groups}}{{range .Items}}<a data-cat="{{$.Nav.Domain}}" href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}{{end}}
+{{if .Customer}}  <a data-cat="Pages" data-icon="key" href="/account">Change password</a>
 {{else}}  <a data-cat="Pages" data-icon="layout" href="/">Home</a>
   <a data-cat="Pages" data-icon="globe" href="/sites">Websites &amp; Domains</a>
   <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
   <a data-cat="Pages" data-icon="bar" href="/monitoring">Monitoring</a>
+  <a data-cat="Pages" data-icon="cpu" href="/performance">Performance (memory and tuning)</a>
   <a data-cat="Pages" data-icon="folder" href="/files?path=/">File manager</a>
   <a data-cat="Pages" data-icon="server" href="/services">Services</a>
   <a data-cat="Pages" data-icon="clock" href="/cron">Scheduled Tasks</a>
@@ -211,20 +191,30 @@ const layoutTemplate = styleTemplates + `
   <a data-cat="Admin" data-icon="archive" href="/backup-storage">Backup storage (S3, R2, Google Drive, OneDrive)</a>
   <a data-cat="Admin" data-icon="shield" href="/security-updates">Security updates (Nginx / PHP CVEs)</a>
   <a data-cat="Admin" data-icon="download" href="/updates">Updates (hostQ version)</a>
+  <a data-cat="Admin" data-icon="info" href="/support">Send a report, help and diagnostics</a>
   <a data-cat="Admin" data-icon="shield" href="/firewall">Firewall</a>
   <a data-cat="Admin" data-icon="users" href="/customers">Customers</a>
   <a data-cat="Admin" data-icon="users" href="/account">Account &amp; Access</a>
   <a data-cat="Admin" data-icon="activity" href="/audit">Activity Log</a>
   <a data-cat="Admin" data-icon="logout" href="/logout">Sign out</a>
-{{end}}  {{range .PaletteSites}}<a data-cat="Sites" data-icon="globe" href="/site?domain={{.Domain}}">{{.Domain}}</a>{{end}}
+{{end}}  {{range .PaletteSites}}<a data-cat="Websites" data-icon="globe" href="/site?domain={{.Domain}}">{{.Domain}}</a>{{end}}
 </div>
 
-<script>
+<script data-shared>
 function remember(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
 function toggleTheme(){
   var d=document.documentElement, cur=d.dataset.theme==='dark'?'light':'dark';
   d.dataset.theme=cur; remember('hostq-theme',cur);
 }
+// "Website" in the top bar goes back to the website that was open last.
+(function(){
+  var last=document.body.dataset.site;
+  if(last){ remember('hostq-site',last); return; }
+  try{ last=localStorage.getItem('hostq-site'); }catch(e){}
+  if(!last) return;
+  var known=Array.prototype.some.call(document.querySelectorAll('.switch [data-domain]'),function(a){ return a.dataset.domain===last; });
+  if(known) document.querySelectorAll('.seg-site').forEach(function(a){ a.href='/site?domain='+encodeURIComponent(last); });
+})();
 // Menu: narrow or wide on a computer, a sliding panel on a phone.
 function toggleNav(){
   var d=document.documentElement, mini=d.dataset.nav!=='mini';
@@ -232,9 +222,12 @@ function toggleNav(){
   remember('hostq-nav',mini?'mini':'');
 }
 function openDrawer(){ document.documentElement.dataset.drawer='open'; var a=document.querySelector('.side .nav a.active')||document.querySelector('.side a'); if(a) a.focus(); }
+document.querySelectorAll('.seg.in-side a').forEach(function(a){ a.addEventListener('click',function(){
+  // The list of websites is the place to choose one, so the menu must not cover it.
+  if(a.pathname==='/sites'||a.classList.contains('on')) return;
+  try{ sessionStorage.setItem('hostq-menu','1'); }catch(e){}
+}); });
 // The raw tools of a website stay folded away until asked for.
-function toggleAdvanced(b){ var o=b.getAttribute('aria-expanded')!=='true'; b.setAttribute('aria-expanded',o); remember('hostq-adv',o?'1':''); }
-document.querySelectorAll('.site-menu .adv').forEach(function(b){ try{ if(localStorage.getItem('hostq-adv')) b.setAttribute('aria-expanded','true'); }catch(e){} });
 function closeDrawer(){ if(document.documentElement.dataset.drawer){ delete document.documentElement.dataset.drawer; document.querySelector('.burger').focus(); } }
 // Drop-down menus close when you click elsewhere or press Escape.
 document.addEventListener('click',function(e){ document.querySelectorAll('.menu[open]').forEach(function(m){ if(!m.contains(e.target)) m.open=false; }); });
@@ -327,7 +320,7 @@ document.addEventListener('input',function(e){
 });
 </script>
 
-<script>
+<script data-shared>
 // Toast system: also shown for ?output= flash redirects, then URL is cleaned.
 function toast(msg, kind){
   var c=document.getElementById('toasts'); if(!c) return;
@@ -358,7 +351,8 @@ function dismiss(el){ if(!el) return; el.classList.remove('show'); setTimeout(fu
   }catch(e){}
 })();
 // Ask before anything destructive, inside the page. Resolves to true or false.
-function hqConfirm(question,go,danger){
+// word is what somebody has to type first, for things that cannot be undone.
+function hqConfirm(question,go,danger,word){
   return new Promise(function(done){
     var yes=document.getElementById('hq-cyes'), no=document.getElementById('hq-cno'), bg=document.getElementById('hq-confirm');
     // The first sentence is the question, the rest explains it.
@@ -366,11 +360,16 @@ function hqConfirm(question,go,danger){
     document.getElementById('hq-ct').textContent=m?m[1]:question;
     document.getElementById('hq-cm').textContent=m?m[2]:''; 
     yes.textContent=go||'Continue'; yes.className='btn '+(danger?'danger solid':'primary');
+    var box=document.getElementById('hq-ctype'), typed=document.getElementById('hq-cword');
+    var right=function(){ return !word||typed.value.trim().toLowerCase()===word.toLowerCase(); };
+    box.hidden=!word; typed.value=''; document.getElementById('hq-cname').textContent=word||''; yes.disabled=!right();
+    typed.oninput=function(){ yes.disabled=!right(); };
+    typed.onkeydown=function(e){ if(e.key==='Enter'){ e.preventDefault(); if(right()) yes.click(); } };
     var answer=false;
-    yes.onclick=function(){ answer=true; closeModal('hq-confirm'); };
+    yes.onclick=function(){ if(!right()) return; answer=true; closeModal('hq-confirm'); };
     no.onclick=function(){ closeModal('hq-confirm'); };
     bg.hqClosed=function(){ bg.hqClosed=null; done(answer); };
-    openModal('hq-confirm'); no.focus();
+    openModal('hq-confirm'); (word?typed:no).focus();
   });
 }
 document.addEventListener('submit',function(e){
@@ -378,15 +377,31 @@ document.addEventListener('submit',function(e){
   if(!m) return;
   if(f.hqSure){ f.hqSure=false; return; }
   e.preventDefault();
+  var word=f.getAttribute('data-type-name');
   var label=b?(b.textContent.trim()||b.getAttribute('aria-label')||b.title):'';
-  hqConfirm(m,label||'Continue',b&&b.classList.contains('danger')).then(function(ok){
+  hqConfirm(m,label||'Continue',b&&b.classList.contains('danger'),word).then(function(ok){
     if(!ok) return;
+    if(word&&f.elements.typed) f.elements.typed.value=document.getElementById('hq-cword').value;
     f.hqSure=true; if(b) f.requestSubmit(b); else f.requestSubmit();
   });
 });
 // Side panels and dialogs. Ones marked "persistent" survive a click outside
 // and Escape, so an upload in progress cannot be hidden by accident.
 var hqLast=[];
+// Buttons name what they do in data-click; the browser refuses code in the page.
+// This runs first, before a menu that the button is in closes itself.
+var hqActions={};
+['click','change'].forEach(function(kind){
+  document.addEventListener(kind,function(e){
+    var el=e.target.closest&&e.target.closest('[data-'+kind+']'); if(!el||el.disabled) return;
+    var name=el.dataset[kind], fn=hqActions[name]||window[name], args=[];
+    if(typeof fn!=='function') return;
+    if(el.dataset.arg!==undefined) args.push(el.dataset.arg);
+    if(el.dataset.self!==undefined) args.push(el);
+    if(el.dataset.stop!==undefined) e.preventDefault();
+    fn.apply(null,args);
+  },true);
+});
 function openModal(id){
   var el=document.getElementById(id); if(!el||el.classList.contains('show')) return;
   hqLast.push(document.activeElement); el.classList.add('show');
@@ -426,13 +441,22 @@ document.addEventListener('keydown',function(e){
 </body></html>
 {{end}}
 
+{{define "seg"}}<a class="seg-site{{if .Nav.Domain}} on{{end}}" href="{{if .Nav.Domain}}/site?domain={{.Nav.Domain}}{{else}}/sites{{end}}"{{if .Nav.Domain}} aria-current="true"{{end}}>{{icon "globe"}} Website</a><a class="{{if not .Nav.Domain}}on{{end}}" href="/"{{if not .Nav.Domain}} aria-current="true"{{end}}>{{icon "server"}} Admin</a>{{end}}
+
+{{define "switcher"}}{{if or .Nav.Switch (not .Customer)}}<details class="menu switch">
+  <summary>{{if .Nav.Domain}}{{range .Nav.Switch}}{{if .On}}{{template "favicon" .}}{{end}}{{end}}<span class="nm">{{.Nav.Domain}}</span>{{else}}{{icon "globe"}}<span class="nm">Choose a website</span>{{end}}{{icon "chevron"}}</summary>
+  <div class="menu-pop">{{if gt (len .Nav.Switch) 6}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".switch a[data-domain]"></div>{{end}}
+    <div class="switch-list">{{range .Nav.Switch}}<a href="{{.Href}}" data-domain="{{.Domain}}"{{if .On}} class="on" aria-current="true"{{end}}>{{template "favicon" .}}<span class="nm">{{.Domain}}</span>{{if not .Enabled}}<span class="state off">Off</span>{{else if .On}}{{icon "check"}}{{end}}</a>{{else}}<p class="muted">No websites yet.</p>{{end}}</div>
+    {{if not .Customer}}<hr><a href="/sites">{{icon "layout"}} All websites</a>{{end}}</div>
+</details>{{end}}{{end}}
+
 {{define "sitetools"}}<div class="tool-grid">
   <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{tico "files"}}</span><span class="t-txt">File Manager<small>Upload and edit files</small></span></a>
   <a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{tico "database"}}</span><span class="t-txt">Databases<small>Databases and users</small></span></a>
   <a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{tico "wordpress"}}</span><span class="t-txt">WordPress<small>Install and manage</small></span></a>
   <a class="tool" href="/backups?site={{.Domain}}"><span class="t-ic ic-teal">{{tico "backup"}}</span><span class="t-txt">Backups<small>Copies and schedule</small></span></a>
   <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{tico "ssl"}}</span><span class="t-txt">HTTPS<small>Free certificate</small></span></a>
-  <a class="tool" href="/site?domain={{.Domain}}&tab=analytics"><span class="t-ic ic-indigo">{{tico "analytics"}}</span><span class="t-txt">Statistics<small>Visitors, usage, logs</small></span></a>
+  <a class="tool" href="/site?domain={{.Domain}}&tab=doctor"><span class="t-ic ic-indigo">{{tico "analytics"}}</span><span class="t-txt">Site Doctor<small>Find and fix problems</small></span></a>
 </div>{{end}}
 
 {{define "sitefacts"}}<table class="kv"><tbody>
@@ -443,7 +467,7 @@ document.addEventListener('keydown',function(e){
 
 {{define "favicon"}}<span class="dom-fav" style="background:hsl({{.HeroHue}} 48% 38%)" aria-hidden="true">{{.HeroLetter}}</span>{{end}}
 
-{{define "sslstate"}}{{if .SSL}}<span class="sec-ok">{{icon "lock"}}Secured</span>{{else}}<a class="sec-bad" href="/site?domain={{.Domain}}&tab=ssl">{{icon "alert"}}Not secure</a>{{end}}{{end}}
+{{define "sslstate"}}{{if .SSL}}<span class="sec-ok">{{icon "lock"}}Secured</span>{{else}}<a class="sec-none" href="/site?domain={{.Domain}}&tab=ssl">{{icon "lock"}}Set up HTTPS</a>{{end}}{{end}}
 
 {{define "sitelist"}}
 <div class="sites">
@@ -485,7 +509,10 @@ document.addEventListener('keydown',function(e){
 {{else if gt .Warn 0}}
 <div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>{{.Warn}} security recommendation{{if ne .Warn 1}}s{{end}}</b> for Nginx and PHP.</div><a class="btn" href="/security-updates">Review</a></div>
 {{end}}{{end}}
+{{if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
+{{if .Crashes}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>A part of hostQ crashed.</b> The panel and your websites kept running. A report helps to fix it, and nothing is sent unless you do it.</div><a class="btn" href="/support">Look at the report</a></div>{{end}}
 {{if .NoSwap}}{{template "noswap"}}{{end}}
+{{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> hostQ can divide the memory between PHP, the database and the rest, so that they all fit.</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
 
 <div class="vitals">
   <div class="vital"><span>Memory</span><b>{{.Stats.MemPercent}}%</b><span>{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</span><div class="meter"><i {{if gt .Stats.MemPercent 89}}class="high" {{end}}style="width:{{.Stats.MemPercent}}%"></i></div></div>
@@ -520,6 +547,8 @@ document.addEventListener('keydown',function(e){
 {{define "sites"}}
 <div class="page-head"><div><h1>Websites &amp; Domains</h1></div></div>
 {{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
+{{if .OldConfigs}}<form class="pk-alert warn" method="post" action="/sites"><input type="hidden" name="action" value="refresh-all">{{icon "alert"}}<span style="flex:1 1 320px">{{.OldConfigs}} website{{if gt .OldConfigs 1}}s{{end}} still use{{if eq .OldConfigs 1}}s{{end}} the settings of an older hostQ. The current ones block programs in the folders for uploads, slow down password guessing, block hidden files such as .env, allow larger uploads, answer on IPv6 and no longer offer phpMyAdmin to every visitor.</span><button class="btn">{{icon "refresh"}} Refresh all websites</button></form>{{end}}
+{{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<span style="flex:1 1 320px">{{.Shared}} website{{if gt .Shared 1}}s share{{else}} uses{{end}} the common user of this server. If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast.</span><button class="btn">Separate them</button></form>{{end}}
 <div class="pk-toolbar">
   <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
   {{if gt (len .Sites) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".site-item" aria-describedby="nohit"></div>{{end}}
@@ -534,99 +563,63 @@ document.addEventListener('keydown',function(e){
   <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open website</a>
 </div>{{end}}
 
-{{/* sitehead opens the two columns of a website page; sitefoot closes them. */}}
+{{/* sitehead is the heading of every page of one website; the menu is in the frame. */}}
 {{define "sitehead"}}{{$t := .Tab}}{{with .Site}}
-{{template "siteid" .}}
-{{$dom := or (eq $t "domains") (eq $t "ssl")}}{{$stat := or (eq $t "usage") (eq $t "analytics") (eq $t "logs")}}{{$adv := or (eq $t "php") (eq $t "nginx") (eq $t "security")}}
-<div class="site-grid"><nav class="site-menu" aria-label="Website sections">
-  <a href="/site?domain={{.Domain}}"{{if (eq $t "overview")}} class="active" aria-current="page"{{end}}>{{icon "home"}} Overview</a>
-  <a href="/site?domain={{.Domain}}&tab=domains"{{if $dom}} class="active" aria-current="page"{{end}}>{{icon "globe"}} Domains</a>
-  <a href="/files?path=/{{.Domain}}/htdocs"{{if false}} class="active" aria-current="page"{{end}}>{{icon "folder"}} Files</a>
-  <a href="/site?domain={{.Domain}}&tab=database"{{if (eq $t "database")}} class="active" aria-current="page"{{end}}>{{icon "database"}} Databases</a>
-  <a href="/site?domain={{.Domain}}&tab=wordpress"{{if (eq $t "wordpress")}} class="active" aria-current="page"{{end}}>{{icon "wordpress"}} WordPress</a>
-  <a href="/backups?site={{.Domain}}"{{if (eq $t "backups")}} class="active" aria-current="page"{{end}}>{{icon "archive"}} Backups</a>
-  <a href="/site?domain={{.Domain}}&tab=cache"{{if (eq $t "cache")}} class="active" aria-current="page"{{end}}>{{icon "layers"}} Caching</a>
-  <a href="/site?domain={{.Domain}}&tab=analytics"{{if $stat}} class="active" aria-current="page"{{end}}>{{icon "bar"}} Statistics</a>
-  <button type="button" class="adv" aria-expanded="{{if $adv}}true{{else}}false{{end}}" onclick="toggleAdvanced(this)">{{icon "chevron"}} Advanced</button>
-  <div class="adv-list">
-  <a href="/site?domain={{.Domain}}&tab=php"{{if (eq $t "php")}} class="active" aria-current="page"{{end}}>{{icon "code"}} PHP settings</a>
-  <a href="/site?domain={{.Domain}}&tab=nginx"{{if (eq $t "nginx")}} class="active" aria-current="page"{{end}}>{{icon "server"}} Web server</a>
-  <a href="/site?domain={{.Domain}}&tab=security"{{if (eq $t "security")}} class="active" aria-current="page"{{end}}>{{icon "shield"}} Malware scan</a>
-  </div>
-</nav><div class="site-main">
-{{if $dom}}<nav class="subtabs" aria-label="Domains"><a href="/site?domain={{.Domain}}&tab=domains"{{if eq $t "domains"}} class="active" aria-current="page"{{end}}>Names</a><a href="/site?domain={{.Domain}}&tab=ssl"{{if eq $t "ssl"}} class="active" aria-current="page"{{end}}>HTTPS</a></nav>
-{{else if $stat}}<nav class="subtabs" aria-label="Statistics"><a href="/site?domain={{.Domain}}&tab=analytics"{{if eq $t "analytics"}} class="active" aria-current="page"{{end}}>Visitors</a><a href="/site?domain={{.Domain}}&tab=usage"{{if eq $t "usage"}} class="active" aria-current="page"{{end}}>Usage</a><a href="/site?domain={{.Domain}}&tab=logs"{{if eq $t "logs"}} class="active" aria-current="page"{{end}}>Logs</a></nav>{{end}}
+{{if eq $t "overview"}}{{template "siteid" .}}{{else}}<div class="page-head"><div><h1>{{$.Nav.Title}}</h1></div>{{if not .Enabled}}<span class="state off">{{.Domain}} is offline</span>{{end}}</div>{{end}}
+{{if or (eq $t "domains") (eq $t "ssl")}}{{if or (not $.Customer) $.Tools}}<nav class="subtabs" aria-label="Domains and HTTPS">{{template "subtab" (dict "D" .Domain "T" $t "K" "domains" "N" "Domains")}}{{template "subtab" (dict "D" .Domain "T" $t "K" "ssl" "N" "HTTPS certificate")}}</nav>{{end}}
+{{else if or (eq $t "usage") (eq $t "analytics")}}<nav class="subtabs" aria-label="Statistics">{{template "subtab" (dict "D" .Domain "T" $t "K" "analytics" "N" "Visitors")}}{{template "subtab" (dict "D" .Domain "T" $t "K" "usage" "N" "Usage")}}</nav>{{end}}
 {{end}}{{end}}
-{{define "sitefoot"}}</div></div>{{end}}
+{{define "subtab"}}<a href="/site?domain={{.D}}&tab={{.K}}"{{if eq .T .K}} class="active" aria-current="page"{{end}}>{{.N}}</a>{{end}}
 
 {{define "site"}}
 {{template "sitehead" .}}
 
 {{if eq .Tab "overview"}}
-{{template "sitepulse" (dict "Site" .Site "Health" .Health "Admin" true)}}
+{{template "sitepulse" (dict "Site" .Site "Health" .Health "Summary" .Summary "Admin" true "WP" .WPOnSite "Use" .Use)}}
+{{template "sitestart" .}}
 <div class="halves">
     <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b" style="padding-top:6px;padding-bottom:6px">{{template "sitefacts" .Site}}</div></div>
-    <div>
-    <div class="pk-box"><div class="pk-box-h">Applications</div><div class="pk-box-b">
-      {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">W</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/wordpress?manage={{$.Site.Domain}}">Manage</a></div>{{end}}
-      {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">L</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
-      {{if and (not .WPOnSite) (not .LaravelOnSite)}}<p class="muted" style="margin:0">None found. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your own files</a>.</p>{{end}}
-    </div></div>
-    <div class="pk-box"><div class="pk-box-h">Actions</div><div class="pk-box-b stack">
-      <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-        {{if .Site.Enabled}}<button class="btn" name="action" value="disable" data-confirm="Suspend {{.Site.Domain}}? Visitors cannot open it until you activate it again. Nothing is deleted.">{{icon "power"}} Suspend</button>
-        {{else}}<button class="btn primary" name="action" value="enable">{{icon "power"}} Activate</button>{{end}}
-      </form>
-      <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn" name="action" value="permissions">{{icon "check"}} Fix file permissions</button></form>
-      <form method="post" action="/site-action" data-confirm="Delete {{.Site.Domain}}? This permanently deletes its files and web server settings. It cannot be undone.">
+    <div class="pk-box"><div class="pk-box-h">Manage</div><div class="pk-box-b">
+      {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">{{icon "wordpress"}}</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/site?domain={{.Domain}}&tab=wordpress">Manage</a></div>{{end}}
+      {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">{{icon "laravel"}}</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
+      {{if and (not .WPOnSite) (not .LaravelOnSite) (not .Blank)}}<p class="muted" style="margin:0 0 12px">This website has its own app. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your files</a>.</p>{{end}}
+      <div class="actions" style="margin-top:10px">
+      {{if .Site.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+        <button class="btn" name="action" value="disable" data-confirm="Suspend {{.Site.Domain}}? Visitors cannot open it until you activate it again. Nothing is deleted.">{{icon "power"}} Suspend</button></form>{{end}}
+      <form method="post" action="/site-action" data-type-name="{{.Site.Domain}}" data-confirm="Delete {{.Site.Domain}}? This permanently deletes its files and web server settings. It cannot be undone."><input type="hidden" name="typed">
         <input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn danger" name="action" value="delete">{{icon "trash"}} Delete website</button></form>
+      </div>
     </div></div>
-    </div>
 </div>
 {{end}}
 
+{{if eq .Tab "doctor"}}{{template "sitedoctor" .}}{{end}}
+
+{{if eq .Tab "cron"}}{{template "t-cron" .}}{{end}}
+
 {{if eq .Tab "cache"}}
   <div class="card">
-    <h3>FastCGI page cache</h3>
-    <p class="muted">Nginx caches whole PHP responses for anonymous traffic so cache hits never invoke PHP. This is the local-process equivalent of Varnish — same outcome at zero extra daemons.</p>
-    <div class="actions" style="margin-top:8px">
-      <form method="post" action="/site-action" style="display:inline"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+    <h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3>
+    <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
+    <div class="actions" style="margin-top:12px">
+      <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
         {{if .Site.Cache}}<button class="btn" name="action" value="cache-off">{{icon "x"}} Turn off</button>
+        {{else if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>
         {{else}}<button class="btn primary" name="action" value="cache-on">{{icon "check"}} Turn on</button>{{end}}
       </form>
-      <form method="post" action="/site-nginx" data-confirm="Purge the FastCGI cache (all sites) and reload Nginx?" style="display:inline">
-        <input type="hidden" name="domain" value="{{.Site.Domain}}">
-        <button class="btn" name="action" value="flush">{{icon "refresh"}} Flush page cache</button>
-      </form>
-      <span class="muted" style="font-size:12px;align-self:center">Cache files live at <span class="mono">{{.FastCGICacheDir}}</span></span>
+      <form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{.Site.Domain}}"><input type="hidden" name="back" value="cache">
+        <button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear this website's cache</button></form>
+      <form method="post" action="/site-nginx" data-confirm="Clear the stored pages of every website on this server?"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+        <button class="btn" name="action" value="flush">Clear all websites</button></form>
     </div>
   </div>
-
+  {{template "smartcard" (dict "Use" .Smart "D" .Site.Domain)}}
+  {{template "webpcard" (dict "Use" .WebP "D" .Site.Domain "CF" .WebPCF)}}
   <div class="card">
-    <h3>Redis object cache</h3>
-    {{if .RedisStats.Active}}
-      <p class="muted">Redis is running on 127.0.0.1:6379. Plug it into WordPress with the <span class="mono">redis-cache</span> plugin, or call it directly via <span class="mono">phpredis</span> in your app.</p>
-      <div class="grid" style="margin-top:10px">
-        <div class="stat"><div class="label">{{icon "cpu"}} Memory</div><div class="val">{{.RedisStats.UsedMemory}}</div><div class="sub">peak {{.RedisStats.PeakMemory}}</div></div>
-        <div class="stat"><div class="label">{{icon "box"}} Keys</div><div class="val">{{.RedisStats.TotalKeys}}</div><div class="sub">db0</div></div>
-        <div class="stat"><div class="label">{{icon "check"}} Hit rate</div><div class="val">{{.RedisStats.HitRate}}</div><div class="sub">since boot</div></div>
-      </div>
-      <div class="actions" style="margin-top:10px">
-        <form method="post" action="/redis" data-confirm="Flush ALL Redis keys?" style="display:inline">
-          <button class="btn danger" name="action" value="flush">{{icon "trash"}} Flush Redis</button>
-        </form>
-        <a class="btn" href="/redis">{{icon "settings"}} Full Redis page</a>
-      </div>
-    {{else}}
-      <div class="card empty" style="margin:0">
-        <div class="empty-ic">{{icon "activity"}}</div>
-        <div>
-          <h3 style="margin:0 0 4px;color:var(--ink)">Redis is not running</h3>
-          <p class="muted" style="margin:0 0 10px">Start it from the Redis page — first-time use auto-installs the apt package.</p>
-          <a class="btn primary" href="/redis">{{icon "play"}} Open Redis page</a>
-        </div>
-      </div>
-    {{end}}
+    <h3>Object cache (Redis) {{if .RedisStats.Active}}<span class="badge ok">{{icon "check"}} running</span>{{else}}<span class="badge">off</span>{{end}}</h3>
+    <p class="muted">Remembers database results. WordPress uses it through the <span class="mono">redis-cache</span> plugin. All websites on this server share it.</p>
+    {{if .RedisStats.Active}}<p>{{.RedisStats.UsedMemory}} used, {{.RedisStats.TotalKeys}} entries, hit rate {{.RedisStats.HitRate}}.</p>{{end}}
+    <a class="btn" href="/redis">{{icon "settings"}} {{if .RedisStats.Active}}Manage Redis{{else}}Start Redis{{end}}</a>
   </div>
 {{end}}
 
@@ -639,53 +632,23 @@ document.addEventListener('keydown',function(e){
 
 {{if eq .Tab "analytics"}}{{template "visitors" .}}{{end}}
 
-{{if eq .Tab "domains"}}
-  <div class="card">
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <h3 style="margin:0">{{icon "globe"}} {{.Site.Domain}}</h3>
-      <span class="badge ok">primary</span>
-      <span class="muted mono" style="font-size:11.5px">www.{{.Site.Domain}} is included automatically</span>
-    </div>
-  </div>
+{{if eq .Tab "domains"}}{{template "t-domains" .}}{{end}}
 
-  <div class="card">
-    <h3>Aliases</h3>
-    <p class="muted">Extra hostnames that serve the same content as the primary. Added to <span class="mono">server_name</span> on every panel-managed vhost — no separate docroot, no separate SSL. For a different docroot, add a new site instead (subdomain or addon).</p>
-    {{if .Aliases}}
-      <div style="margin-top:8px">
-        {{range .Aliases}}
-        <div class="alias-row">
-          <span class="mono">{{.}}</span>
-          <form method="post" action="/site-action" data-confirm="Remove alias {{.}} from {{$.Site.Domain}}?" style="display:inline">
-            <input type="hidden" name="domain" value="{{$.Site.Domain}}">
-            <input type="hidden" name="alias" value="{{.}}">
-            <button class="btn mini danger" name="action" value="alias-remove">{{icon "x"}} Remove</button>
-          </form>
-        </div>
-        {{end}}
-      </div>
-    {{else}}
-      <p class="muted" style="margin:6px 0 0">No aliases yet.</p>
-    {{end}}
-    <hr class="sep">
-    <form method="post" action="/site-action">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <div class="row">
-        <div class="field"><label>Add alias hostname</label><input class="input mono" name="alias" placeholder="example.org" required pattern="^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"></div>
-        <button class="btn primary" name="action" value="alias-add" style="align-self:flex-end">{{icon "plus"}} Add alias</button>
-      </div>
-    </form>
-    <p class="muted" style="font-size:12px;margin:8px 0 0">After adding an alias, point its DNS A record at this server and for HTTPS, click <b>Install SSL</b> again on the SSL tab. The new certificate covers the alias too.</p>
-  </div>
+{{if eq .Tab "sftp"}}{{template "t-sftp" .}}{{end}}
 
-  <div class="card">
-    <h3>Subdomain / Addon domain</h3>
-    <p class="muted">Subdomains and addon domains each need their own document root, so the panel treats them as new sites. Open <a href="/sites/add">Add website</a> and use a hostname like <span class="mono">blog.{{.Site.Domain}}</span> (subdomain) or any unrelated domain (addon). DNS still needs to point at this box.</p>
-    <a class="btn" href="/sites/add">{{icon "plus"}} Open Add website</a>
-  </div>
-{{end}}
+{{if eq .Tab "cloudflare"}}{{template "t-cf" .}}{{end}}
 
 {{if eq .Tab "nginx"}}
+  {{template "t-web" .}}
+  <div class="card">
+    <h3>{{icon "shield"}} Separate this website</h3>
+    <p class="muted">{{if .OwnUser}}This website runs as its own Linux user, <span class="mono">{{.OwnUser}}</span>. Other websites cannot read its files or its database password.{{else}}This website shares one Linux user with the other websites. If one of them is hacked, it can read this website's files too. With its own user it cannot.{{end}}</p>
+    <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+      {{if .OwnUser}}<button class="btn" name="action" value="join" data-confirm="Let {{.Site.Domain}} share the www-data user with the other websites again?">Share the common user again</button>
+      {{else}}<button class="btn primary" name="action" value="separate" data-busy="Separating…" data-confirm="Give {{.Site.Domain}} its own user? All its files change owner, and its PHP restarts. If something fails, hostQ puts everything back. This is new in the beta: make a backup first.">Give it its own user</button>{{end}}
+    </form>
+    <p class="muted" style="font-size:12px;margin-top:8px">FTP or deploy accounts that write to this website need new permissions afterwards.</p>
+  </div>
   <div class="toolbar">
     <div class="muted">Drop in custom Nginx directives (rewrite rules, location blocks, headers) so they survive every panel-driven vhost rewrite.</div>
     <form method="post" action="/site-nginx" style="display:inline">
@@ -742,76 +705,13 @@ location / {
   {{if .NginxVhost}}
   <div class="card">
     <h3>Current rendered vhost (read-only)</h3>
-    <p class="muted" style="margin:0 0 10px">Shows the actual <span class="mono">/etc/nginx/sites-available/{{.Site.Domain}}</span> hostQ generated, including your custom config + the phpMyAdmin snippet + the SSL block.</p>
+    <p class="muted" style="margin:0 0 10px">Shows the actual <span class="mono">/etc/nginx/sites-available/{{.Site.Domain}}</span> hostQ generated, including your custom config and the SSL block.</p>
     <pre class="mono" style="background:var(--surface-2);color:var(--ink);padding:14px;border-radius:8px;font-size:12px;line-height:1.55;overflow:auto;max-height:340px;border:1px solid var(--card-line);white-space:pre">{{.NginxVhost}}</pre>
   </div>
   {{end}}
 {{end}}
 
-{{if eq .Tab "security"}}
-  <div class="toolbar">
-    <div class="muted">{{if .Scan}}Last scan {{.Scan.When}} · {{.Scan.Scanned}} files · {{.Scan.Took}}{{else}}No scans yet. Run one to inspect this site for malware patterns.{{end}}</div>
-    <form method="post" action="/security" style="display:inline">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <button class="btn primary" name="action" value="scan">{{icon "shield"}} Run security scan</button>
-    </form>
-  </div>
-  {{if .Scan}}
-    <div class="grid">
-      <div class="stat"><div class="label">{{icon "alert"}} Critical</div><div class="val"><span class="bad">{{.Scan.Critical}}</span></div><div class="sub">RCE / known webshell</div></div>
-      <div class="stat"><div class="label">{{icon "alert"}} High</div><div class="val">{{.Scan.High}}</div><div class="sub">very suspicious patterns</div></div>
-      <div class="stat"><div class="label">{{icon "info"}} Medium</div><div class="val">{{.Scan.Medium}}</div><div class="sub">worth a look</div></div>
-      <div class="stat"><div class="label">{{icon "check"}} Scanned</div><div class="val">{{.Scan.Scanned}}</div><div class="sub">files in {{.Scan.Took}}</div></div>
-    </div>
-    {{if .Scan.Findings}}
-    <div class="card" style="padding:0">
-      <table>
-        <thead><tr><th>Severity</th><th>File</th><th>Rule</th><th>Match</th><th>Modified</th><th class="right-col">Actions</th></tr></thead>
-        <tbody>
-          {{range .Scan.Findings}}<tr>
-            <td>
-              {{if eq .Severity "critical"}}<span class="badge bad">{{icon "alert"}} critical</span>
-              {{else if eq .Severity "high"}}<span class="badge bad">{{icon "alert"}} high</span>
-              {{else if eq .Severity "medium"}}<span class="badge warn">{{icon "info"}} medium</span>
-              {{else}}<span class="badge">{{.Severity}}</span>{{end}}
-            </td>
-            <td class="mono" style="max-width:280px;overflow:hidden;text-overflow:ellipsis">{{.Path}}</td>
-            <td><span class="badge">{{.Rule}}</span><div class="muted" style="margin-top:3px;font-size:11.5px">{{.Detail}}</div></td>
-            <td class="mono muted" style="font-size:11.5px;max-width:340px;word-break:break-all">{{if .Match}}{{.Match}}{{else}}—{{end}}</td>
-            <td class="muted">{{.Modified}}</td>
-            <td class="right-col"><div class="actions" style="justify-content:flex-end">
-              <form method="post" action="/security" style="display:inline" data-confirm="Quarantine this file? It will be moved to /var/backups/hostq/quarantine/{{$.Site.Domain}}/...">
-                <input type="hidden" name="domain" value="{{$.Site.Domain}}">
-                <input type="hidden" name="abs" value="{{.AbsPath}}">
-                <button class="btn mini" name="action" value="quarantine">{{icon "archive"}} Quarantine</button>
-              </form>
-              <form method="post" action="/security" style="display:inline" data-confirm="Permanently delete this file?">
-                <input type="hidden" name="domain" value="{{$.Site.Domain}}">
-                <input type="hidden" name="abs" value="{{.AbsPath}}">
-                <button class="btn mini danger" name="action" value="delete">{{icon "trash"}}</button>
-              </form>
-            </div></td>
-          </tr>{{end}}
-        </tbody>
-      </table>
-    </div>
-    {{else}}
-      <div class="card empty">
-        <div class="empty-ic">{{icon "check"}}</div>
-        <div><h3 style="margin:0 0 4px;color:var(--ink)">Clean</h3><p class="muted" style="margin:0">No suspicious patterns found in {{.Scan.Scanned}} scanned files. Run again any time after a deploy or plugin install.</p></div>
-      </div>
-    {{end}}
-  {{else}}
-    <div class="card empty">
-      <div class="empty-ic">{{icon "shield"}}</div>
-      <div>
-        <h3 style="margin:0 0 4px;color:var(--ink)">No scans yet</h3>
-        <p class="muted" style="margin:0">The scanner walks every PHP / HTML / JS / .htaccess file under <span class="mono">{{.Site.Root}}</span> and checks them against a curated set of malware patterns (known webshells, eval-decode, RCE callbacks, hidden iframes, PHP in uploads, etc.).</p>
-        <p class="muted" style="margin:6px 0 0">Findings can be <strong>quarantined</strong> (moved to <span class="mono">/var/backups/hostq/quarantine/{{.Site.Domain}}/&lt;timestamp&gt;/</span>) or deleted from this page.</p>
-      </div>
-    </div>
-  {{end}}
-{{end}}
+{{if eq .Tab "security"}}{{template "t-scan" .}}{{end}}
 
 {{if eq .Tab "database"}}
   {{if .Created}}<div class="card credentials">{{icon "key"}}
@@ -824,8 +724,8 @@ location / {
   <div class="toolbar">
     <div class="muted">{{len .Databases}} database{{if ne (len .Databases) 1}}s{{end}} on <strong>{{.Site.Domain}}</strong></div>
     <div class="actions">
-      {{if .AttachableDBs}}<button class="btn" onclick="openModal('m-attachdb')">{{icon "plus"}} Attach existing</button>{{end}}
-      <button class="btn primary" onclick="openModal('m-newdb')">{{icon "plus"}} Add database</button>
+      {{if .AttachableDBs}}<button class="btn" data-click="openModal" data-arg="m-attachdb">{{icon "plus"}} Attach existing</button>{{end}}
+      <button class="btn primary" data-click="openModal" data-arg="m-newdb">{{icon "plus"}} Add database</button>
     </div>
   </div>
 
@@ -835,7 +735,8 @@ location / {
       <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span></div>
       <div class="actions">
         <a class="btn mini" href="/pma-login?domain={{$.Site.Domain}}&db={{.Name}}&user={{.Name}}" target="_blank">{{icon "terminal"}} Open in phpMyAdmin</a>
-        <button class="btn mini" onclick="openAddUser('{{.Name}}')">{{icon "plus"}} Add user</button>
+        <button class="btn mini" data-click="openAddUser" data-arg="{{.Name}}">{{icon "plus"}} Add user</button>
+        {{if $.DBLogins}}<button class="btn mini" data-click="openGrant" data-arg="{{.Name}}">{{icon "key"}} Give access</button>{{end}}
         {{if index $.AttachedDBs .Name}}<form method="post" action="/databases" data-confirm="Unlink {{.Name}} from {{$.Site.Domain}}? The database itself is not deleted." style="display:inline">
           <input type="hidden" name="site" value="{{$.Site.Domain}}">
           <input type="hidden" name="db" value="{{.Name}}">
@@ -856,7 +757,7 @@ location / {
           <td class="muted mono">{{.Host}}</td>
           <td class="right-col"><div class="actions" style="justify-content:flex-end">
             <a class="btn mini" href="/pma-login?domain={{$.Site.Domain}}&user={{.Login}}" target="_blank" title="Sign in to phpMyAdmin as this user">{{icon "terminal"}}</a>
-            <button class="btn mini" onclick="openResetUser('{{.Login}}')">{{icon "key"}} Reset password</button>
+            <button class="btn mini" data-click="openResetUser" data-arg="{{.Login}}">{{icon "key"}} Reset password</button>
             <form method="post" action="/databases" data-confirm="Drop user {{.Login}} and revoke access?" style="display:inline">
               <input type="hidden" name="site" value="{{$.Site.Domain}}">
               <input type="hidden" name="user" value="{{.Login}}">
@@ -892,7 +793,7 @@ location / {
         <li>If you set the password manually, make it 12+ chars with a mix of cases / digits / specials.</li>
         <li>Full privileges on the new database are granted to the user; FLUSH PRIVILEGES runs automatically.</li>
       </ul>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-newdb')">Cancel</button><button class="btn primary" name="action" value="create">{{icon "check"}} Create</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-newdb">Cancel</button><button class="btn primary" name="action" value="create">{{icon "check"}} Create</button></div>
     </form>
   </div></div>
 
@@ -906,10 +807,11 @@ location / {
           {{range .AttachableDBs}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
         </select>
       </div>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-attachdb')">Cancel</button><button class="btn primary" name="action" value="attach">{{icon "check"}} Attach</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-attachdb">Cancel</button><button class="btn primary" name="action" value="attach">{{icon "check"}} Attach</button></div>
     </form>
   </div></div>
 
+  {{template "grantmodal" .}}
   <div class="modal-bg" id="m-adduser"><div class="modal" style="max-width:520px">
     <h3>{{icon "plus"}} Add user</h3>
     <p class="muted">User receives full privileges on <span class="mono" id="mu-db"></span>.</p>
@@ -922,7 +824,7 @@ location / {
         <li>Username: letters, digits, underscore only, max 32 chars.</li>
         <li>If you set a password, use 12+ characters with mixed cases / digits / specials.</li>
       </ul>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-adduser')">Cancel</button><button class="btn primary" name="action" value="user-create">{{icon "check"}} Add user</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-adduser">Cancel</button><button class="btn primary" name="action" value="user-create">{{icon "check"}} Add user</button></div>
     </form>
   </div></div>
 
@@ -933,7 +835,7 @@ location / {
       <input type="hidden" name="site" value="{{.Site.Domain}}">
       <input type="hidden" name="user" id="ru-user">
       <div class="field"><label>New password (8+ chars)</label><input class="input mono" name="password" type="text" minlength="8" required></div>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-resetuser')">Cancel</button><button class="btn primary" name="action" value="user-password">{{icon "check"}} Reset</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-resetuser">Cancel</button><button class="btn primary" name="action" value="user-password">{{icon "check"}} Reset</button></div>
     </form>
   </div></div>
 
@@ -943,256 +845,13 @@ location / {
   </script>
 {{end}}
 
-{{if eq .Tab "wordpress"}}
-  {{if .WPManage}}
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
-        <div><h2 style="margin:0">{{icon "wordpress"}} WordPress detected</h2><p class="muted mono" style="margin:4px 0 0">{{.WPManage.Path}} · WP {{if .WPManage.Version}}{{.WPManage.Version}}{{else}}unknown{{end}} · {{.WPManage.SiteURL}}</p></div>
-        <a class="btn primary" href="/wordpress?manage={{.Site.Domain}}">{{icon "settings"}} Manage WordPress</a>
-      </div>
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <h3>{{icon "refresh"}} Update WordPress</h3>
-        <form method="post" action="/wordpress"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-          <button class="btn primary" name="action" value="update-core">Update now</button>
-        </form>
-      </div>
-      <div class="card">
-        <h3>{{icon "activity"}} Clear the cache</h3>
-        <form method="post" action="/wordpress"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-          <button class="btn" name="action" value="flush-cache">Clear cache and links</button>
-        </form>
-      </div>
-    </div>
-    <div class="card">
-      <h3>{{icon "users"}} Users</h3>
-      <table><thead><tr><th>ID</th><th>Login</th><th>Email</th><th>Roles</th></tr></thead><tbody>
-        {{range .WPUsers}}<tr><td class="mono">{{.ID}}</td><td><strong>{{.Login}}</strong></td><td class="muted">{{.Email}}</td><td><span class="badge">{{.Roles}}</span></td></tr>
-        {{else}}<tr><td colspan="4" class="muted">No users returned.</td></tr>{{end}}
-      </tbody></table>
-      <p class="muted" style="margin-top:10px">To reset a password, change the address or delete WordPress, open <a href="/wordpress?manage={{.Site.Domain}}">Manage WordPress</a>.</p>
-    </div>
-
-    <div class="card">
-      <div class="toolbar" style="margin:0">
-        <div>
-          <h3 style="margin:0">{{icon "shield"}} Check and repair files</h3>
-          <p class="muted" style="margin:4px 0 0">Verifies WordPress core, plugins, and themes against the official WordPress.org checksums. Reinstall any altered files in place.</p>
-        </div>
-        <form method="post" action="/malfix" style="display:inline"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-          <button class="btn primary" name="action" value="scan">{{icon "refresh"}} Check files</button>
-        </form>
-      </div>
-      {{if .Malfix}}
-        <hr class="sep">
-        <div class="muted" style="margin-bottom:10px">Last scan {{.Malfix.When}} · {{.Malfix.Took}} · <strong>{{.Malfix.Summary}}</strong></div>
-        {{if and .Malfix.CoreOK (eq (len .Malfix.PluginsFailed) 0) (eq (len .Malfix.ThemesFailed) 0)}}
-          <div class="card empty" style="margin:0">
-            <div class="empty-ic">{{icon "check"}}</div>
-            <div><h3 style="margin:0 0 4px;color:var(--ink)">Clean install</h3><p class="muted" style="margin:0">Every core, plugin and theme file matches its WordPress.org checksum.</p></div>
-          </div>
-        {{else}}
-          {{if or (not .Malfix.CoreOK) (gt (len .Malfix.CoreFailed) 0)}}
-          <div class="db-card" style="border:1px solid var(--card-line);border-radius:10px;padding:14px 16px;margin-bottom:10px">
-            <div class="db-head" style="margin-bottom:8px">
-              <div class="db-title"><span class="badge bad">{{icon "alert"}} core altered</span> <span class="mono" style="font-weight:700">{{len .Malfix.CoreFailed}} file(s)</span></div>
-              <form method="post" action="/malfix" data-confirm="Re-download WordPress core and overwrite altered files? wp-content (themes/plugins/uploads) and wp-config.php are kept."><input type="hidden" name="domain" value="{{.Site.Domain}}">
-                <button class="btn mini primary" name="action" value="repair-core">{{icon "refresh"}} Repair core</button>
-              </form>
-            </div>
-            {{if .Malfix.CoreFailed}}<ul class="mono" style="margin:0;padding-left:18px;font-size:12px;color:var(--ink-muted)">
-              {{range .Malfix.CoreFailed}}<li>{{.}}</li>{{end}}
-            </ul>{{end}}
-          </div>
-          {{end}}
-          {{range $slug, $files := .Malfix.PluginsFailed}}
-          <div class="db-card" style="border:1px solid var(--card-line);border-radius:10px;padding:14px 16px;margin-bottom:10px">
-            <div class="db-head" style="margin-bottom:8px">
-              <div class="db-title"><span class="badge bad">{{icon "alert"}} plugin altered</span> <span class="mono" style="font-weight:700">{{$slug}}</span> <span class="muted">— {{len $files}} file(s)</span></div>
-              <form method="post" action="/malfix" data-confirm="Re-download plugin {{$slug}} from WordPress.org and overwrite altered files?"><input type="hidden" name="domain" value="{{$.Site.Domain}}"><input type="hidden" name="slug" value="{{$slug}}">
-                <button class="btn mini primary" name="action" value="repair-plugin">{{icon "refresh"}} Repair plugin</button>
-              </form>
-            </div>
-            <ul class="mono" style="margin:0;padding-left:18px;font-size:12px;color:var(--ink-muted)">
-              {{range $files}}<li>{{.}}</li>{{end}}
-            </ul>
-          </div>
-          {{end}}
-          {{range $slug, $files := .Malfix.ThemesFailed}}
-          <div class="db-card" style="border:1px solid var(--card-line);border-radius:10px;padding:14px 16px;margin-bottom:10px">
-            <div class="db-head" style="margin-bottom:8px">
-              <div class="db-title"><span class="badge bad">{{icon "alert"}} theme altered</span> <span class="mono" style="font-weight:700">{{$slug}}</span> <span class="muted">— {{len $files}} file(s)</span></div>
-              <form method="post" action="/malfix" data-confirm="Re-download theme {{$slug}} from WordPress.org and overwrite altered files?"><input type="hidden" name="domain" value="{{$.Site.Domain}}"><input type="hidden" name="slug" value="{{$slug}}">
-                <button class="btn mini primary" name="action" value="repair-theme">{{icon "refresh"}} Repair theme</button>
-              </form>
-            </div>
-            <ul class="mono" style="margin:0;padding-left:18px;font-size:12px;color:var(--ink-muted)">
-              {{range $files}}<li>{{.}}</li>{{end}}
-            </ul>
-          </div>
-          {{end}}
-          <form method="post" action="/malfix" data-confirm="Repair core + every altered plugin + every altered theme? Custom (non-WP.org) plugins and themes will be skipped silently — only those known to the WordPress.org repository can be re-downloaded."><input type="hidden" name="domain" value="{{.Site.Domain}}">
-            <button class="btn primary" name="action" value="repair-all">{{icon "shield"}} Repair everything</button>
-          </form>
-        {{end}}
-      {{else}}
-        <hr class="sep">
-        <p class="muted" style="margin:0">No integrity scan yet. The scan runs <span class="mono">wp core verify-checksums</span>, <span class="mono">wp plugin verify-checksums --all</span>, and <span class="mono">wp theme verify-checksums --all</span> and lists every file that no longer matches its published hash.</p>
-        <p class="muted" style="margin:6px 0 0">Repair re-downloads the affected component from WordPress.org with <span class="mono">--force</span>. Your <span class="mono">wp-config.php</span>, <span class="mono">wp-content/uploads/</span>, and any non-WP.org code is kept untouched.</p>
-      {{end}}
-    </div>
-  {{else}}
-    <div class="card">
-      <h3>Install WordPress on {{.Site.Domain}}</h3>
-      <form method="post" action="/wordpress">
-        <input type="hidden" name="action" value="install">
-        <div class="row">
-          <div class="field"><label>Domain</label><input class="input" name="domain" value="{{.Site.Domain}}" required readonly></div>
-          <div class="field"><label>Site title</label><input class="input" name="title" required></div>
-        </div>
-        <div class="row">
-          <div class="field"><label>Admin username</label><input class="input" name="admin_user" required></div>
-          <div class="field"><label>Admin password</label><input class="input" name="admin_pass" type="text" required></div>
-          <div class="field"><label>Admin email</label><input class="input" name="admin_email" type="email" required></div>
-        </div>
-        <button class="btn primary">{{icon "plus"}} Install WordPress</button>
-        <p class="muted" style="margin-top:8px">Creates the DB, downloads WP core, runs <span class="mono">wp config create</span> + <span class="mono">wp core install</span>, fixes file ownership.</p>
-      </form>
-    </div>
-  {{end}}
-{{end}}
+{{if eq .Tab "wordpress"}}{{template "t-wp" .}}{{end}}
 
 {{if eq .Tab "ssl"}}
   {{template "sslpanel" (dict "Domain" .Site.Domain "From" .Site.Domain "Result" .SSLResult "NeedEmail" .NeedEmail "Certificates" .Certificates)}}
 {{end}}
 
-{{if eq .Tab "php"}}
-  <div class="card">
-    <h3>Switch PHP for {{.Site.Domain}}</h3>
-    <form method="post" action="/php" data-busy="Switching PHP…">
-      <input type="hidden" name="from" value="site">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <div class="row">
-        <select class="input" name="version">
-          <option {{if eq .Site.PHPVersion "8.4"}}selected{{end}}>8.4</option>
-          <option {{if eq .Site.PHPVersion "8.3"}}selected{{end}}>8.3</option>
-          <option {{if eq .Site.PHPVersion "8.2"}}selected{{end}}>8.2</option>
-          <option {{if eq .Site.PHPVersion "8.5"}}selected{{end}}>8.5</option>
-        </select>
-        <button class="btn primary">{{icon "check"}} Switch version</button>
-      </div>
-      <p class="muted" style="margin-top:8px">Currently using <strong>PHP {{.Site.PHPVersion}}</strong>. The vhost is rewritten and nginx reloaded.</p>
-    </form>
-  </div>
-
-  <div class="card">
-    <div class="toolbar" style="margin:0">
-      <div>
-        <h3 style="margin:0">PHP {{.Site.PHPVersion}} extensions</h3>
-        <p class="muted" style="margin:4px 0 0">Tick what you want enabled, untick what you don't, then click <strong>Apply changes</strong>. Missing packages are installed via apt and enabled in one step. PHP-FPM is reloaded at the end.</p>
-      </div>
-      <span class="badge warn" title="PHP modules live per PHP version, not per site">{{icon "alert"}} affects every site on PHP {{.Site.PHPVersion}}</span>
-    </div>
-    <hr class="sep">
-    <form method="post" action="/site-php-ext" id="extRemove" data-busy="Removing…"><input type="hidden" name="domain" value="{{.Site.Domain}}"><input type="hidden" name="action" value="uninstall"></form>
-    <form method="post" action="/site-php-ext">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <table>
-        <thead><tr><th style="width:38px"><input type="checkbox" id="extAll" onchange="document.querySelectorAll('.extbox').forEach(function(c){c.checked=this.checked}.bind(this))"></th><th>Extension</th><th>Status</th><th>Apt package</th><th class="right-col"></th></tr></thead>
-        <tbody>
-          {{range .PHPExtensions}}<tr>
-            <td><input type="checkbox" class="extbox" name="ext_{{.Name}}" {{if .Enabled}}checked{{end}}></td>
-            <td><strong class="mono">{{.Name}}</strong>{{if .Common}} <span class="badge info" style="margin-left:6px">common</span>{{end}}</td>
-            <td>
-              {{if .Loaded}}<span class="badge ok">{{icon "check"}} loaded</span>
-              {{else if .Enabled}}<span class="badge ok">{{icon "check"}} enabled</span>
-              {{else if .Installed}}<span class="badge">installed · disabled</span>
-              {{else}}<span class="badge">not installed</span>{{end}}
-            </td>
-            <td class="mono muted" style="font-size:11.5px">{{.Apt}}</td>
-            <td class="right-col">
-              {{if .Installed}}<button class="btn mini danger" form="extRemove" name="ext" value="{{.Name}}" aria-label="Uninstall" title="Uninstall {{.Name}}" data-confirm="Uninstall {{.Name}}? Every website on PHP {{$.Site.PHPVersion}} loses this extension.">{{icon "trash"}}</button>{{end}}
-            </td>
-          </tr>{{else}}<tr><td colspan="5" class="muted">No extensions reported for PHP {{$.Site.PHPVersion}}. Is the FPM package installed?</td></tr>{{end}}
-        </tbody>
-      </table>
-      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
-        <button class="btn primary" name="action" value="apply">{{icon "check"}} Apply changes</button>
-        <span class="muted" style="font-size:12px">Reloads php{{.Site.PHPVersion}}-fpm when done.</span>
-      </div>
-    </form>
-  </div>
-
-  <div class="card">
-    <div class="toolbar" style="margin:0">
-      <div>
-        <h3 style="margin:0">PHP overrides for {{.Site.Domain}}</h3>
-        <p class="muted" style="margin:4px 0 0">Per-site values injected via <span class="mono">fastcgi_param PHP_VALUE</span> in the site's nginx vhost. The system-wide <span class="mono">php.ini</span> is not touched. Other sites on PHP {{.Site.PHPVersion}} keep their own settings.</p>
-      </div>
-      <div class="subtabs" style="padding:0">
-        <a id="phpModeManaged" class="active" onclick="phpSetMode('managed');return false" href="#">Managed</a>
-        <a id="phpModeFull" onclick="phpSetMode('full');return false" href="#">Full INI</a>
-      </div>
-    </div>
-    <hr class="sep">
-
-    <form method="post" action="/site-action" id="phpManagedForm">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <table>
-        <thead><tr><th style="width:30%">Setting</th><th>Value</th><th class="muted" style="width:42%">Hint</th></tr></thead>
-        <tbody>
-          {{$vals := .PHPIniValues}}
-          {{range .PHPManagedKeys}}<tr>
-            <td><strong class="mono">{{.Key}}</strong><div class="muted" style="font-size:11px;margin-top:2px">{{.Label}}</div></td>
-            <td><input class="input mono" name="php_{{.Key}}" value="{{index $vals .Key}}" placeholder="(default)"></td>
-            <td class="muted" style="font-size:11.5px">{{.Hint}}</td>
-          </tr>{{end}}
-        </tbody>
-      </table>
-      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
-        <button class="btn primary" name="action" value="php-save-managed">{{icon "check"}} Save overrides</button>
-        <span class="muted" style="font-size:12px">Leave a field blank to drop the override and inherit PHP's default. Nginx is reloaded after save.</span>
-      </div>
-    </form>
-
-    <form method="post" action="/site-action" id="phpFullForm" style="display:none">
-      <input type="hidden" name="domain" value="{{.Site.Domain}}">
-      <p class="muted" style="margin:0 0 8px">Raw INI body. One <span class="mono">setting=value</span> per line. Comments start with <span class="mono">;</span> or <span class="mono">#</span>. Saved to <span class="mono">/etc/hostq/sites/{{.Site.Domain}}.php.ini</span>; the managed form above will reflect any keys it knows about after reload.</p>
-      <textarea class="input mono" name="ini" rows="14" spellcheck="false" placeholder="memory_limit=512M
-upload_max_filesize=128M
-post_max_size=128M
-max_execution_time=600
-date.timezone=UTC
-display_errors=Off
-">{{.PHPIniRaw}}</textarea>
-      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
-        <button class="btn primary" name="action" value="php-save-full">{{icon "check"}} Save raw INI</button>
-        <span class="muted" style="font-size:12px">Empty content removes the override file and reverts to PHP defaults.</span>
-      </div>
-    </form>
-
-    <script>
-    (function(){
-      window.phpSetMode = function(mode){
-        var managed = document.getElementById('phpManagedForm');
-        var full    = document.getElementById('phpFullForm');
-        var mTab    = document.getElementById('phpModeManaged');
-        var fTab    = document.getElementById('phpModeFull');
-        if(mode === 'full'){
-          managed.style.display = 'none'; full.style.display = '';
-          mTab.classList.remove('active'); fTab.classList.add('active');
-        } else {
-          managed.style.display = ''; full.style.display = 'none';
-          mTab.classList.add('active'); fTab.classList.remove('active');
-        }
-      };
-    })();
-    </script>
-  </div>
-{{end}}
-
-{{template "sitefoot"}}
+{{if eq .Tab "php"}}{{template "t-php" .}}{{end}}
 {{end}}
 
 {{define "visitors"}}
@@ -1254,7 +913,7 @@ display_errors=Off
 {{end}}
 
 {{define "backups"}}
-{{template "sitehead" (dict "Site" .Site "Tab" "backups")}}
+{{template "sitehead" (dict "Site" .Site "Tab" "backups" "Nav" .Nav)}}
 <div class="pk-toolbar">
   <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn primary" name="action" value="create">{{icon "plus"}} Back up now</button></form>
   <span class="muted">Each backup holds the website's files and its database{{with .Dest}}, and is copied to <b>{{.Name}}</b>{{end}}.</span>
@@ -1294,7 +953,7 @@ display_errors=Off
   </div>
 </div>
 
-<div class="pk-box">
+<div class="pk-box" id="list">
   <div class="pk-box-h">On this server <span class="muted mono" style="font-weight:400;font-size:11.5px">/var/backups/hostq/sites/{{.Site.Domain}}</span></div>
   <table>
     <thead><tr><th>Backup</th><th>Created</th><th>Size</th><th class="right-col">Actions</th></tr></thead>
@@ -1333,75 +992,13 @@ display_errors=Off
   {{end}}
 </div>
 {{end}}
-{{template "sitefoot"}}
 {{end}}
 
 {{define "wordpress"}}
 <div class="page-head"><div><h1>WordPress</h1></div></div>
 {{if .Output}}<pre class="mono">{{.Output}}</pre>{{end}}
 
-{{if .Manage}}
-<div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px">
-    <div>
-      <h2 style="margin:0">{{icon "wordpress"}} Manage {{.Manage.Domain}}</h2>
-      <p class="muted mono" style="margin:4px 0 0">{{.Manage.Path}} · WP {{if .Manage.Version}}{{.Manage.Version}}{{else}}unknown{{end}} · {{.Manage.SiteURL}}</p>
-    </div>
-    <a class="btn" href="/wordpress">{{icon "chevronUp"}} Back to list</a>
-  </div>
-</div>
-<div class="grid-2">
-  <div class="card">
-    <h3>{{icon "refresh"}} Update core</h3>
-    <p class="muted">Run <span class="mono">wp core update</span> + <span class="mono">update-db</span>.</p>
-    <form method="post"><input type="hidden" name="domain" value="{{.Manage.Domain}}">
-      <button class="btn primary" name="action" value="update-core">{{icon "refresh"}} Update WordPress</button>
-    </form>
-  </div>
-  <div class="card">
-    <h3>{{icon "activity"}} Flush cache & rewrite rules</h3>
-    <p class="muted">Run <span class="mono">wp cache flush</span> + <span class="mono">rewrite flush</span>.</p>
-    <form method="post"><input type="hidden" name="domain" value="{{.Manage.Domain}}">
-      <button class="btn" name="action" value="flush-cache">{{icon "refresh"}} Flush cache</button>
-    </form>
-  </div>
-  <div class="card">
-    <h3>{{icon "key"}} Reset user password</h3>
-    <form method="post"><input type="hidden" name="domain" value="{{.Manage.Domain}}">
-      <div class="field"><label>WordPress username</label><input class="input" name="user" placeholder="admin" required></div>
-      <div class="field"><label>New password (8+ characters)</label><input class="input" name="password" type="text" minlength="8" required></div>
-      <button class="btn primary" name="action" value="reset-pass">{{icon "key"}} Reset password</button>
-    </form>
-  </div>
-  <div class="card">
-    <h3>{{icon "globe"}} Change site URL</h3>
-    <p class="muted">Updates <span class="mono">siteurl</span> + <span class="mono">home</span> and search-replaces the old URL across the DB.</p>
-    <form method="post"><input type="hidden" name="domain" value="{{.Manage.Domain}}">
-      <div class="field"><label>New URL</label><input class="input" name="url" placeholder="https://{{.Manage.Domain}}" value="{{.Manage.SiteURL}}" required></div>
-      <button class="btn" name="action" value="change-url">{{icon "check"}} Apply new URL</button>
-    </form>
-  </div>
-</div>
-<div class="card">
-  <h3>{{icon "users"}} Users</h3>
-  <table>
-    <thead><tr><th>ID</th><th>Login</th><th>Email</th><th>Roles</th></tr></thead>
-    <tbody>
-      {{range .Users}}<tr><td class="mono">{{.ID}}</td><td><strong>{{.Login}}</strong></td><td class="muted">{{.Email}}</td><td><span class="badge">{{.Roles}}</span></td></tr>
-      {{else}}<tr><td colspan="4" class="muted">No users returned (WP-CLI may have failed for this install).</td></tr>{{end}}
-    </tbody>
-  </table>
-</div>
-<div class="card">
-  <h3 class="bad">{{icon "alert"}} Danger zone</h3>
-  <p class="muted">Removes all files under <span class="mono">{{.Manage.Path}}</span> and drops the matching MariaDB database. The Nginx vhost and the parent site directory are kept so you can reuse the domain.</p>
-  <form method="post" data-confirm="DELETE the WordPress install at {{.Manage.Path}} and DROP its database? This cannot be undone.">
-    <input type="hidden" name="domain" value="{{.Manage.Domain}}">
-    <button class="btn danger" name="action" value="delete">{{icon "trash"}} Delete WordPress install</button>
-  </form>
-</div>
-{{else}}
-<div class="pk-toolbar"><button class="btn primary" type="button" onclick="openModal('m-wp')">{{icon "plus"}} Install WordPress</button></div>
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-wp">{{icon "plus"}} Install WordPress</button></div>
 <div class="modal-bg{{if .Site}} show{{end}}" id="m-wp"><div class="modal"><h3>Install WordPress</h3><p class="muted">hostQ creates the database and downloads WordPress for you.</p>
   <form method="post"><input type="hidden" name="action" value="install">
     <div class="row">
@@ -1413,7 +1010,7 @@ display_errors=Off
       <div class="field"><label>Admin password</label><input class="input" name="admin_pass" type="text" required></div>
       <div class="field"><label>Admin email</label><input class="input" name="admin_email" type="email" required></div>
     </div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-wp')">Cancel</button><button class="btn primary">Install WordPress</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-wp">Cancel</button><button class="btn primary">Install WordPress</button></div>
   </form>
 </div></div>
 <div class="card" style="padding:0">
@@ -1426,42 +1023,26 @@ display_errors=Off
         <td>{{if .Version}}<span class="badge info">{{.Version}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
         <td class="mono muted">{{.SiteURL}}</td>
         <td><span class="badge ok">{{icon "check"}} {{.Status}}</span></td>
-        <td class="right-col"><a class="btn mini primary" href="/wordpress?manage={{.Domain}}">{{icon "settings"}} Manage</a></td>
+        <td class="right-col"><a class="btn mini primary" href="/site?domain={{.Domain}}&tab=wordpress">{{icon "settings"}} Manage</a></td>
       </tr>
-      {{else}}<tr><td colspan="6" class="muted">No WordPress installs detected under /var/www. Install one above to get started.</td></tr>{{end}}
+      {{else}}<tr><td colspan="6" class="muted">No website uses WordPress yet.</td></tr>{{end}}
     </tbody>
   </table>
 </div>
 {{end}}
-{{end}}
 
 {{define "files"}}
-<div class="page-head">
-  <div>
-    <h1>File Manager</h1>
-  </div>
-  {{with .FMSite}}<div class="actions">
-    <a class="btn" href="/files?path=/{{.Domain}}/htdocs">{{icon "home"}} Document root</a>
-    <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open site</a>
-    <a class="btn primary" href="/site?domain={{.Domain}}">Manage website</a>
-  </div>{{end}}
-</div>
-<div class="fm-layout">
-<nav class="fm-sites" aria-label="Websites">
-  <h4>Websites</h4>
-  <a href="/files?path=/" class="{{if not .FMSite}}active{{end}}">{{icon "hardDrive"}}<span>All websites</span></a>
-  {{range .PaletteSites}}<a href="/files?path=/{{.Domain}}/htdocs" class="{{if $.FMSite}}{{if eq $.FMSite.Domain .Domain}}active{{end}}{{end}}">{{icon "globe"}}<span>{{.Domain}}</span></a>{{end}}
-</nav>
-<div class="fm-main">
+<div class="page-head"><div><h1>{{if .FMSite}}Files{{else}}File Manager{{end}}</h1>{{if not .FMSite}}<p>The files of all websites. Inside a website you work with the rights of its own user.</p>{{end}}</div>
+  {{with .FMSite}}<div class="actions"><a class="btn" href="/files?path=/{{.Domain}}/htdocs">{{icon "home"}} Website folder</a></div>{{end}}</div>
 <div class="crumbs">
-  {{range $i,$c := .Crumbs}}{{if gt $i 0}}<span class="sep">/</span>{{end}}<a href="/files?path={{$c.Path}}">{{if eq $c.Name "/"}}{{icon "home"}}{{else}}{{$c.Name}}{{end}}</a>{{end}}
+  {{range $i,$c := .Crumbs}}{{if or (gt $i 0) (not $.Customer)}}{{if gt $i 1}}<span class="sep">/</span>{{else if and $i (not $.Customer)}}<span class="sep">/</span>{{end}}<a href="/files?path={{$c.Path}}">{{if eq $c.Name "/"}}{{icon "home"}}{{else}}{{$c.Name}}{{end}}</a>{{end}}{{end}}
 </div>
 
 <div class="fm-toolbar">
-  <button class="btn primary" onclick="openModal('m-upload')">{{icon "upload"}} Upload files</button>
-  <button class="btn" onclick="openModal('m-upload-dir')">{{icon "upload"}} Upload folder</button>
-  <button class="btn" onclick="openModal('m-mkdir')">{{icon "folder"}} New folder</button>
-  <button class="btn" onclick="openModal('m-touch')">{{icon "file"}} New file</button>
+  <button class="btn primary" data-click="openModal" data-arg="m-upload">{{icon "upload"}} Upload files</button>
+  <button class="btn" data-click="openModal" data-arg="m-upload-dir">{{icon "upload"}} Upload folder</button>
+  <button class="btn" data-click="openModal" data-arg="m-mkdir">{{icon "folder"}} New folder</button>
+  <button class="btn" data-click="openModal" data-arg="m-touch">{{icon "file"}} New file</button>
   <a class="iconbtn" href="/files?path={{.Path}}" title="Refresh" aria-label="Refresh">{{icon "refresh"}}</a>
   <div class="grow"></div>
   <div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find in this folder" aria-label="Find in this folder" data-find="#fm-rows tr"></div>
@@ -1469,24 +1050,24 @@ display_errors=Off
 
 <div class="fm-bulkbar" id="fmBulkBar">
   <span><strong id="fmSelCount">0</strong> selected</span>
-  <button type="button" class="btn mini" onclick="fmBulkClear()">Clear</button>
+  <button type="button" class="btn mini" data-click="fmBulkClear">Clear</button>
   <div class="grow"></div>
-  <button type="button" class="btn mini" onclick="fmBulkOpen('chmod')">{{icon "shield"}} Chmod</button>
-  <button type="button" class="btn mini" onclick="fmBulkWritable()">{{icon "check"}} Writable</button>
-  <button type="button" class="btn mini" onclick="fmBulkOpen('copy')">{{icon "copy"}} Copy</button>
-  <button type="button" class="btn mini" onclick="fmBulkOpen('move')">{{icon "move"}} Move</button>
-  <button type="button" class="btn mini danger" onclick="fmBulkDelete()">{{icon "trash"}} Delete</button>
+  <button type="button" class="btn mini" data-click="fmBulkOpen" data-arg="chmod">{{icon "shield"}} Chmod</button>
+  <button type="button" class="btn mini" data-click="fmBulkWritable">{{icon "check"}} Writable</button>
+  <button type="button" class="btn mini" data-click="fmBulkOpen" data-arg="copy">{{icon "copy"}} Copy</button>
+  <button type="button" class="btn mini" data-click="fmBulkOpen" data-arg="move">{{icon "move"}} Move</button>
+  <button type="button" class="btn mini danger" data-click="fmBulkDelete">{{icon "trash"}} Delete</button>
 </div>
 
 <div class="card" style="padding:0">
   <table class="fm-table">
     <thead><tr>
-      <th style="width:34px"><input type="checkbox" class="fm-checkall" onchange="fmCheckAll(this)"></th>
+      <th style="width:34px"><input type="checkbox" class="fm-checkall" data-change="fmCheckAll" data-self></th>
       <th>Name</th><th>Size</th><th>Permissions</th><th>Changed</th><th></th>
     </tr></thead>
     <tbody id="fm-rows">
       {{range .Items}}<tr data-name="{{.Name}}" data-path="{{.Path}}" data-kind="{{.Kind}}" data-mode="{{.Mode}}">
-        <td><input type="checkbox" class="fm-check" value="{{.Path}}" onchange="fmUpdateBulk()"></td>
+        <td><input type="checkbox" class="fm-check" value="{{.Path}}" data-change="fmUpdateBulk"></td>
         <td>{{if eq .Kind "dir"}}<a href="/files?path={{.Path}}" class="file-name dir"><span class="ic">{{icon "folder"}}</span>{{.Name}}</a>
           {{else}}<span class="file-name"><span class="ic">{{icon "file"}}</span>{{.Name}}</span>{{end}}
         </td>
@@ -1495,15 +1076,14 @@ display_errors=Off
         <td class="muted">{{.ModTime}}</td>
         <td class="right-col">
           {{if eq .Kind "file"}}<a class="btn mini" href="/file-edit?path={{.Path}}" title="Edit" aria-label="Edit">{{icon "code"}}</a><a class="btn mini" href="/files?path={{$.Path}}&download={{.Path}}" title="Download" aria-label="Download">{{icon "download"}}</a>{{end}}
-          <button class="btn mini" onclick="fmAction('rename', this)" title="Rename" aria-label="Rename">{{icon "edit"}}</button>
-          <button class="btn mini" onclick="fmAction('chmod', this)" title="Permissions" aria-label="Permissions">{{icon "shield"}}</button>
-          <button class="btn mini danger" onclick="fmAction('delete', this)" title="Delete" aria-label="Delete">{{icon "trash"}}</button>
+          <button class="btn mini" data-click="fmAction" data-arg="rename" data-self title="Rename" aria-label="Rename">{{icon "edit"}}</button>
+          <button class="btn mini" data-click="fmAction" data-arg="chmod" data-self title="Permissions" aria-label="Permissions">{{icon "shield"}}</button>
+          <button class="btn mini danger" data-click="fmAction" data-arg="delete" data-self title="Delete" aria-label="Delete">{{icon "trash"}}</button>
         </td>
       </tr>{{else}}<tr><td colspan="6"><div class="empty"><h3>This folder is empty</h3><p>Upload files or create a folder with the buttons above.</p></div></td></tr>{{end}}
     </tbody>
   </table>
 </div>
-</div></div>
 
 <!-- Hidden bulk-action form: JS appends one <input name="target"> per selected row before submit. -->
 <form id="fmBulkForm" method="post" style="display:none">
@@ -1519,48 +1099,48 @@ display_errors=Off
   <h3>{{icon "shield"}} Bulk chmod</h3>
   <p class="muted">Apply an octal mode to <strong id="bcCount">0</strong> selected item(s).</p>
   <div class="field"><label>Octal mode</label><input class="input mono" id="bcMode" placeholder="755" pattern="[0-7]{3,4}" required autofocus></div>
-  <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-bulkchmod')">Cancel</button><button type="button" class="btn primary" onclick="fmBulkSubmit('bulk-chmod')">{{icon "check"}} Apply</button></div>
+  <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-bulkchmod">Cancel</button><button type="button" class="btn primary" data-click="fmBulkSubmit" data-arg="bulk-chmod">{{icon "check"}} Apply</button></div>
 </div></div>
 
 <div class="modal-bg" id="m-bulkmove"><div class="modal">
   <h3>{{icon "move"}} Bulk move</h3>
   <p class="muted">Move <strong id="bmCount">0</strong> selected item(s) into a destination directory.</p>
   <div class="field">
-    <label>Destination directory (under /var/www)</label>
+    <label>Destination folder</label>
     <div class="pick-row">
       <input class="input mono" id="bmDest" placeholder="/site.com/htdocs/archive" required>
-      <button type="button" class="btn" onclick="openDirPicker('bmDest')">{{icon "folder"}} Browse</button>
+      <button type="button" class="btn" data-click="openDirPicker" data-arg="bmDest">{{icon "folder"}} Browse</button>
     </div>
   </div>
-  <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-bulkmove')">Cancel</button><button type="button" class="btn primary" onclick="fmBulkSubmit('bulk-move')">{{icon "move"}} Move</button></div>
+  <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-bulkmove">Cancel</button><button type="button" class="btn primary" data-click="fmBulkSubmit" data-arg="bulk-move">{{icon "move"}} Move</button></div>
 </div></div>
 
 <div class="modal-bg" id="m-bulkcopy"><div class="modal">
   <h3>{{icon "copy"}} Bulk copy</h3>
   <p class="muted">Copy <strong id="bcpCount">0</strong> selected item(s) into a destination directory. Directories copy recursively; existing files in the destination are overwritten.</p>
   <div class="field">
-    <label>Destination directory (under /var/www)</label>
+    <label>Destination folder</label>
     <div class="pick-row">
       <input class="input mono" id="bcpDest" placeholder="/site.com/htdocs/backup" required>
-      <button type="button" class="btn" onclick="openDirPicker('bcpDest')">{{icon "folder"}} Browse</button>
+      <button type="button" class="btn" data-click="openDirPicker" data-arg="bcpDest">{{icon "folder"}} Browse</button>
     </div>
   </div>
-  <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-bulkcopy')">Cancel</button><button type="button" class="btn primary" onclick="fmBulkSubmit('bulk-copy')">{{icon "copy"}} Copy</button></div>
+  <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-bulkcopy">Cancel</button><button type="button" class="btn primary" data-click="fmBulkSubmit" data-arg="bulk-copy">{{icon "copy"}} Copy</button></div>
 </div></div>
 
 <!-- Context Menu -->
 <div class="ctxmenu" id="ctxmenu">
-  <button onclick="fmAction('open')" data-files-hide>{{icon "folderOpen"}} Open</button>
-  <button onclick="fmAction('edit')" data-dirs-hide>{{icon "terminal"}} Edit in browser</button>
-  <button onclick="fmAction('download')" data-dirs-hide>{{icon "download"}} Download</button>
+  <button data-click="fmAction" data-arg="open" data-files-hide>{{icon "folderOpen"}} Open</button>
+  <button data-click="fmAction" data-arg="edit" data-dirs-hide>{{icon "terminal"}} Edit in browser</button>
+  <button data-click="fmAction" data-arg="download" data-dirs-hide>{{icon "download"}} Download</button>
   <div class="sep"></div>
-  <button onclick="fmAction('rename')">{{icon "edit"}} Rename</button>
-  <button onclick="fmAction('chmod')">{{icon "shield"}} Permissions (chmod)</button>
-  <button onclick="fmAction('writable')">{{icon "check"}} Make writable (www-data)</button>
-  <button onclick="fmAction('copy')">{{icon "copy"}} Copy to…</button>
-  <button onclick="fmAction('move')">{{icon "move"}} Move to…</button>
+  <button data-click="fmAction" data-arg="rename">{{icon "edit"}} Rename</button>
+  <button data-click="fmAction" data-arg="chmod">{{icon "shield"}} Permissions (chmod)</button>
+  <button data-click="fmAction" data-arg="writable">{{icon "check"}} Make writable</button>
+  <button data-click="fmAction" data-arg="copy">{{icon "copy"}} Copy to…</button>
+  <button data-click="fmAction" data-arg="move">{{icon "move"}} Move to…</button>
   <div class="sep"></div>
-  <button class="danger" onclick="fmAction('delete')">{{icon "trash"}} Delete</button>
+  <button class="danger" data-click="fmAction" data-arg="delete">{{icon "trash"}} Delete</button>
 </div>
 
 <!-- Modals -->
@@ -1568,7 +1148,7 @@ display_errors=Off
   <h3>New folder</h3><p class="muted">Create a folder in <span class="mono">{{.Path}}</span>.</p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="mkdir">
     <div class="field"><label>Folder name</label><input class="input" name="name" required autofocus></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-mkdir')">Cancel</button><button class="btn primary">{{icon "plus"}} Create</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-mkdir">Cancel</button><button class="btn primary">{{icon "plus"}} Create</button></div>
   </form>
 </div></div>
 
@@ -1576,7 +1156,7 @@ display_errors=Off
   <h3>New file</h3><p class="muted">Create an empty file in <span class="mono">{{.Path}}</span>.</p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="touch">
     <div class="field"><label>File name</label><input class="input" name="name" required autofocus></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-touch')">Cancel</button><button class="btn primary">{{icon "plus"}} Create</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-touch">Cancel</button><button class="btn primary">{{icon "plus"}} Create</button></div>
   </form>
 </div></div>
 
@@ -1584,7 +1164,7 @@ display_errors=Off
   <h3>Upload files</h3><p class="muted">Upload one or more files to <span class="mono">{{.Path}}</span> (max 512 MB per request).</p>
   <form method="post" enctype="multipart/form-data" class="js-upload" data-modal="m-upload"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="upload">
     <div class="field"><label>Choose files</label><input class="input" type="file" name="upload" multiple required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-upload')">Cancel</button><button class="btn primary">{{icon "upload"}} Upload</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-upload">Cancel</button><button class="btn primary">{{icon "upload"}} Upload</button></div>
   </form>
 </div></div>
 
@@ -1593,7 +1173,7 @@ display_errors=Off
   <form method="post" enctype="multipart/form-data" class="js-upload" data-modal="m-upload-dir"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="upload">
     <div class="field"><label>Choose folder</label><input class="input" type="file" name="upload" webkitdirectory directory multiple required></div>
     <p class="muted" style="font-size:12px;margin:0 0 6px">Hidden files and known secrets (.env, .key, .pem) are silently skipped. Max 512 MB per request.</p>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-upload-dir')">Cancel</button><button class="btn primary">{{icon "upload"}} Upload folder</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-upload-dir">Cancel</button><button class="btn primary">{{icon "upload"}} Upload folder</button></div>
   </form>
 </div></div>
 
@@ -1607,7 +1187,7 @@ display_errors=Off
     <span><strong id="upPct">0%</strong> · <span id="upSpeed">0 B/s</span> · ETA <span id="upEta">—</span></span>
   </div>
   <div class="modal-foot">
-    <button type="button" class="btn danger" id="upCancelBtn" onclick="cancelUpload()">{{icon "x"}} Cancel</button>
+    <button type="button" class="btn danger" id="upCancelBtn" data-click="cancelUpload">{{icon "x"}} Cancel</button>
   </div>
 </div></div>
 
@@ -1615,7 +1195,7 @@ display_errors=Off
   <h3>Rename</h3><p class="muted">Rename <span class="mono" id="rn-from"></span>.</p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="rename"><input type="hidden" name="target" id="rn-target">
     <div class="field"><label>New name</label><input class="input" name="dest" id="rn-dest" required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-rename')">Cancel</button><button class="btn primary">{{icon "check"}} Rename</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-rename">Cancel</button><button class="btn primary">{{icon "check"}} Rename</button></div>
   </form>
 </div></div>
 
@@ -1623,23 +1203,23 @@ display_errors=Off
   <h3>Change permissions</h3><p class="muted"><span class="mono" id="cm-from"></span> — current mode <span class="mono" id="cm-cur"></span></p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="chmod"><input type="hidden" name="target" id="cm-target">
     <div class="field"><label>Octal mode</label><input class="input mono" name="mode" id="cm-mode" placeholder="755" pattern="[0-7]{3,4}" required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-chmod')">Cancel</button><button class="btn primary">{{icon "check"}} Apply</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-chmod">Cancel</button><button class="btn primary">{{icon "check"}} Apply</button></div>
   </form>
 </div></div>
 
 <div class="modal-bg" id="m-copy"><div class="modal">
-  <h3>Copy</h3><p class="muted">Copy <span class="mono" id="cp-from"></span> to a new path under <span class="mono">/var/www</span>.</p>
+  <h3>Copy</h3><p class="muted">Copy <span class="mono" id="cp-from"></span> to this path.</p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="copy"><input type="hidden" name="target" id="cp-target">
     <div class="field"><label>Destination path</label><input class="input mono" name="dest" id="cp-dest" placeholder="/site.com/htdocs/new-name" required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-copy')">Cancel</button><button class="btn primary">{{icon "copy"}} Copy</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-copy">Cancel</button><button class="btn primary">{{icon "copy"}} Copy</button></div>
   </form>
 </div></div>
 
 <div class="modal-bg" id="m-move"><div class="modal">
-  <h3>Move</h3><p class="muted">Move <span class="mono" id="mv-from"></span> to a new path under <span class="mono">/var/www</span>.</p>
+  <h3>Move</h3><p class="muted">Move <span class="mono" id="mv-from"></span> to this path.</p>
   <form method="post"><input type="hidden" name="path" value="{{.Path}}"><input type="hidden" name="action" value="move"><input type="hidden" name="target" id="mv-target">
     <div class="field"><label>Destination path</label><input class="input mono" name="dest" id="mv-dest" placeholder="/site.com/htdocs/new-location" required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-move')">Cancel</button><button class="btn primary">{{icon "move"}} Move</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-move">Cancel</button><button class="btn primary">{{icon "move"}} Move</button></div>
   </form>
 </div></div>
 
@@ -1652,7 +1232,7 @@ display_errors=Off
   <div class="dp-list" id="dpList"><div class="muted" style="padding:14px;text-align:center">Loading…</div></div>
   <div class="muted mono" id="dpCurrent" style="margin-top:8px;font-size:12px"></div>
   <div class="modal-foot">
-    <button type="button" class="btn" onclick="closeModal('m-dirpicker')">Cancel</button>
+    <button type="button" class="btn" data-click="closeModal" data-arg="m-dirpicker">Cancel</button>
     <button type="button" class="btn primary" id="dpUseBtn">{{icon "check"}} Use this folder</button>
   </div>
 </div></div>
@@ -1815,7 +1395,7 @@ display_errors=Off
   window.openDirPicker = function(targetInputId){
     dpTargetInput = targetInputId;
     var startInput = document.getElementById(targetInputId);
-    var start = (startInput && startInput.value.trim()) || '/';
+    var start = (startInput && startInput.value.trim()) || {{.Path}};
     // If user typed a path that includes a filename, strip the trailing
     // segment so we open the parent directory.
     if(start !== '/' && !/\/$/.test(start)){
@@ -1847,13 +1427,13 @@ display_errors=Off
       a.addEventListener('click', function(){ loadDp(path); });
       crumbs.appendChild(a);
     }
-    addCrumb('/var/www', '/');
+    {{if not .Customer}}addCrumb('All websites', '/');{{end}}
     var parts = dpCurrentPath.split('/').filter(Boolean);
     var acc = '';
     parts.forEach(function(p){
       acc += '/' + p;
-      var sep = document.createElement('span'); sep.className='sep'; sep.textContent='/';
-      crumbs.appendChild(sep);
+      if(crumbs.childNodes.length){ var sep = document.createElement('span'); sep.className='sep'; sep.textContent='/';
+      crumbs.appendChild(sep); }
       addCrumb(p, acc);
     });
 
@@ -2000,7 +1580,7 @@ display_errors=Off
 </div>{{end}}
 
 <div class="pk-toolbar">
-  <button class="btn primary" onclick="openModal('m-dbs-newdb')">{{icon "plus"}} Add database</button>
+  <button class="btn primary" data-click="openModal" data-arg="m-dbs-newdb">{{icon "plus"}} Add database</button>
   {{if gt (len .Databases) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a database" aria-label="Find a database" data-find=".db-card"></div>{{end}}
 </div>
 
@@ -2010,7 +1590,8 @@ display_errors=Off
     <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span></div>
     <div class="actions">
       <a class="btn mini" href="/pma-login?user={{.Name}}&db={{.Name}}" target="_blank">{{icon "terminal"}} Open in phpMyAdmin</a>
-      <button class="btn mini" onclick="dbsOpenAddUser('{{.Name}}')">{{icon "plus"}} Add user</button>
+      <button class="btn mini" data-click="dbsOpenAddUser" data-arg="{{.Name}}">{{icon "plus"}} Add user</button>
+      {{if $.DBLogins}}<button class="btn mini" data-click="openGrant" data-arg="{{.Name}}">{{icon "key"}} Give access</button>{{end}}
       <form method="post" action="/databases" data-confirm="Drop database {{.Name}}? This deletes all tables and the matching user." style="display:inline">
         <input type="hidden" name="target" value="{{.Name}}">
         <button class="btn mini danger" name="action" value="delete">{{icon "trash"}} Drop</button>
@@ -2025,7 +1606,7 @@ display_errors=Off
         <td class="muted mono">{{.Host}}</td>
         <td class="right-col"><div class="actions" style="justify-content:flex-end">
           <a class="btn mini" href="/pma-login?user={{.Login}}" target="_blank" title="Sign in to phpMyAdmin as this user">{{icon "terminal"}}</a>
-          <button class="btn mini" onclick="dbsOpenResetUser('{{.Login}}')">{{icon "key"}} Reset password</button>
+          <button class="btn mini" data-click="dbsOpenResetUser" data-arg="{{.Login}}">{{icon "key"}} Reset password</button>
           <form method="post" action="/databases" data-confirm="Drop user {{.Login}} and revoke access?" style="display:inline">
             <input type="hidden" name="user" value="{{.Login}}">
             <button class="btn mini danger" name="action" value="user-delete">{{icon "trash"}}</button>
@@ -2058,10 +1639,11 @@ display_errors=Off
       <li>If you set the password manually, make it 12+ chars with a mix of cases / digits / specials.</li>
       <li>Full privileges on the new database are granted to the user.</li>
     </ul>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-dbs-newdb')">Cancel</button><button class="btn primary" name="action" value="create">{{icon "check"}} Create</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-dbs-newdb">Cancel</button><button class="btn primary" name="action" value="create">{{icon "check"}} Create</button></div>
   </form>
 </div></div>
 
+{{template "grantmodal" .}}
 <!-- Add user modal (populated by JS) -->
 <div class="modal-bg" id="m-dbs-adduser"><div class="modal" style="max-width:520px">
   <h3>{{icon "plus"}} Add user</h3>
@@ -2074,7 +1656,7 @@ display_errors=Off
       <li>Username: letters, digits, underscore only, max 32 chars.</li>
       <li>If you set a password, use 12+ characters with mixed cases / digits / specials.</li>
     </ul>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-dbs-adduser')">Cancel</button><button class="btn primary" name="action" value="user-create">{{icon "check"}} Add user</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-dbs-adduser">Cancel</button><button class="btn primary" name="action" value="user-create">{{icon "check"}} Add user</button></div>
   </form>
 </div></div>
 
@@ -2085,7 +1667,7 @@ display_errors=Off
   <form method="post" action="/databases">
     <input type="hidden" name="user" id="dbs-ru-user">
     <div class="field"><label>New password (8+ chars)</label><input class="input mono" name="password" type="text" minlength="8" required></div>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-dbs-resetuser')">Cancel</button><button class="btn primary" name="action" value="user-password">{{icon "check"}} Reset</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-dbs-resetuser">Cancel</button><button class="btn primary" name="action" value="user-password">{{icon "check"}} Reset</button></div>
   </form>
 </div></div>
 
@@ -2096,19 +1678,35 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 {{end}}
 
 {{define "php"}}
-<div class="page-head">
-  <div><h1>PHP Versions</h1><p>Each website uses its own PHP version.</p></div>
-</div>
-<div class="pk-box">
-  <div class="pk-box-h">Installed versions <a href="/services">Install or remove</a></div>
-  <table><tbody>{{range .PHP}}<tr><td><b>PHP {{.Version}}</b></td><td>{{if eq .Status "active"}}<span class="state on">Running</span>{{else}}<span class="state">Not running</span>{{end}}</td><td class="mono muted right-col">{{.Service}}</td></tr>{{else}}<tr><td class="muted">No PHP version is installed. Install one from Services.</td></tr>{{end}}</tbody></table>
-</div>
+<div class="page-head"><div><h1>PHP</h1><p>What customers may choose, and what new websites start with.</p></div><div class="actions"><a class="btn" href="/services">{{icon "download"}} Install or remove versions</a></div></div>
+{{if .Installed}}<form method="post" action="/php" class="pk-box" data-busy="Saving…">
+  <div class="pk-box-h">Versions</div>
+  <table><thead><tr><th>Version</th><th>Status</th><th>Websites</th><th>Customers may choose it</th><th>For new websites</th></tr></thead><tbody>
+    <tr><td colspan="4">Let hostQ choose <span class="muted">(now PHP {{.Auto}})</span></td><td><input type="radio" name="default" value="" aria-label="Let hostQ choose the version for new websites"{{if not .Default}} checked{{end}}></td></tr>
+    {{range $v := .Installed}}<tr><td><b>PHP {{$v}}</b></td><td>{{range $.PHP}}{{if eq .Version $v}}{{if eq .Status "active"}}<span class="state on">Running</span>{{else}}<span class="state">Starts when it is used</span>{{end}}{{end}}{{end}}</td><td>{{index $.Uses $v}}</td>
+      <td><label class="actions"><input type="checkbox" name="offer" value="{{$v}}"{{if not (index $.Hidden $v)}} checked{{end}}> Offer PHP {{$v}}</label></td>
+      <td><input type="radio" name="default" value="{{$v}}" aria-label="PHP {{$v}} for new websites"{{if eq $.Default $v}} checked{{end}}></td></tr>{{end}}</tbody></table>
+  <div class="pk-box-b"><button class="btn primary" name="action" value="versions">Save versions</button> <span class="muted" style="margin-left:8px">Websites that already use a version keep it. You can choose every version yourself.</span></div></form>
+
+<form method="post" action="/php" class="pk-box" id="ext" data-busy="Saving…" data-hint="New extensions are downloaded first." data-confirm="Save the extensions of PHP {{.ExtFor}}? An extension that you turn off stops working on every website that uses PHP {{.ExtFor}}.">
+  <input type="hidden" name="version" value="{{.ExtFor}}">
+  <div class="pk-box-h"><span>Extensions</span><div class="find" style="font-weight:400;font-size:14px">{{icon "search"}}<input class="input" type="search" placeholder="Find an extension" aria-label="Find an extension" data-find="#exts tr"></div></div>
+  <div class="pk-box-b" style="padding-bottom:0"><nav class="subtabs" style="padding-top:0" aria-label="PHP version">{{range .Installed}}<a href="/php?v={{.}}#ext"{{if eq . $.ExtFor}} class="active" aria-current="page"{{end}}>PHP {{.}}</a>{{end}}</nav>
+    <p class="muted" style="margin:0 0 12px">"Websites may choose" keeps an extension off until a website turns it on for itself. That needs a website with its own user.</p></div>
+  <table class="exts"><thead><tr><th>Extension</th><th>Every website</th><th>Websites may choose</th><th>Off</th></tr></thead><tbody id="exts">
+    {{range .Exts}}<tr><td><b class="mono">{{.Name}}</b>{{if not .Installed}} <span class="badge">not downloaded</span>{{end}}</td>
+      <td><input type="radio" name="ext_{{.Name}}" value="all" aria-label="{{.Name}} for every website"{{if eq .State "all"}} checked{{end}}></td>
+      <td>{{if .Zend}}<span class="muted" title="This one can only be on or off for all websites">not possible</span>{{else}}<input type="radio" name="ext_{{.Name}}" value="choose" aria-label="Websites may choose {{.Name}}"{{if eq .State "choose"}} checked{{end}}>{{end}}</td>
+      <td><input type="radio" name="ext_{{.Name}}" value="off" aria-label="{{.Name}} off"{{if eq .State "off"}} checked{{end}}></td></tr>{{end}}</tbody></table>
+  <div class="pk-box-b"><button class="btn primary" name="action" value="extensions">Save extensions of PHP {{.ExtFor}}</button></div></form>
+{{else}}<div class="card empty"><span class="eic">{{icon "php"}}</span><h3>No PHP version is installed</h3><p>Install one on the Services page.</p><a class="btn primary" href="/services">Open Services</a></div>{{end}}
+
 <div class="pk-box">
   <div class="pk-box-h">Websites</div>
   <table><thead><tr><th>Website</th><th>PHP version</th><th></th></tr></thead><tbody>
     {{range .Sites}}{{$v := .PHPVersion}}<tr><td><a href="/site?domain={{.Domain}}&tab=php">{{.Domain}}</a></td>
-      <td colspan="2"><form method="post" class="actions" data-busy="Switching…"><input type="hidden" name="domain" value="{{.Domain}}">
-        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (eq .Status "active") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
+      <td colspan="2"><form method="post" action="/php" class="actions" data-busy="Switching…"><input type="hidden" name="domain" value="{{.Domain}}">
+        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (ne .Status "missing") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
         <button class="btn">Switch version</button></form></td></tr>
     {{else}}<tr><td class="muted" colspan="3">No websites yet.</td></tr>{{end}}</tbody></table>
 </div>
@@ -2124,9 +1722,9 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     <thead><tr><th>Service</th><th>Status</th><th>Version</th><th></th></tr></thead>
     <tbody id="svc">
       {{range .Services}}<tr>
-        <td>
+        <td><div class="svc"><span class="svc-ic">{{icon (svcicon .ID)}}</span><div>
           <strong>{{.Name}}</strong>
-          <div class="muted" style="font-size:13px;max-width:62ch">{{.Description}}</div>
+          <div class="muted" style="font-size:13px;max-width:62ch">{{.Description}}</div></div></div>
         </td>
         <td>{{if not .Installed}}<span class="state">Not installed</span>{{else if not .Service}}<span class="state on">Installed</span>{{else if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</td>
         <td class="mono muted">{{if .Version}}{{.Version}}{{else}}—{{end}}</td>
@@ -2153,7 +1751,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 {{define "cron"}}
 <div class="page-head"><div><h1>Scheduled Tasks</h1><p>Commands the server runs by itself at set times.</p></div></div>
-<div class="pk-toolbar"><button class="btn primary" type="button" onclick="openModal('m-cron')">{{icon "plus"}} Add task</button></div>
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-cron">{{icon "plus"}} Add task</button></div>
 <div class="modal-bg" id="m-cron"><div class="modal"><h3>Add task</h3><p class="muted">It starts at the next matching time.</p>
   <form method="post">
     <div class="row">
@@ -2169,7 +1767,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     </div>
     <div class="field"><label>Command</label><input class="input mono" name="command" placeholder="/usr/bin/php /var/www/site/htdocs/cron.php"></div>
     <p class="muted" style="margin:0">Use <span class="mono">*</span> for every, a number, or <span class="mono">*/15</span> for every 15. For example, minute <span class="mono">0</span> and hour <span class="mono">3</span> runs daily at 03:00.</p>
-    <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-cron')">Cancel</button><button class="btn primary" name="action" value="create">Add task</button></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-cron">Cancel</button><button class="btn primary" name="action" value="create">Add task</button></div>
   </form>
 </div></div>
 <div class="card" style="padding:0">
@@ -2194,20 +1792,36 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   <div><h1>Account &amp; Access</h1><p>Your password, the panel's own address, and who may reach it.</p></div>
 </div>
 <div class="card"><div class="toolbar" style="margin:0"><div><h2>Password</h2><p class="muted" style="margin:0">You are signed in as <b>{{if .Account}}{{.Account.Username}}{{else}}admin{{end}}</b>.</p></div>
-  <button type="button" class="btn" onclick="openModal('m-pass')">{{icon "key"}} Change password</button></div></div>
+  <button type="button" class="btn" data-click="openModal" data-arg="m-pass">{{icon "key"}} Change password</button></div></div>
 <div class="modal-bg" id="m-pass"><div class="modal">
     <h3>Change password</h3><p class="muted">Use at least 10 characters.</p>
     <form method="post">
       <div class="field"><label>Current password</label><input class="input" type="password" name="current" required></div>
       <div class="field"><label>New password</label><input class="input" type="password" name="next" minlength="10" required></div>
       <div class="field"><label>Confirm new password</label><input class="input" type="password" name="confirm" minlength="10" required></div>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-pass')">Cancel</button><button class="btn primary">Change password</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-pass">Cancel</button><button class="btn primary">Change password</button></div>
     </form>
 </div></div>
 
 <div class="card">
+  <h2>Two-step login</h2>
+  {{if .StepKey}}
+    <p class="muted" style="margin-top:4px">Add this key to an authenticator app such as Aegis, Google Authenticator or 1Password. On your phone you can also <a href="{{.StepLink}}">open it in the app</a>.</p>
+    <p class="mono" style="font-size:16px;overflow-wrap:anywhere"><b>{{.StepKey}}</b></p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-code">Code that the app shows</label><input class="input mono" id="ts-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      <button class="btn primary" name="action" value="2fa-confirm" style="align-self:flex-end">Turn on</button></div></form>
+  {{else}}{{$on := and .Account .Account.TOTPSecret}}
+    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, run <span class="mono">sudo hostq 2fa-off</span> on the server.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-pass">Your password</label><input class="input" id="ts-pass" type="password" name="current" autocomplete="current-password" required></div>
+      {{if $on}}<button class="btn danger" name="action" value="2fa-off" style="align-self:flex-end" data-confirm="Turn off two-step login?">Turn off</button>{{else}}<button class="btn primary" name="action" value="2fa-start" style="align-self:flex-end">Set up</button>{{end}}</div></form>
+  {{end}}
+</div>
+
+<div class="card">
   <h2>Panel address</h2>
-  <p class="muted" style="margin-top:4px">Bind the panel to a real domain instead of using the bare-IP <span class="mono">:8090</span> setup port. The panel writes an nginx vhost that proxies the hostname to <span class="mono">127.0.0.1:8090</span> and exposes <span class="mono">/phpmyadmin/</span> on the same origin so phpMyAdmin SSO works.</p>
+  <p class="muted" style="margin-top:4px">The setup port uses a certificate that hostQ made itself, so the connection is encrypted but browsers warn. Give the panel a hostname with a free certificate, sign in there, then close the setup port with <span class="mono">sudo ufw delete allow {{.Port}}/tcp</span>.</p>
 
   {{if .PanelHost.Hostname}}
     <div class="card credentials" style="margin:12px 0 0">{{icon "check"}}
@@ -2225,14 +1839,14 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
         <input type="hidden" name="ssl" value="1">
         <button class="btn" name="action" value="panel-host-set">{{icon "refresh"}} Re-issue SSL</button>
       </form>
-      <form method="post" action="/account" data-confirm="Remove the {{.PanelHost.Hostname}} proxy vhost? The panel keeps working on :8090 and your Let's Encrypt cert (if any) is kept on disk." style="display:inline">
+      <form method="post" action="/account" data-confirm="Remove {{.PanelHost.Hostname}}? You then sign in at https://your-server-ip:{{.Port}}. If you closed that port, open it in the firewall first, or you lose access." style="display:inline">
         <button class="btn danger" name="action" value="panel-host-remove">{{icon "trash"}} Remove panel hostname</button>
       </form>
     </div>
   {{else}}
     <form method="post" action="/account" style="margin-top:10px">
       <div class="row">
-        <div class="field"><label>Hostname</label><input class="input mono" name="hostname" placeholder="panel.example.com" required pattern="^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$"></div>
+        <div class="field"><label>Hostname</label><input class="input mono" name="hostname" placeholder="panel.example.com" required pattern="[a-zA-Z0-9.-]+\.[a-zA-Z0-9-]{2,}"></div>
         <div class="field"><label>Admin email <span class="muted" style="font-weight:500">(required for SSL)</span></label><input class="input" name="email" type="email" placeholder="admin@example.com"></div>
       </div>
       <div class="field" style="margin-bottom:6px"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" name="ssl" value="1" checked> Enable HTTPS via Let's Encrypt</label></div>
@@ -2248,7 +1862,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 <div class="card">
   <h2>{{icon "shield"}} Admin IP allowlist</h2>
-  <p class="muted" style="margin-top:4px">Restrict the admin scope (<span class="mono">/services</span>, <span class="mono">/account</span>, <span class="mono">/audit</span>, <span class="mono">/firewall</span>, <span class="mono">/security</span>, <span class="mono">/malfix</span>, <span class="mono">/php</span>, <span class="mono">/redis</span>) to specific IPs or CIDRs. User-side pages (sites, files) are unaffected. Loopback (<span class="mono">127.0.0.1</span>) is always allowed for last-resort recovery.</p>
+  <p class="muted" style="margin-top:4px">When this is on, only these addresses can open the administrator pages, all of them. Customers can still sign in from anywhere. The server itself (<span class="mono">127.0.0.1</span>) always can, for example through an SSH tunnel.</p>
 
   <div class="row" style="align-items:center;gap:14px;margin:10px 0 0">
     <div>
@@ -2390,32 +2004,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 <form method="post" action="/sites/add">
   <div class="card">
     <h3>How do you want to start?</h3>
-    <div class="mode-row" id="modePicker">
-      <label class="mode-card checked" data-mode="blank">
-        <input type="radio" name="mode" value="blank" checked>
-        <div class="mode-body" style="display:flex;flex-direction:column;align-items:center;gap:10px">
-          <div class="mode-ic">{{icon "folder"}}</div>
-          <div class="mode-title">Start from scratch</div>
-          <div class="mode-desc">A starter page you replace with your own files.</div>
-        </div>
-      </label>
-      <label class="mode-card" data-mode="wordpress">
-        <input type="radio" name="mode" value="wordpress">
-        <div class="mode-body" style="display:flex;flex-direction:column;align-items:center;gap:10px">
-          <div class="mode-ic">{{icon "wordpress"}}</div>
-          <div class="mode-title">Install WordPress</div>
-          <div class="mode-desc">Database and admin account included, ready to sign in.</div>
-        </div>
-      </label>
-      <label class="mode-card" data-mode="laravel">
-        <input type="radio" name="mode" value="laravel">
-        <div class="mode-body" style="display:flex;flex-direction:column;align-items:center;gap:10px">
-          <div class="mode-ic">{{icon "code"}}</div>
-          <div class="mode-title">Install Laravel</div>
-          <div class="mode-desc">A new project with its database and settings in place.</div>
-        </div>
-      </label>
-    </div>
+    {{template "starters" .}}
 
     <div class="row">
       <div class="field"><label>Domain</label><input class="input mono" name="domain" placeholder="example.com" value="{{.Domain}}" required autofocus></div>
@@ -2472,13 +2061,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
       });
     }
   }
-  cards.forEach(function(c){
-    c.addEventListener('click', function(){
-      var r = c.querySelector('input[type=radio]');
-      r.checked = true;
-      refresh();
-    });
-  });
+  window.pickMode = refresh;
   refresh();
 })();
 </script>
@@ -2581,7 +2164,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 {{define "secupdates"}}
 <div class="page-head">
-  <div><h1>Security Updates</h1><p>Nginx, PHP and OpenSSL on this server, checked against security advisories published through {{.Report.Advisory}}. Nothing is upgraded automatically — you decide when.</p></div>
+  <div><h1>Security Updates</h1><p>Nginx, PHP and OpenSSL on this server, checked against security advisories published through {{.Report.Advisory}}. hostQ upgrades nothing by itself. <a href="/updates">What is updated where</a></p></div>
   <div class="actions">
     <form method="post"><button class="btn" name="action" value="recheck">{{icon "refresh"}} Re-check</button></form>
     {{if .Report.Supported}}
@@ -2658,8 +2241,9 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   <div><h1>Backup Storage</h1><p>Off-site destinations for website backups. Every backup stays on this server and is also copied here, so losing the server doesn't lose its backups.</p></div>
 </div>
 {{if not .Rclone}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>rclone is not installed.</b> hostQ uses it to talk to S3, Cloudflare R2, Google Drive and OneDrive.</div><a class="btn primary" href="/services">Install in Services &amp; Packages</a></div>{{end}}
+{{if .TooOld}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Version}} is too old for Cloudflare R2.</b> Backups to R2 can fail with "401 Unauthorized". The button installs the official version 1.76.1 from rclone.org and checks the download first.</div><form method="post" action="/backup-storage" data-busy="Updating rclone…" data-hint="This downloads about 30 MB."><button class="btn primary" name="action" value="rclone-update">Update rclone</button></form></div>{{end}}
 
-<div class="pk-toolbar"><button type="button" class="btn primary" onclick="openModal('m-dest')">{{icon "plus"}} Add storage</button></div>
+<div class="pk-toolbar"><button type="button" class="btn primary" data-click="openModal" data-arg="m-dest">{{icon "plus"}} Add storage</button></div>
 
 <div class="pk-box">
   <div class="pk-box-h">Destinations {{with .Version}}<span class="muted" style="font-weight:400;font-size:12px">{{.}}</span>{{end}}</div>
@@ -2720,7 +2304,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
         </ol>
         <div class="field"><label>Token</label><textarea class="input mono" name="token" rows="4" spellcheck="false" placeholder='{"access_token":"…","token_type":"Bearer","refresh_token":"…","expiry":"…"}'></textarea></div>
       </div>
-      <div class="modal-foot"><button type="button" class="btn" onclick="closeModal('m-dest')">Cancel</button><button class="btn primary" type="submit">Test and add</button></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-dest">Cancel</button><button class="btn primary" type="submit">Test and add</button></div>
     </form>
 </div></div>
 <script>
@@ -2774,8 +2358,8 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     <div class="empty-ic">{{icon "activity"}}</div>
     <div>
       <h3 style="margin:0 0 4px;color:var(--ink)">Redis is not running</h3>
-      <p class="muted" style="margin:0 0 10px">The package is installed but the service is stopped. Start it whenever you need a fast in-memory cache.</p>
-      <form method="post" action="/redis"><button class="btn primary" name="action" value="start">{{icon "play"}} Start Redis</button></form>
+      <p class="muted" style="margin:0 0 10px">{{if .Stats.Installed}}It is installed, but stopped.{{else}}It is not installed yet. The button installs it.{{end}} Start it whenever you need a fast in-memory cache.</p>
+      <form method="post" action="/redis"><button class="btn primary" name="action" value="start">{{icon "play"}} {{if .Stats.Installed}}Start{{else}}Install and start{{end}} Redis</button></form>
     </div>
   </div>
 {{end}}

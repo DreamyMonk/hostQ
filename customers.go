@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -20,21 +23,39 @@ import (
 // list of pages and actions and refuses the rest. A new admin page is therefore
 // closed to customers without anybody having to remember it.
 //
-// File manager, WordPress and database tools are left out on purpose. They run
-// as root on files that the site itself can change (symlinks, wp-config.php),
-// so they need one Linux user per site before a customer may use them.
+// File manager, WordPress, PHP, tasks and databases need the Tools right, and a
+// website with its own Linux user: see customertools.go.
 
 type Customer struct {
 	Username     string   `json:"username"`
 	PasswordHash string   `json:"passwordHash"`
 	Sites        []string `json:"sites"`
 	Created      string   `json:"created"`
+	// Tools: files, databases, WordPress, PHP and scheduled tasks.
+	Tools bool `json:"tools,omitempty"`
+	// Apache: may switch websites to Apache, whose .htaccess files are powerful.
+	Apache bool `json:"apache,omitempty"`
+	// Limits of each website; 0 is no limit. See limits.go.
+	DiskMB    int `json:"diskMB,omitempty"`
+	TrafficGB int `json:"trafficGB,omitempty"` // per calendar month
+	// MaxSites is how many websites the customer may create; Made names them.
+	MaxSites int      `json:"maxSites,omitempty"`
+	Made     []string `json:"made,omitempty"`
+}
+
+// DiskGB is the disk limit as the form shows it.
+func (c Customer) DiskGB() string {
+	if c.DiskMB == 0 {
+		return ""
+	}
+	return strconv.FormatFloat(float64(c.DiskMB)/1024, 'f', -1, 64)
 }
 
 const (
 	customerSessionTag = "cust."
 	customerMinPass    = 10
 	customerBackupGap  = time.Hour
+	customerCertGap    = 15 * time.Minute
 )
 
 var (
@@ -121,13 +142,8 @@ func (a *App) forgetCustomerSite(domain string) {
 	}
 	err := a.updateCustomers(func(list []Customer) ([]Customer, error) {
 		for i := range list {
-			kept := []string{}
-			for _, d := range list[i].Sites {
-				if d != domain {
-					kept = append(kept, d)
-				}
-			}
-			list[i].Sites = kept
+			list[i].Sites = without(list[i].Sites, domain)
+			list[i].Made = without(list[i].Made, domain)
 		}
 		return list, nil
 	})
@@ -173,13 +189,24 @@ func (a *App) customers(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.audit("customer."+action, "success", name)
+		defer a.syncFileUsers()
 		if password == "" {
-			msg := "Websites saved for " + name + "."
+			msg := "Saved for " + name + "."
 			if action == "delete" {
 				msg = name + " can no longer sign in. The websites are kept."
+			} else if c, ok := a.findCustomer(name); ok && c.Tools {
+				if failed := a.prepareTools(c.Sites); len(failed) > 0 {
+					w.Header().Set(resultHeader, "failed")
+					msg = "Saved, but these websites could not get their own user, so their tools stay closed: " + strings.Join(failed, "; ")
+				}
 			}
 			http.Redirect(w, r, "/customers?output="+queryEscape(msg), http.StatusSeeOther)
 			return
+		}
+		if c, ok := a.findCustomer(name); ok && c.Tools && action == "create" {
+			if failed := a.prepareTools(c.Sites); len(failed) > 0 {
+				data["Error"] = "The login works, but these websites could not get their own user, so their tools stay closed: " + strings.Join(failed, "; ")
+			}
 		}
 		// Shown once, on this page only: never in an address or a log.
 		data["NewUser"], data["NewPass"], data["Host"] = name, password, r.Host
@@ -188,7 +215,19 @@ func (a *App) customers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		data["Error"] = err.Error()
 	}
-	data["Customers"] = list
+	uses := map[string]SiteUse{}
+	for _, c := range list {
+		for _, d := range c.Sites {
+			uses[d] = a.siteUse(d)
+		}
+		if c.Tools {
+			data["Tools"] = true
+		}
+	}
+	data["Customers"], data["Uses"] = list, uses
+	if data["Tools"] != nil {
+		data["OpenFolders"], data["Redis"] = a.keepFoldersShut(), unitActive("redis-server")
+	}
 	a.render(w, "customers", data)
 }
 
@@ -201,12 +240,15 @@ func (a *App) customerAction(action, name string, r *http.Request) (password str
 		if acc, err := a.readAccount(); err != nil || strings.EqualFold(acc.Username, name) {
 			return "", errors.New("that username belongs to the administrator")
 		}
-		sites, err := a.pickedSites(r)
-		if err != nil {
+		made := Customer{Username: name, Created: time.Now().Format("2006-01-02")}
+		if err := readLimits(r, &made); err != nil {
+			return "", err
+		}
+		if made.Sites, err = a.pickedSites(r, made.MaxSites > 0); err != nil {
 			return "", err
 		}
 		password = randomToken()[:20]
-		hash, err := hashPassword(password)
+		made.PasswordHash, err = hashPassword(password)
 		if err != nil {
 			return "", err
 		}
@@ -216,14 +258,18 @@ func (a *App) customerAction(action, name string, r *http.Request) (password str
 					return nil, errors.New(name + " already exists")
 				}
 			}
-			return append(list, Customer{Username: name, PasswordHash: hash, Sites: sites, Created: time.Now().Format("2006-01-02")}), nil
+			return append(list, made), nil
 		})
 	case "sites":
-		sites, err := a.pickedSites(r)
-		if err != nil {
-			return "", err
-		}
-		return "", a.editCustomer(name, func(c *Customer) error { c.Sites = sites; return nil })
+		return "", a.editCustomer(name, func(c *Customer) (err error) {
+			if err = readLimits(r, c); err == nil {
+				var picked []string
+				if picked, err = a.pickedSites(r, c.MaxSites > 0); err == nil {
+					c.Sites = keepOrder(c.Sites, picked)
+				}
+			}
+			return err
+		})
 	case "password":
 		password = randomToken()[:20]
 		hash, err := hashPassword(password)
@@ -244,7 +290,30 @@ func (a *App) customerAction(action, name string, r *http.Request) (password str
 	return "", errors.New("unknown action")
 }
 
-func (a *App) pickedSites(r *http.Request) ([]string, error) {
+// keepOrder returns the picked websites in the order the customer got them. New
+// ones go last, so the start page of the customer stays the same.
+func keepOrder(had, picked []string) []string {
+	out := []string{}
+	for _, list := range [][]string{had, picked} {
+		for _, d := range list {
+			if hasString(picked, d) && !hasString(out, d) {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
+func hasString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) pickedSites(r *http.Request, none bool) ([]string, error) {
 	_ = r.ParseForm()
 	sites := []string{}
 	for _, d := range r.Form["site"] {
@@ -253,8 +322,8 @@ func (a *App) pickedSites(r *http.Request) ([]string, error) {
 		}
 		sites = append(sites, d)
 	}
-	if len(sites) == 0 {
-		return nil, errors.New("choose at least one website")
+	if len(sites) == 0 && !none {
+		return nil, errors.New("choose at least one website, or let the customer create some")
 	}
 	return sites, nil
 }
@@ -265,6 +334,7 @@ type SiteHealth struct {
 	BackupOld  bool   // none, or older than eight days
 	CertDays   int
 	HasCert    bool
+	Paused     bool // offline because its traffic is used up
 }
 
 func (a *App) siteHealth(site Site) SiteHealth {
@@ -294,32 +364,76 @@ func (a *App) customerSite(c Customer, domain string) (Site, bool) {
 	return a.findSite(domain)
 }
 
-func (a *App) renderCustomer(w http.ResponseWriter, c Customer, view string, data map[string]any) {
+// sitesOf lists the websites of a customer, the one they had first at the top.
+func (a *App) sitesOf(c Customer) []Site {
 	own := []Site{}
-	for _, s := range a.listSites() {
-		if c.owns(s.Domain) {
+	for _, d := range c.Sites {
+		if s, ok := a.findSite(d); ok {
 			own = append(own, s)
 		}
 	}
-	data["View"], data["Customer"], data["PaletteSites"], data["Sites"] = view, c.Username, own, own
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := a.tpl.ExecuteTemplate(w, "layout", data); err != nil {
+	return own
+}
+
+func (a *App) renderCustomer(w http.ResponseWriter, c Customer, view string, data map[string]any) {
+	own := a.sitesOf(c)
+	data["Tools"], data["SitesLeft"] = c.Tools, c.SitesLeft()
+	data["View"], data["Customer"], data["PaletteSites"] = view, c.Username, own
+	// The password and "Add website" pages keep the menu of the website that was
+	// open before.
+	if _, inSite := data["Site"].(Site); !inSite && len(own) > 0 {
+		back, _ := data["Back"].(string)
+		if !c.owns(back) {
+			back = own[0].Domain
+		}
+		data["Back"] = back
+	}
+	if err := a.writePage(w, data); err != nil {
 		http.Error(w, "This page could not be shown.", http.StatusInternalServerError)
 	}
 }
 
 // customerPortal is everything a customer can reach.
 func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer) {
-	output := r.URL.Query().Get("output")
-	if r.Method == http.MethodPost {
+	r = r.WithContext(context.WithValue(r.Context(), customerKey{}, c))
+	output, back := r.URL.Query().Get("output"), r.URL.Query().Get("site")
+	switch p := r.URL.Path; {
+	case p == "/files" || p == "/file-edit" || p == "/api/dirs":
+		a.customerFiles(w, r, c)
+		return
+	case (p == "/phpmyadmin" || strings.HasPrefix(p, "/phpmyadmin/")) && a.pma != nil && a.mayUsePMA(c):
+		a.pma(w, r)
+		return
+	case p == "/backups" && r.Method == http.MethodGet && r.URL.Query().Get("download") != "":
+		a.customerDownload(w, r, c)
+		return
+	case r.Method == http.MethodPost:
 		a.customerPost(w, r, c)
 		return
 	}
 	switch r.URL.Path {
+	case "/pma-login":
+		a.customerPMA(w, r, c)
+	case "/sites/add":
+		if c.SitesLeft() == 0 {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		a.renderCustomer(w, c, "c-siteadd", map[string]any{"Title": "Add website", "Output": output, "Back": back})
 	case "/":
-		a.renderCustomer(w, c, "c-home", map[string]any{"Title": "Your websites", "Output": output})
+		// The first website is the start page. There is no list of websites: the
+		// one in the header is enough.
+		if own := a.sitesOf(c); len(own) > 0 {
+			to := "/site?domain=" + own[0].Domain
+			if output != "" {
+				to += "&output=" + queryEscape(output)
+			}
+			http.Redirect(w, r, to, http.StatusSeeOther)
+			return
+		}
+		a.renderCustomer(w, c, "c-home", map[string]any{"Title": "Welcome", "Output": output})
 	case "/account":
-		a.renderCustomer(w, c, "c-account", map[string]any{"Title": "Password", "Output": output, "Min": customerMinPass})
+		a.renderCustomer(w, c, "c-account", map[string]any{"Title": "Password", "Output": output, "Back": back, "Min": customerMinPass})
 	case "/site":
 		site, ok := a.customerSite(c, r.URL.Query().Get("domain"))
 		if !ok {
@@ -327,8 +441,34 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			return
 		}
 		tab := r.URL.Query().Get("tab")
-		data := map[string]any{"Title": site.Domain, "Site": site, "Output": output}
+		data := map[string]any{"Title": site.Domain, "Site": site, "Output": output, "Use": a.siteUse(site.Domain), "Customer": c.Username}
+		_, toolErr := a.toolSite(c, site.Domain)
+		data["ToolsOK"] = toolErr == nil
 		switch tab {
+		case "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
+			if !c.Tools {
+				http.Redirect(w, r, "/site?domain="+site.Domain, http.StatusSeeOther)
+				return
+			}
+			if toolErr != nil {
+				data["NotReady"] = toolErr.Error()
+				break
+			}
+			addSecretNote(r, data)
+			switch tab {
+			case "database":
+				data["Databases"], data["DBPrefix"], data["MaxDBs"] = a.customerDBs(site.Domain), dbPrefixForSite(site.Domain), maxSiteDBs
+				data["PMA"] = pmaInstalled()
+			case "wordpress":
+				data["Part"] = r.URL.Query().Get("part")
+				a.wpTab(site, data)
+			case "php":
+				a.phpTab(site, true, data)
+			case "cron":
+				a.cronTab(site, data)
+			default:
+				a.customerToolTab(r, site, tab, data)
+			}
 		case "ssl":
 			data["Ready"] = letsEncryptAccount()
 			if res := sslResultFor(site.Domain); res != nil {
@@ -336,16 +476,25 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 				shown.Log = "" // names other parts of the server
 				data["SSLResult"] = &shown
 			}
-			data["Health"] = a.siteHealth(site)
+			data["Health"], data["NoHTTPS"] = a.siteHealth(site), a.namesWithoutHTTPS(site)
 		case "backups":
 			data["Backups"] = a.listBackups(site.Domain)
 			data["Policy"] = a.backupPolicy(site.Domain)
 		case "analytics":
 			data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 		case "cache", "usage", "logs":
+			if tab == "cache" {
+				data["Smart"] = a.smartUse(site)
+				data["WebP"], data["WebPCF"] = a.webpUse(site.Domain), a.loadCF(site.Domain).On()
+			}
 		default:
 			tab = "overview"
-			data["Health"] = a.siteHealth(site)
+			health := a.siteHealth(site)
+			data["Health"], data["Summary"] = health, a.summary(site, health)
+			if toolErr == nil {
+				_, data["HasWP"] = a.siteWP(site)
+				data["Blank"] = siteIsBlank(site.Root)
+			}
 		}
 		data["Tab"] = tab
 		a.renderCustomer(w, c, "c-site", data)
@@ -372,9 +521,44 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 		a.customerPassword(w, r, c)
 		return
 	}
+	if r.URL.Path == "/sites/add" && c.SitesLeft() > 0 {
+		domain, note, err := a.customerAddSite(c, r)
+		if err != nil {
+			w.Header().Set(resultHeader, "failed")
+			http.Redirect(w, r, "/sites/add?output="+queryEscape("Failed: "+err.Error()), http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(note), http.StatusSeeOther)
+		return
+	}
 	site, ok := a.customerSite(c, r.FormValue("domain"))
 	if !ok {
 		http.Error(w, "This website is not in your account.", http.StatusForbidden)
+		return
+	}
+	if needsTools(r.URL.Path, action) {
+		if _, err := a.toolSite(c, site.Domain); err != nil {
+			http.Error(w, "This is not possible: "+err.Error(), http.StatusForbidden)
+			return
+		}
+		switch {
+		case action == "wp-login":
+			a.siteWPLogin(w, r, site)
+			return
+		case r.URL.Path == "/site-doctor":
+			if !customerFixes[action] {
+				http.Error(w, "Your account cannot do this.", http.StatusForbidden)
+				return
+			}
+			a.doctorWork(w, r, site)
+			return
+		case r.URL.Path == "/site-tool":
+			a.runSiteTool(w, r, site, true)
+			return
+		}
+	}
+	if !site.Enabled {
+		http.Error(w, "This website is suspended. Ask your hosting provider.", http.StatusForbidden)
 		return
 	}
 	who := site.Domain + " by " + c.Username
@@ -387,8 +571,22 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 		a.audit("customer.site."+action, status, who)
 		http.Redirect(w, r, "/site?domain="+site.Domain+"&tab="+tab+"&output="+queryEscape(okMsg), http.StatusSeeOther)
 	}
+	if tab, msg, err, ok := a.customerToolPost(c, site, r.URL.Path, action, r.Form); ok {
+		finish(tab, msg, err)
+		return
+	}
 	switch r.URL.Path + " " + action {
 	case "/site-action cache-on", "/site-action cache-off", "/site-action refresh-vhost":
+		defer a.lockConfig()()
+		a.cache.invalidate("sites")
+		if site, ok = a.customerSite(c, site.Domain); !ok || !site.Enabled {
+			http.Error(w, "This website is not available.", http.StatusForbidden)
+			return
+		}
+		if action == "cache-on" && site.Backend == "apache" {
+			finish("cache", "", errApacheCache)
+			return
+		}
 		tab, msg, cache := "cache", "Page cache is on.", true
 		switch action {
 		case "cache-off":
@@ -403,16 +601,41 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			err = errors.New("the setting was not changed. Ask your hosting provider for help")
 		}
 		finish(tab, msg, err)
+	case "/site-action purge-cache":
+		msg, err := a.purgeSiteCache(site)
+		if err != nil {
+			a.audit("customer.site.purge", "failure", who+": "+err.Error())
+			var no *cfError
+			if !errors.As(err, &no) {
+				err = errors.New("the cache was not cleared. Ask your hosting provider for help")
+			}
+		} else {
+			msg = "Cache cleared."
+		}
+		finish("cache", msg, err)
 	case "/ssl issue":
 		if site.SSL {
-			finish("ssl", "HTTPS is already on.", nil) // repeats use up Let's Encrypt's limit
-			return
+			// Repeats use up Let's Encrypt's limit.
+			if err := a.mayExtendCert(site); err != nil {
+				finish("ssl", "", err)
+				return
+			}
 		}
 		if !letsEncryptAccount() {
 			finish("ssl", "", errors.New("your hosting provider has to set up HTTPS on this server first"))
 			return
 		}
-		res := a.issueCert(site.Domain, "")
+		// Every refusal counts towards a limit that all websites here share.
+		if last := sslResultFor(site.Domain); last != nil && !last.OK && time.Since(last.When) < customerCertGap {
+			finish("ssl", "", errors.New("the last try failed a moment ago. Fix what it says, wait 15 minutes, then try again"))
+			return
+		}
+		if _, err := exec.LookPath("certbot"); err != nil {
+			finish("ssl", "", errors.New("free certificates are not installed on this server. Ask your administrator to enable them"))
+			return
+		}
+		var res SSLResult
+		a.withConfigLock(func() { res = a.issueCert(site.Domain, "") })
 		a.cache.invalidate("certs", "sites")
 		setSSLResult(res)
 		status := "success"
@@ -434,7 +657,7 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			return
 		}
 		if a.backupPolicy(site.Domain).Destination != "" {
-			go func() { _, _ = a.offsiteCopy(site.Domain, path) }()
+			a.copyOffsite(site.Domain, path)
 		}
 		finish("backups", "Backup created.", nil)
 	default:

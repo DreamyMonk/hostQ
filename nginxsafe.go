@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -98,7 +100,11 @@ func (a *App) enabledLinkPath(domain string) string {
 }
 
 // ensureEnabledLink makes sure sites-enabled/<domain> points at the live vhost.
+// A suspended site stays offline until somebody puts it back online.
 func (a *App) ensureEnabledLink(domain string) {
+	if m, ok := a.loadSiteMeta(domain); ok && m.Suspended {
+		return
+	}
 	link := a.enabledLinkPath(domain)
 	live := filepath.Join(a.cfg.NginxSitesDir, domain)
 	if target, err := os.Readlink(link); err == nil && target == live {
@@ -132,7 +138,10 @@ func (a *App) saveGoodConf(domain string, conf []byte) {
 // rolls back to the previous good content if validation fails, and only then
 // reloads Nginx. The last known-good content is preserved both as a sibling
 // <domain>.bak and in the DataDir backup store.
-func (a *App) applyNginxConf(domain string, conf []byte) error {
+//
+// A site that is not in sites-enabled was suspended, possibly by a release that
+// did not record it, and stays that way unless relink is set.
+func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	nginxWriteMu.Lock()
 	defer nginxWriteMu.Unlock()
 
@@ -150,24 +159,29 @@ func (a *App) applyNginxConf(domain string, conf []byte) error {
 	if hadPrev {
 		// Guarantee 3: keep the previous config as a .prev sibling for instant
 		// rollback (isSidecarName keeps it out of the site listing).
-		if err := writeFileAtomic(live+".prev", prev, 0644); err != nil {
+		if err := writeFileAtomic(live+".prev", prev, confMode); err != nil {
 			log.Printf("nginx: could not write %s.prev: %v", live, err)
 		}
 	}
 
 	// Guarantees 2: atomic write — the live file is never truncated in place.
-	if err := writeFileAtomic(live, conf, 0644); err != nil {
+	if err := writeFileAtomic(live, conf, confMode); err != nil {
 		a.deployLog(domain, "apply", "write-failed", err.Error())
 		return fmt.Errorf("write nginx config for %s: %w", domain, err)
 	}
-	a.ensureEnabledLink(domain)
+	linked := pathTaken(a.enabledLinkPath(domain))
+	if !hadPrev || linked || relink {
+		a.ensureEnabledLink(domain)
+	}
 
 	// rollback restores the last good state (or removes a brand-new site) and
 	// re-establishes the enabled link accordingly.
 	rollback := func() {
 		if hadPrev {
-			_ = writeFileAtomic(live, prev, 0644)
-			a.ensureEnabledLink(domain)
+			_ = writeFileAtomic(live, prev, confMode)
+			if !linked {
+				_ = os.Remove(a.enabledLinkPath(domain))
+			}
 		} else {
 			_ = os.Remove(live)
 			_ = os.Remove(a.enabledLinkPath(domain))
@@ -204,7 +218,8 @@ func (a *App) applyNginxConf(domain string, conf []byte) error {
 	// Guarantee 6: post-reload verification. A config can pass `nginx -t` yet
 	// still take the server down at runtime (bad upstream, port clash). Probe
 	// that Nginx is still serving; if not, roll back and reload the good config.
-	if !a.verifyNginxServing(domain) {
+	// A suspended site has nothing to probe.
+	if pathTaken(a.enabledLinkPath(domain)) && !verifyNginxServing(domain, bytes.Contains(conf, []byte("listen 443"))) {
 		rollback()
 		_ = exec.Command("systemctl", "reload", "nginx").Run()
 		a.deployLog(domain, "apply", "serve-failed", "nginx not serving after reload; rolled back")
@@ -222,17 +237,16 @@ func (a *App) applyNginxConf(domain string, conf []byte) error {
 //   3. an HTTP request to 127.0.0.1 with this site's Host header gets a
 //      response — proving Nginx routes the vhost, not just that a port is open.
 // Any HTTP status counts as "serving"; only a connection-level failure (refused,
-// reset, timeout, no response) means the site went dark and triggers rollback.
-// A 5xx from a down app backend is deliberately NOT treated as a failure — that
+// reset) means the site went dark and triggers rollback. A page that is merely
+// slow counts as serving: Nginx took the connection. A 5xx from a down app backend is deliberately NOT treated as a failure — that
 // isn't something rolling back the Nginx config would fix.
-func (a *App) verifyNginxServing(domain string) bool {
+func verifyNginxServing(domain string, hasSSL bool) bool {
 	if !waitServiceActive("nginx", 10) {
 		return false
 	}
 	if !waitPortListening(80, 10) {
 		return false
 	}
-	hasSSL := a.certExists(domain)
 	if hasSSL && !waitPortListening(443, 10) {
 		return false
 	}
@@ -279,10 +293,15 @@ func httpProbeAddr(dialAddr, host string, https bool, timeout time.Duration) boo
 	if https {
 		scheme = "https"
 	}
+	var connected int32
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			d := &net.Dialer{Timeout: timeout}
-			return d.DialContext(ctx, "tcp", dialAddr)
+			c, err := d.DialContext(ctx, "tcp", dialAddr)
+			if err == nil {
+				atomic.StoreInt32(&connected, 1)
+			}
+			return c, err
 		},
 		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true, ServerName: host},
 		DisableKeepAlives: true,
@@ -301,7 +320,8 @@ func httpProbeAddr(dialAddr, host string, https bool, timeout time.Duration) boo
 	req.Host = host
 	resp, err := client.Do(req)
 	if err != nil {
-		return false
+		var slow net.Error
+		return errors.As(err, &slow) && slow.Timeout() && atomic.LoadInt32(&connected) == 1
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode > 0
@@ -378,7 +398,7 @@ func (a *App) restoreConfigs(domains []string) []string {
 			continue
 		}
 		live := filepath.Join(a.cfg.NginxSitesDir, domain)
-		if err := writeFileAtomic(live, backup, 0644); err != nil {
+		if err := writeFileAtomic(live, backup, confMode); err != nil {
 			log.Printf("doctor: restore %s: %v", domain, err)
 			continue
 		}

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,29 +15,37 @@ func (a *App) databases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	siteFilter := strings.TrimSpace(r.URL.Query().Get("site"))
-	a.render(w, "databases", map[string]any{
+	all := a.listDatabases()
+	data := map[string]any{
 		"Title":     "Databases",
 		"Databases": a.listDatabasesForSite(siteFilter),
-		"Created":   r.URL.Query().Get("created"),
-		"User":      r.URL.Query().Get("user"),
-		"Password":  r.URL.Query().Get("password"),
-		"DBUser":    r.URL.Query().Get("dbuser"),
-		"DBPass":    r.URL.Query().Get("dbpass"),
-		"DBName":    r.URL.Query().Get("db"),
 		"Site":      siteFilter,
-	})
+		"DBLogins":  dbLogins(all),
+	}
+	addSecretNote(r, data)
+	a.render(w, "databases", data)
+}
+
+// dbLogins lists the users of these databases, each once.
+func dbLogins(dbs []DatabaseInfo) []string {
+	names := []string{}
+	for _, db := range dbs {
+		for _, u := range db.Users {
+			if safeDBUser(u.Login) == u.Login && !hasString(names, u.Login) {
+				names = append(names, u.Login)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // listDatabases returns all panel-managed databases.
 func (a *App) listDatabases() []DatabaseInfo {
-	out, _ := exec.Command(mysqlBin(), "-N", "-B", "-e", "SHOW DATABASES").Output()
+	names, _ := databaseNames()
 	dbs := []DatabaseInfo{}
-	for _, line := range strings.Split(string(out), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || line == "information_schema" || line == "performance_schema" || line == "mysql" || line == "sys" {
-			continue
-		}
-		dbs = append(dbs, DatabaseInfo{Name: line, Users: a.listDBUsers(line)})
+	for _, name := range names {
+		dbs = append(dbs, DatabaseInfo{Name: name, Users: a.listDBUsers(name)})
 	}
 	sort.Slice(dbs, func(i, j int) bool { return dbs[i].Name < dbs[j].Name })
 	return dbs
@@ -58,18 +65,21 @@ func (a *App) listDatabasesForSite(site string) []DatabaseInfo {
 	if site == "" {
 		return all
 	}
-	prefix := dbPrefixForSite(site)
-	attached := a.siteAttachedDBs(site)
-	detected := map[string]bool{}
-	if s, ok := a.findSite(site); ok {
-		detected = a.detectSiteDBs(s)
+	s, ok := a.findSite(site)
+	if !ok {
+		s = Site{Domain: site}
+	}
+	names := []string{}
+	for _, db := range all {
+		names = append(names, db.Name)
+	}
+	mine := map[string]bool{}
+	for _, n := range a.databasesOf(s, names) {
+		mine[n] = true
 	}
 	matched := []DatabaseInfo{}
 	for _, db := range all {
-		if db.Name == prefix ||
-			strings.HasPrefix(db.Name, prefix+"_") ||
-			attached[db.Name] ||
-			detected[db.Name] {
+		if mine[db.Name] {
 			matched = append(matched, db)
 		}
 	}
@@ -84,13 +94,13 @@ func (a *App) listDBUsers(db string) []DBUser {
 	if db == "" {
 		return nil
 	}
-	sql := fmt.Sprintf("SELECT DISTINCT User, Host FROM mysql.db WHERE Db=%s", sqlString(db))
-	out, err := exec.Command(mysqlBin(), "-N", "-B", "-e", sql).Output()
+	// Grants may spell "_" as "\_".
+	out, err := runSQL("SELECT DISTINCT User, Host FROM mysql.db WHERE REPLACE(Db, '\\\\', '')=" + sqlString(db) + ";")
 	if err != nil {
 		return nil
 	}
 	users := []DBUser{}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -99,6 +109,10 @@ func (a *App) listDBUsers(db string) []DBUser {
 	}
 	return users
 }
+
+// systemDBUsers belong to the database server. Changing one of them would lock
+// hostQ, the updates of the operating system or phpMyAdmin out.
+var systemDBUsers = map[string]bool{"root": true, "mysql": true, "mariadb_sys": true, "debian_sys_maint": true, "phpmyadmin": true, "public": true}
 
 var dbUserRe = regexp.MustCompile(`^[a-zA-Z0-9_]{1,32}$`)
 
@@ -109,7 +123,7 @@ func safeDBUser(name string) string {
 	if len(name) > 32 {
 		name = name[:32]
 	}
-	if !dbUserRe.MatchString(name) {
+	if !dbUserRe.MatchString(name) || systemDBUsers[name] {
 		return ""
 	}
 	return name
@@ -136,7 +150,7 @@ func sqlIdent(name string) string {
 }
 
 func sqlString(value string) string {
-	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+	return "'" + strings.NewReplacer(`\`, `\\`, "'", "''").Replace(value) + "'"
 }
 
 func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
@@ -148,79 +162,92 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 	}
 	msg := ""
 	var err error
-	// run executes SQL and reports what MariaDB said when it fails.
 	run := func(sql string) error {
-		out, err := exec.Command(mysqlBin(), "-e", sql).CombinedOutput()
-		if err != nil {
-			err = commandError(out, err)
-		}
+		_, err := runSQL(sql + "FLUSH PRIVILEGES;")
 		return err
 	}
+	// noteURL shows a new password once, on the next page.
+	noteURL := func(values map[string]string) string { return redirectURL + "note=" + keepSecretNote(values) }
 
 	switch action {
 	case "create":
 		name := safeDBName(r.FormValue("name"))
-		if name != "" {
-			user := safeDBUser(r.FormValue("user"))
-			if user == "" {
-				user = name
-				if len(user) > 32 {
-					user = user[:32]
-				}
-			}
-			password := strings.TrimSpace(r.FormValue("password"))
-			if password == "" {
-				password = randomToken()[:24]
-			}
-			sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
-				sqlIdent(name), sqlString(user), sqlString(password), sqlString(user), sqlString(password), sqlIdent(name), sqlString(user))
-			if err = run(sql); err == nil {
-				a.rememberCred(user, password, site)
-				if site != "" {
-					_ = a.attachDBToSite(site, name)
-				}
-				a.audit("database.create", "success", name)
-				http.Redirect(w, r, redirectURL+"created="+name+"&user="+user+"&password="+queryEscape(password), http.StatusSeeOther)
-				return
-			}
-			a.audit("database.create", "failure", name)
-		} else {
+		if prefix := dbPrefixForSite(site); site != "" && name != "" && name != prefix && !strings.HasPrefix(name, prefix+"_") {
+			// The form of a website asks for the last part only.
+			name = safeDBName(prefix + "_" + strings.TrimPrefix(name, "hostq_"))
+		}
+		if name == "" {
 			err = errors.New("enter a database name using letters, numbers or underscores")
+			break
 		}
+		user := safeDBUser(r.FormValue("user"))
+		if user == "" {
+			user = dbUserFor(name)
+		}
+		password := strings.TrimSpace(r.FormValue("password"))
+		if password == "" {
+			password = randomToken()[:24]
+		}
+		var names []string
+		var taken bool
+		if names, err = databaseNames(); err == nil && pickDB(name, names) != "" {
+			err = errors.New(name + " already exists. Choose another name")
+		}
+		if err == nil {
+			if taken, err = dbUserExists(user); err == nil && taken {
+				err = errors.New("the user " + user + " already exists and its password would change. Choose another user name")
+			}
+		}
+		if err == nil {
+			err = run(createDBSQL(name) + setUserSQL(user, password) + grantSQL(name, user))
+		}
+		if err != nil {
+			a.audit("database.create", "failure", name)
+			break
+		}
+		a.rememberCred(user, password, site)
+		if site != "" {
+			_ = a.attachDBToSite(site, name)
+		}
+		a.audit("database.create", "success", name)
+		http.Redirect(w, r, noteURL(map[string]string{"Created": name, "User": user, "Password": password}), http.StatusSeeOther)
+		return
 	case "delete":
-		target := safeDBName(r.FormValue("target"))
-		if target != "" {
-			user := target
-			if len(user) > 32 {
-				user = user[:32]
-			}
-			sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s; DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(target), sqlString(user))
-			status := "failure"
-			if err = run(sql); err == nil {
-				status = "success"
-				a.forgetCred(user)
-				msg = "Database " + target + " deleted."
-			}
-			a.audit("database.delete", status, target)
+		var target string
+		if target, err = existingDB(r.FormValue("target")); err == nil {
+			err = a.dropDatabase(target)
 		}
+		status := "failure"
+		if err == nil {
+			status, msg = "success", "Database "+target+" deleted."
+		}
+		a.audit("database.delete", status, r.FormValue("target"))
 	case "user-create":
-		db := safeDBName(r.FormValue("target"))
+		var db string
+		if db, err = existingDB(r.FormValue("target")); err != nil {
+			break
+		}
 		user := safeDBUser(r.FormValue("user"))
 		pass := strings.TrimSpace(r.FormValue("password"))
 		if pass == "" {
 			pass = randomToken()[:20]
 		}
 		if db != "" && user != "" && len(pass) >= 8 {
-			sql := fmt.Sprintf("CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s; ALTER USER %s@'localhost' IDENTIFIED BY %s; GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;",
-				sqlString(user), sqlString(pass), sqlString(user), sqlString(pass), sqlIdent(db), sqlString(user))
+			var taken bool
+			if taken, err = dbUserExists(user); err == nil && taken {
+				err = errors.New("the user " + user + " already exists. Choose another name")
+			}
 			status := "failure"
-			if err = run(sql); err == nil {
+			if err == nil {
+				err = run(setUserSQL(user, pass) + grantSQL(db, user))
+			}
+			if err == nil {
 				status = "success"
 				a.rememberCred(user, pass, site)
 			}
 			a.audit("database.user-create", status, db+"/"+user)
 			if err == nil {
-				http.Redirect(w, r, redirectURL+"dbuser="+user+"&dbpass="+queryEscape(pass)+"&db="+db, http.StatusSeeOther)
+				http.Redirect(w, r, noteURL(map[string]string{"DBUser": user, "DBPass": pass, "DBName": db}), http.StatusSeeOther)
 				return
 			}
 		} else {
@@ -230,7 +257,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		user := safeDBUser(r.FormValue("user"))
 		pass := strings.TrimSpace(r.FormValue("password"))
 		if user != "" && len(pass) >= 8 {
-			sql := fmt.Sprintf("ALTER USER %s@'localhost' IDENTIFIED BY %s; FLUSH PRIVILEGES;", sqlString(user), sqlString(pass))
+			sql := fmt.Sprintf("ALTER USER %s@'localhost' IDENTIFIED BY %s;", sqlString(user), sqlString(pass))
 			status := "failure"
 			if err = run(sql); err == nil {
 				status = "success"
@@ -238,21 +265,17 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			}
 			a.audit("database.user-password", status, user)
 			if err == nil {
-				http.Redirect(w, r, redirectURL+"dbuser="+user+"&dbpass="+queryEscape(pass), http.StatusSeeOther)
+				http.Redirect(w, r, noteURL(map[string]string{"DBUser": user, "DBPass": pass}), http.StatusSeeOther)
 				return
 			}
 		} else {
-			err = errors.New("use a password of at least 8 characters")
+			err = errors.New("choose a website's user, and a password of at least 8 characters")
 		}
 	case "user-delete":
 		user := safeDBUser(r.FormValue("user"))
-		db := safeDBName(r.FormValue("target"))
 		if user != "" {
-			sql := ""
-			if db != "" {
-				sql = fmt.Sprintf("REVOKE ALL PRIVILEGES ON %s.* FROM %s@'localhost'; ", sqlIdent(db), sqlString(user))
-			}
-			sql += fmt.Sprintf("DROP USER IF EXISTS %s@'localhost'; FLUSH PRIVILEGES;", sqlString(user))
+			// This also takes away everything the user could open.
+			sql := fmt.Sprintf("DROP USER IF EXISTS %s@'localhost';", sqlString(user))
 			status := "failure"
 			if err = run(sql); err == nil {
 				status = "success"
@@ -260,10 +283,12 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 				msg = "User " + user + " deleted."
 			}
 			a.audit("database.user-delete", status, user)
+		} else {
+			err = errors.New("this user belongs to the database server")
 		}
 	case "attach":
-		db := safeDBName(r.FormValue("db"))
-		if site == "" || db == "" {
+		var db string
+		if db, err = existingDB(r.FormValue("db")); err != nil || site == "" {
 			break
 		}
 		if err = a.attachDBToSite(site, db); err == nil {
@@ -273,7 +298,7 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("database.attach", "failure", site+"/"+db)
 		}
 	case "detach":
-		db := safeDBName(r.FormValue("db"))
+		db := strings.TrimSpace(r.FormValue("db"))
 		if site == "" || db == "" {
 			break
 		}
@@ -285,11 +310,16 @@ func (a *App) databaseAction(w http.ResponseWriter, r *http.Request) {
 		}
 	case "user-grant":
 		user := safeDBUser(r.FormValue("user"))
-		db := safeDBName(r.FormValue("target"))
-		if user != "" && db != "" {
-			sql := fmt.Sprintf("GRANT ALL PRIVILEGES ON %s.* TO %s@'localhost'; FLUSH PRIVILEGES;", sqlIdent(db), sqlString(user))
-			status := "failure"
-			if err = run(sql); err == nil {
+		var db string
+		if db, err = existingDB(r.FormValue("target")); err == nil {
+			status, known := "failure", false
+			if known, err = dbUserExists(user); err == nil && (user == "" || !known) {
+				err = errors.New("choose a database user that exists")
+			}
+			if err == nil {
+				err = run(grantSQL(db, user))
+			}
+			if err == nil {
 				status = "success"
 				msg = user + " can now use " + db + "."
 			}

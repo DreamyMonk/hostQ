@@ -2,6 +2,7 @@ package main
 
 import (
 	"html/template"
+	"net/http"
 	"regexp"
 )
 
@@ -17,14 +18,19 @@ type Account struct {
 	Username     string `json:"username"`
 	PasswordHash string `json:"passwordHash"`
 	Role         string `json:"role"`
+	UpdatedAt    string `json:"updatedAt"`
+	TOTPSecret   string `json:"totpSecret,omitempty"` // two-step login, see twostep.go
 }
 
 type Site struct {
+	// OldConfig: an older hostQ wrote the Nginx configuration.
+	OldConfig  bool
 	Domain     string
 	Root       string
 	Enabled    bool
 	SSL        bool
 	Cache      bool
+	CacheMin   int // minutes that the page cache keeps a page
 	PHPVersion string
 	Backend    string // "nginx" (default) or "apache" (hybrid backend behind Nginx)
 	SizeBytes  int64
@@ -115,15 +121,6 @@ type PHPInfo struct {
 	Status  string
 }
 
-type PHPExtension struct {
-	Name      string // module name as PHP sees it (e.g. "gd", "redis")
-	Apt       string // apt package providing it (e.g. "php8.4-gd")
-	Installed bool   // mods-available/<name>.ini present
-	Enabled   bool   // symlink in fpm/conf.d/
-	Loaded    bool   // actually reported by `php -m`
-	Common    bool   // surfaced as installable even when not yet on disk
-}
-
 type Service struct {
 	ID      string
 	Name    string
@@ -166,21 +163,23 @@ type App struct {
 	cfg   Config
 	tpl   *template.Template
 	cache *memCache
+	pma   http.HandlerFunc // phpMyAdmin, see pmaProxy
 }
 
 type RedisStats struct {
-	Active        bool
-	Version       string
-	UptimeDays    string
-	UsedMemory    string
-	PeakMemory    string
-	Clients       string
-	OpsPerSec     string
-	TotalKeys     int
-	HitRate       string
-	EvictedKeys   string
-	Service       string
+	Active      bool
+	Version     string
+	UptimeDays  string
+	UsedMemory  string
+	PeakMemory  string
+	Clients     string
+	OpsPerSec   string
+	TotalKeys   int
+	HitRate     string
+	EvictedKeys string
+	Service     string
+	Installed   bool
 }
 
-var domainRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
+var domainRe = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+(?:[a-zA-Z]{2,63}|xn--[a-zA-Z0-9-]{1,59})$`)
 var phpVersionRe = regexp.MustCompile(`^(8\.2|8\.3|8\.4|8\.5)$`)

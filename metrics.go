@@ -55,6 +55,7 @@ type metricStore struct {
 	series  map[string]*metricSeries
 	cursors map[string]*logCursor // used only by the sampling goroutine
 	sizes   map[string]float64    // latest disk use per site, in bytes
+	months  map[string]monthUse   // traffic of the calendar month, see limits.go
 }
 
 var metrics = &metricStore{series: map[string]*metricSeries{}, cursors: map[string]*logCursor{}, sizes: map[string]float64{}}
@@ -158,7 +159,7 @@ func countLines(r io.Reader, p *metricPoint) {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 64*1024), 1024*1024)
 	for s.Scan() {
-		f := nginxLineRe.FindStringSubmatch(s.Text())
+		f := nginxLineRe.FindSubmatch(s.Bytes())
 		if f == nil {
 			continue
 		}
@@ -252,6 +253,7 @@ func (a *App) sampleAll(now time.Time) {
 		}
 		p := metricPoint{T: t, Disk: metrics.size(site.Domain)}
 		if c.sampleLog(siteLogPath(site.Domain, "access"), &p) {
+			metrics.addMonth(site.Domain, p.V[1], now)
 			metrics.add(site.Domain, p)
 		}
 	}
@@ -264,6 +266,7 @@ func (a *App) sampleAll(now time.Time) {
 				delete(metrics.series, name)
 				delete(metrics.cursors, name)
 				delete(metrics.sizes, name)
+				delete(metrics.months, name)
 			}
 		}
 		metrics.mu.Unlock()
@@ -276,13 +279,27 @@ func (m *metricStore) size(domain string) float64 {
 	return m.sizes[domain]
 }
 
-// measureSizes walks each site's folder once an hour, one at a time and at the
-// lowest priority, because large sites hold many files.
+// measureSizes walks each site's folder every six hours, one at a time and at
+// the lowest priority, because large sites hold many files. New websites are
+// measured within the hour. Sizes known from before a restart are used first.
 func (a *App) measureSizes() {
-	for {
+	first := 0
+	metrics.mu.Lock()
+	if len(metrics.sizes) > 0 {
+		first = 1
+	}
+	metrics.mu.Unlock()
+	for hour := first; ; hour++ {
 		for _, site := range a.listSites() {
+			if hour%6 != 0 && metrics.size(site.Domain) > 0 {
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-			out, err := exec.CommandContext(ctx, "nice", "-n", "19", "du", "-sk", filepath.Join(a.cfg.WebRoot, site.Domain)).Output()
+			var out []byte
+			var err error
+			gently(func() {
+				out, err = exec.CommandContext(ctx, "du", "-sk", filepath.Join(a.cfg.WebRoot, site.Domain)).Output()
+			})
 			cancel()
 			f := strings.Fields(string(out))
 			if err != nil || len(f) == 0 {
@@ -318,8 +335,12 @@ func (a *App) loadMetrics() {
 	metrics.mu.Lock()
 	defer metrics.mu.Unlock()
 	for name, s := range loaded {
-		if s != nil {
-			metrics.series[name] = s
+		if s == nil {
+			continue
+		}
+		metrics.series[name] = s
+		if n := len(s.Min); n > 0 && s.Min[n-1].Disk > 0 {
+			metrics.sizes[name] = s.Min[n-1].Disk
 		}
 	}
 }
@@ -342,12 +363,25 @@ func (a *App) saveMetrics() error {
 // runMetrics samples on every full minute and saves every ten.
 func (a *App) runMetrics() {
 	a.loadMetrics()
+	a.loadTraffic()
 	go a.measureSizes()
 	for i := 1; ; i++ {
 		now := time.Now()
 		time.Sleep(now.Truncate(time.Minute).Add(time.Minute).Sub(now))
 		a.sampleAll(time.Now())
+		go a.keepTrafficLimits(time.Now())
+		a.keepFoldersShut()
+		if i%wpCronMinutes == 0 {
+			go a.runWPCron(askSite)
+			go a.closeAllSecrets()
+		}
+		if i%webpMinutes == 0 {
+			go a.runWebP()
+		}
 		if i%10 == 0 {
+			if err := a.saveTraffic(); err != nil {
+				log.Printf("traffic counters not saved: %v", err)
+			}
 			if err := a.saveMetrics(); err != nil {
 				log.Printf("metrics history not saved: %v", err)
 			}
