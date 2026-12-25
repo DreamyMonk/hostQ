@@ -58,9 +58,9 @@ sudo hostq fingerprint
 
 3. **Account & Access > Admin IP allowlist**: add your address if it does not
    change, then turn the list on.
-4. Per website, **Web server > Give it its own user**: a separate Linux
-   user and PHP-FPM pool. Otherwise websites share `www-data` and can read each
-   other's files. This is new in the beta, so make a backup first.
+4. New websites have their own Linux user and PHP-FPM pool. If **Websites &
+   Domains** shows websites that still share `www-data`, make a backup and press
+   **Separate them**: a shared website can read most files of the others.
 5. **Backup Storage**: add a destination outside the server, then choose it on
    each website's **Backups** page.
 6. Check the result:

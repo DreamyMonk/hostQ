@@ -297,6 +297,7 @@ func restorePath(name string) (rel string, ok bool) {
 }
 
 func (a *App) restoreBackup(site Site, archivePath, mode string) error {
+	defer func() { _ = a.clearPages(site, nil) }() // they show the website from before
 	if mode != "full" && mode != "files" && mode != "database" {
 		return fmt.Errorf("invalid restore mode")
 	}

@@ -48,7 +48,7 @@ func TestTheCacheIsFilledAgain(t *testing.T) {
 	front := `<a class="x" href="https://one.com/about/">A</a> <a href='/news/'>N</a> <a href="/about/">again</a>
 <a href="https://other.com/x/">no</a> <a href="/cart/">no</a> <a href="/file.pdf">no</a> <a href="mailto:a@one.com">no</a>
 <a href="/?s=x">no</a> <a href="http://www.one.com/shop/">S</a> <a href="#top">no</a> <a href="/wp-login.php">no</a>`
-	got := a.fillPages(site, func(u string) string {
+	got := a.fillPages(site, nil, func(u string) string {
 		if u == "https://one.com/" {
 			return front
 		}
@@ -58,7 +58,7 @@ func TestTheCacheIsFilledAgain(t *testing.T) {
 		t.Error(s)
 	}
 	n := 0
-	got = a.fillPages(site, func(string) string { return front }, func() bool { n++; return n < 3 })
+	got = a.fillPages(site, nil, func(string) string { return front }, func() bool { n++; return n < 3 })
 	if len(got) != 2 {
 		t.Error("an older round goes on:", got)
 	}

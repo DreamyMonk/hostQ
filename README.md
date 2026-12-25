@@ -279,11 +279,15 @@ or off. Only websites with their own user can choose for themselves.
 
 ### Separate websites
 
-All websites share the Linux user `www-data` at first, so a hacked one can read
-the files of the others. **Web server > Give it its own user** gives a
-website its own user and its own PHP workers, which only run while somebody
-visits. Separate every website that you want to protect. This is new in the
-beta, so make a backup first. You can go back in the same place.
+Every new website gets its own Linux user and its own PHP workers, which only run
+while somebody visits. A hacked website can then not read the files, passwords,
+logs or PHP sessions of the others. This costs no measurable speed.
+
+Websites made by an older hostQ share the user `www-data`. **Websites & Domains**
+shows how many there are and a button that separates all of them; **Web server >
+Give it its own user** does it for one. Make a backup first. Separate all of them:
+one that is still shared can read most files of the others. You can go back on the
+page of each website.
 
 ## SFTP and FTP
 
@@ -472,7 +476,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
 | Customers | `customers.go`, `customers_ui.go`, `customertools.go`, `customersite.go`, `limits.go` |
 | Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `wpcron.go`, `webp.go`, `brandicons.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `cachefill.go`, `staticzip.go`, `analytics.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `cachefill.go`, `smartcache.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
 | Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
 | SFTP and FTP | `fileusers.go`, `fileusers_ui.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `cloudflare_ui.go`, `realip.go` |

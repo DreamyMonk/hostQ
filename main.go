@@ -323,9 +323,14 @@ func main() {
 	app.refreshDefaultAnswer()
 	ensureRealIP()
 	ensureStaticZip()
+	app.closeServerFiles()
 
 	go app.runMetrics()
 	go app.watchAttacks()
+	go func() {
+		app.refreshSmartPlugins()
+		app.watchSmart()
+	}()
 
 	log.Fatal(app.servePanel(gzipMiddleware(securityHeaders(ownFormsOnly(catchCrashes(mux))))))
 }

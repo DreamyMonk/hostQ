@@ -17,6 +17,8 @@ type siteRunner struct {
 	Own      bool
 }
 
+const noFollow = 0
+
 type safeDir struct {
 	*os.File
 	Path string
@@ -39,6 +41,7 @@ func folderRunsAs(string, string) bool        { return true }
 func shutFolder(string) bool                  { return true }
 func chownToRunner(string, string)            {}
 func asFileOwner(_ string, fn func()) error   { fn(); return nil }
+func asFolderOwner(_ string, fn func()) error { fn(); return nil }
 func asPanel(fn func())                       { fn() }
 func gently(fn func())                        { fn() }
 func goLast()                                 {}

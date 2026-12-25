@@ -39,6 +39,10 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		a.refreshSites(w, r)
 		return
 	}
+	if r.Method == http.MethodPost && r.FormValue("action") == "separate-all" {
+		a.separateAll(w, r)
+		return
+	}
 	if r.Method == http.MethodPost {
 		domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
 		if !domainRe.MatchString(domain) {
@@ -67,11 +71,15 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."), http.StatusSeeOther)
+		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."+a.separateNew(domain)), http.StatusSeeOther)
 		return
 	}
 	sites := a.listSites()
-	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": sites, "OldConfigs": oldConfigs(sites)})
+	shared := 0
+	if len(sites) > 1 { // one website alone has nobody to hide from
+		shared = len(a.sharedSites())
+	}
+	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": sites, "OldConfigs": oldConfigs(sites), "Shared": shared})
 }
 
 // refreshSites rewrites every website's Nginx configuration with the current
@@ -189,7 +197,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg), http.StatusSeeOther)
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg+a.separateNew(domain)), http.StatusSeeOther)
 		return
 	}
 
@@ -202,6 +210,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.audit("site.create", "success", domain)
+	a.separateNew(domain) // before WordPress, which then belongs to that user
 	wpTitle := strings.TrimSpace(r.FormValue("wp_title"))
 	if wpTitle == "" {
 		wpTitle = domain
@@ -326,6 +335,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	case "analytics":
 		data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 	case "cache":
+		data["Smart"] = a.smartUse(site)
 		data["WebP"], data["WebPCF"] = a.webpUse(site.Domain), a.loadCF(site.Domain).On()
 		data["RedisStats"] = a.redisStats()
 		data["FastCGICacheDir"] = "/var/cache/nginx/hostq-fastcgi"

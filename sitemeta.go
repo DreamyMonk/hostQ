@@ -29,6 +29,7 @@ type SiteMeta struct {
 	Root       string `json:"root"`
 	Cache      bool   `json:"cache"`
 	CacheMin   int    `json:"cacheMin,omitempty"` // minutes that a page is kept, 0 is the usual ten
+	Smart      bool   `json:"smart,omitempty"`    // the plugin in WordPress says what changed, see smartcache.go
 	WebP       bool   `json:"webp,omitempty"`     // smaller copies of pictures, see webp.go
 	PHPVersion string `json:"php"`
 	Suspended  bool   `json:"suspended,omitempty"`

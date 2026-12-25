@@ -29,8 +29,8 @@ var (
 )
 
 // fillCache runs in the background. A newer round for the same website ends an
-// older one.
-func (a *App) fillCache(site Site) {
+// older one. With paths it opens only those.
+func (a *App) fillCache(site Site, paths ...string) {
 	if !site.Cache || !site.Enabled || site.Backend == "apache" {
 		return
 	}
@@ -38,20 +38,28 @@ func (a *App) fillCache(site Site) {
 	filling[site.Domain]++
 	round := filling[site.Domain]
 	fillingMu.Unlock()
-	go a.fillPages(site, func(u string) string { return localPage(u, site.SSL) }, func() bool {
+	go a.fillPages(site, paths, func(u string) string { return localPage(u, site.SSL) }, func() bool {
 		fillingMu.Lock()
 		defer fillingMu.Unlock()
 		return filling[site.Domain] == round
 	})
 }
 
-func (a *App) fillPages(site Site, open func(uri string) string, wanted func() bool) (opened []string) {
-	list := []string{"/"}
+func (a *App) fillPages(site Site, paths []string, open func(uri string) string, wanted func() bool) (opened []string) {
+	list := []string{}
+	for _, p := range paths {
+		if len(list) < fillPages && !fillSkip.MatchString(p) {
+			list = append(list, p)
+		}
+	}
+	if len(paths) == 0 {
+		list = []string{"/"}
+	}
 	for i := 0; i < len(list) && wanted(); i++ {
 		start := time.Now()
 		body := open("https://" + site.Domain + list[i])
 		opened = append(opened, list[i])
-		if i == 0 {
+		if i == 0 && len(paths) == 0 {
 			list = pageLinks(body, site.Domain, a.siteHosts(site.Domain))
 		}
 		time.Sleep(time.Since(start))

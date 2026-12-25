@@ -113,6 +113,34 @@ it on; pages are then kept for ten minutes. With the page cache:
 Websites made before this version get these rules when you press **Refresh all
 websites** on the Websites page, or with `sudo hostq rebuild`.
 
+### Smart clearing
+
+With WordPress, pages can stay stored for up to six hours. It is on for new WordPress
+websites; for others, turn it on under **Caching**. hostQ then puts one small file into
+WordPress, `wp-content/mu-plugins/hostq-cache.php`, which does three things:
+
+- It tells hostQ which pages changed. After an edit, only that page, the front page and
+  the lists it is in are cleared. A new post, or another title, menu, theme or setting,
+  can show on every page, so all pages of the website are cleared.
+- It adds **Clear cache** to the top bar, for administrators and editors.
+- It lets only plain pages stay for hours. Searches, addresses with a query, and pages
+  that send cookies or cache rules of their own keep the short time.
+
+A change reaches visitors within about two seconds, and hostQ opens the cleared pages
+again so that nobody waits. WooCommerce prices and stock are included.
+
+**Safe when something is missing.** If the file is deleted or hostQ does not run, new
+pages are kept only for the short time again. Pages that were stored for hours before
+that can stay until their time is over; **Clear cache** in hostQ removes them.
+
+**Not noticed:** changes made directly in the database, and files of a plugin changed
+over SFTP. Press **Clear cache** after those. Files of the theme are checked every five
+minutes. WordPress networks (multisite) keep the short time.
+
+The file sends nothing over the network and holds no password. It leaves a note in
+`/var/lib/hostq-cache/`, in a folder that only its own website and hostQ can open. To switch
+it off by hand, put `define('HOSTQ_CACHE', false);` into `wp-config.php`.
+
 ## Smaller pictures (WebP)
 
 Off until you turn it on under **Caching** on the page of a website. hostQ then

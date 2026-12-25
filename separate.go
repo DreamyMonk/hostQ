@@ -122,13 +122,13 @@ func (a *App) ensurePool(m SiteMeta) error {
 	if !fileExists(filepath.Dir(path)) {
 		return fmt.Errorf("PHP %s is not installed", m.PHPVersion)
 	}
-	if err := writeFileAtomic(path, []byte(want), 0644); err != nil {
+	if err := writeFileAtomic(path, []byte(want), confMode); err != nil {
 		return err
 	}
 	// A pool that worked before comes back when the new one is refused.
 	undo := func() {
 		if err == nil {
-			_ = writeFileAtomic(path, old, 0644)
+			_ = writeFileAtomic(path, old, confMode)
 		} else {
 			_ = os.Remove(path)
 		}
@@ -221,6 +221,7 @@ func (a *App) separateSite(site Site, on bool) error {
 	if err = give(names[on]); err == nil {
 		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
 			a.moveCronJobs(site.Domain, names[!on], names[on])
+			a.closeSecrets(site.Domain)
 			if !on {
 				a.removeSiteUser(site.Domain)
 			}

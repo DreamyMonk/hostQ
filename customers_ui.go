@@ -1,7 +1,7 @@
 package main
 
 // uiTemplates is every page of the panel, parsed together.
-const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates
+const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates + smartTemplates
 
 // customerTemplates holds the admin's Customers page and the pages that a
 // customer sees. Customer pages must not name server paths, other websites or
@@ -122,9 +122,10 @@ function editCustomer(b){
     <a class="btn mini" href="/backups?site={{$d}}&download={{.Name}}">{{icon "download"}} Download</a>
     <form method="post" action="/backups" data-busy="Restoring…" data-hint="Large websites take a few minutes." data-confirm="Put the files of this backup back? Files with the same name are replaced. The database is not changed."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="restore">Restore files</button></form></div>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="muted">No backups yet.</td></tr>{{end}}</tbody></table></div>
 {{else if eq $t "cache"}}
-  <div class="card"><h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3><p>Keeps a ready copy of each page, so visitors who are not signed in get it at once.{{if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
+  <div class="card"><h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3><p>Keeps a ready copy of each page, so visitors who are not signed in get it at once.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
   <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$d}}">{{if .Site.Cache}}<button class="btn" name="action" value="cache-off">Turn off</button>{{else if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{else}}<button class="btn primary" name="action" value="cache-on">Turn on</button>{{end}} <button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear cache</button></form></div>
-{{template "webpcard" (dict "Use" .WebP "D" $d "CF" .WebPCF)}}
+{{template "smartcard" (dict "Use" .Smart "D" $d)}}
+  {{template "webpcard" (dict "Use" .WebP "D" $d "CF" .WebPCF)}}
 {{else if eq $t "analytics"}}{{template "visitors" .}}
 {{else if eq $t "usage"}}{{template "graphs" (dict "Domain" $d)}}
 {{else if eq $t "logs"}}{{template "sitelogs" .}}{{end}}

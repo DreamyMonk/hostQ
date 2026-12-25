@@ -366,6 +366,18 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 	if err := a.publishWordPress(p.Domain, p.Root, php); err != nil {
 		return fail("WordPress is installed, but Nginx did not accept the website", err)
 	}
+	if !existed {
+		if warning := a.separateNew(p.Domain); warning != "" {
+			logs = append(logs, "Warning:"+warning)
+		}
+	}
+	a.closeSecrets(p.Domain)
+	a.cache.invalidate("sites")
+	if now, ok := a.findSite(p.Domain); ok && now.Cache {
+		if err := a.setSmart(now, true); err != nil {
+			logs = append(logs, "Warning: no smart clearing: "+err.Error())
+		}
+	}
 	if site.Cache { // the page from before must not stay
 		if _, err := a.purgeSiteCache(site); err != nil {
 			logs = append(logs, "Warning: "+err.Error())

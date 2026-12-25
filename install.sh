@@ -423,7 +423,7 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 17 * * * * root /usr/local/bin/hostq-panel run-backups >/var/log/hostq-backups.log 2>&1
 EOF
-chmod 0644 /etc/cron.d/hostq-backups
+chmod 0600 /etc/cron.d/hostq-backups
 log "Automatic backup runner installed"
 
 systemctl disable --now hostq >/dev/null 2>&1 || true

@@ -191,6 +191,12 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 	if err := a.writeNginxSite(p.Domain, public, cache, p.PHPVersion); err != nil {
 		return fail("Laravel is installed, but Nginx did not accept the website", err)
 	}
+	if p.Site == nil {
+		if warning := a.separateNew(p.Domain); warning != "" {
+			logs = append(logs, "Warning:"+warning)
+		}
+	}
+	a.closeSecrets(p.Domain)
 	a.audit("laravel.install", "success", p.Domain)
 	logs = append(logs, "Laravel installed for "+p.Domain+" (docroot: "+public+")")
 	return strings.Join(logs, "\n"), nil

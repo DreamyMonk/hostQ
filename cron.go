@@ -132,7 +132,7 @@ func editCronJobs(change func([]CronJob) []CronJob) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return writeFileAtomic(hostqCronFile, []byte(renderCronJobs(change(parseCronJobs(string(data), "managed")))), 0644)
+	return writeFileAtomic(hostqCronFile, []byte(renderCronJobs(change(parseCronJobs(string(data), "managed")))), cronMode)
 }
 
 func (a *App) addCronJob(job CronJob) error {

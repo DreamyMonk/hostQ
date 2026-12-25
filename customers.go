@@ -484,6 +484,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 		case "cache", "usage", "logs":
 			if tab == "cache" {
+				data["Smart"] = a.smartUse(site)
 				data["WebP"], data["WebPCF"] = a.webpUse(site.Domain), a.loadCF(site.Domain).On()
 			}
 		default:

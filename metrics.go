@@ -373,6 +373,7 @@ func (a *App) runMetrics() {
 		a.keepFoldersShut()
 		if i%wpCronMinutes == 0 {
 			go a.runWPCron(askSite)
+			go a.closeAllSecrets()
 		}
 		if i%webpMinutes == 0 {
 			go a.runWebP()

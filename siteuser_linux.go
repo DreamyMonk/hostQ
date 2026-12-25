@@ -118,6 +118,28 @@ func asFileOwner(path string, fn func()) error {
 	if !ok {
 		return errNoWebUser
 	}
+	return withRights(run.UID, run.GID, fn)
+}
+
+// asFolderOwner does the same for a folder outside the websites that hostQ itself
+// gave to one of them.
+func asFolderOwner(dir string, fn func()) error {
+	if os.Geteuid() != 0 {
+		fn()
+		return nil
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.IsDir() || st.Uid == 0 || st.Gid == 0 {
+		return errNoWebUser
+	}
+	return withRights(int(st.Uid), int(st.Gid), fn)
+}
+
+func withRights(uid, gid int, fn func()) error {
 	done := make(chan error, 1)
 	go func() {
 		runtime.LockOSThread() // never unlocked: the thread ends with this goroutine
@@ -129,7 +151,7 @@ func asFileOwner(path string, fn func()) error {
 			}
 			done <- err
 		}()
-		if err = dropFileRights(run.UID, run.GID); err == nil {
+		if err = dropFileRights(uid, gid); err == nil {
 			fn()
 		}
 	}()
@@ -174,6 +196,8 @@ type safeDir struct {
 func newSafeDir(fd int, name string) *safeDir {
 	return &safeDir{os.NewFile(uintptr(fd), name), fmt.Sprintf("/proc/self/fd/%d", fd)}
 }
+
+const noFollow = syscall.O_NOFOLLOW
 
 const safeDirFlags = syscall.O_RDONLY | syscall.O_DIRECTORY | syscall.O_NOFOLLOW | syscall.O_CLOEXEC
 

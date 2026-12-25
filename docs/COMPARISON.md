@@ -134,9 +134,9 @@ distance to the server matters more.
 ## A user of its own for each website
 
 HestiaCP, CloudPanel and CyberPanel give each website its own Linux user from the start,
-so that a hacked website cannot read the others. **In hostQ this takes one click and was
-off in the tests above**, because each panel was tested with its usual settings. So hostQ
-was measured both ways again, 3 rounds each, corrected for the processor:
+so that a hacked website cannot read the others. **In hostQ this took one click and was
+off in the tests above**, because each panel was tested with its usual settings. Since
+then it is on for every new website. hostQ was measured both ways, 3 rounds each, corrected for the processor:
 
 | Pages per second, made by PHP | Shared user | Own user |
 |---|---|---|

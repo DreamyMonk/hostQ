@@ -548,6 +548,7 @@ document.addEventListener('keydown',function(e){
 <div class="page-head"><div><h1>Websites &amp; Domains</h1></div></div>
 {{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
 {{if .OldConfigs}}<form class="pk-alert warn" method="post" action="/sites"><input type="hidden" name="action" value="refresh-all">{{icon "alert"}}<span style="flex:1 1 320px">{{.OldConfigs}} website{{if gt .OldConfigs 1}}s{{end}} still use{{if eq .OldConfigs 1}}s{{end}} the settings of an older hostQ. The current ones block hidden files such as .env, allow larger uploads, answer on IPv6 and no longer offer phpMyAdmin to every visitor.</span><button class="btn">{{icon "refresh"}} Refresh all websites</button></form>{{end}}
+{{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<span style="flex:1 1 320px">{{.Shared}} website{{if gt .Shared 1}}s share{{else}} uses{{end}} the common user of this server. If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast.</span><button class="btn">Separate them</button></form>{{end}}
 <div class="pk-toolbar">
   <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
   {{if gt (len .Sites) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".site-item" aria-describedby="nohit"></div>{{end}}
@@ -599,7 +600,7 @@ document.addEventListener('keydown',function(e){
 {{if eq .Tab "cache"}}
   <div class="card">
     <h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3>
-    <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
+    <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
     <div class="actions" style="margin-top:12px">
       <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
         {{if .Site.Cache}}<button class="btn" name="action" value="cache-off">{{icon "x"}} Turn off</button>
@@ -612,6 +613,7 @@ document.addEventListener('keydown',function(e){
         <button class="btn" name="action" value="flush">Clear all websites</button></form>
     </div>
   </div>
+  {{template "smartcard" (dict "Use" .Smart "D" .Site.Domain)}}
   {{template "webpcard" (dict "Use" .WebP "D" .Site.Domain "CF" .WebPCF)}}
   <div class="card">
     <h3>Object cache (Redis) {{if .RedisStats.Active}}<span class="badge ok">{{icon "check"}} running</span>{{else}}<span class="badge">off</span>{{end}}</h3>

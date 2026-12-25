@@ -159,13 +159,13 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	if hadPrev {
 		// Guarantee 3: keep the previous config as a .prev sibling for instant
 		// rollback (isSidecarName keeps it out of the site listing).
-		if err := writeFileAtomic(live+".prev", prev, 0644); err != nil {
+		if err := writeFileAtomic(live+".prev", prev, confMode); err != nil {
 			log.Printf("nginx: could not write %s.prev: %v", live, err)
 		}
 	}
 
 	// Guarantees 2: atomic write — the live file is never truncated in place.
-	if err := writeFileAtomic(live, conf, 0644); err != nil {
+	if err := writeFileAtomic(live, conf, confMode); err != nil {
 		a.deployLog(domain, "apply", "write-failed", err.Error())
 		return fmt.Errorf("write nginx config for %s: %w", domain, err)
 	}
@@ -178,7 +178,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	// re-establishes the enabled link accordingly.
 	rollback := func() {
 		if hadPrev {
-			_ = writeFileAtomic(live, prev, 0644)
+			_ = writeFileAtomic(live, prev, confMode)
 			if !linked {
 				_ = os.Remove(a.enabledLinkPath(domain))
 			}
@@ -398,7 +398,7 @@ func (a *App) restoreConfigs(domains []string) []string {
 			continue
 		}
 		live := filepath.Join(a.cfg.NginxSitesDir, domain)
-		if err := writeFileAtomic(live, backup, 0644); err != nil {
+		if err := writeFileAtomic(live, backup, confMode); err != nil {
 			log.Printf("doctor: restore %s: %v", domain, err)
 			continue
 		}
