@@ -3,12 +3,19 @@
   <img src="docs/logo.svg" alt="hostQ" width="360">
 </picture>
 
-<!-- Screenshot or demo GIF goes here, for example: ![hostQ](docs/demo.gif) -->
-
 A lightweight, single-binary Go panel for a VPS with 1 vCPU and 1 GB of RAM.
 Manage websites, databases, HTTPS, PHP, files, WordPress and backups from the
-browser, let **Server Doctor** keep the server running, and let **Site Doctor** find and fix the usual WordPress and PHP
-problems.
+browser, let **Server Doctor** keep the server running, and let **Site Doctor**
+find and fix the usual WordPress and PHP problems.
+
+<a href="https://youtu.be/JnZ47gNky7w">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.jpg">
+    <img src="docs/images/demo-light.jpg" alt="Watch the hostQ demo on YouTube: the overview of a website">
+  </picture>
+</a>
+
+**[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1)
 
 > **Beta.** hostQ runs as root and has not been audited by anyone outside the
 > project. Try it on a fresh server first, keep backups somewhere else, and do
@@ -24,6 +31,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
+- [Screenshots](#screenshots)
 - [Install](#install)
 - [Apache with Nginx](#apache-with-nginx)
 - [MariaDB](#mariadb)
@@ -59,6 +67,16 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive |
 | Cloudflare | DNS, HTTPS mode, page caching and Under Attack mode for each website |
 | Access | Two-step login, SFTP logins for one website each, firewall and activity log |
+
+## Screenshots
+
+Click a picture to see it larger.
+
+| WordPress | Backups |
+|---|---|
+| ![WordPress: plugins, themes, users and tools](docs/images/wordpress.jpg) | ![Backups: schedule, off-site copies and restore](docs/images/backups.jpg) |
+| **Site Doctor** | **Backup Storage** |
+| ![Site Doctor: sign in without a password, limits and repairs](docs/images/site-doctor.jpg) | ![Backup Storage: Amazon S3, Cloudflare R2, Google Drive and OneDrive](docs/images/backup-storage.jpg) |
 
 ## Requirements
 
