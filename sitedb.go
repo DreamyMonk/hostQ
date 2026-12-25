@@ -237,12 +237,15 @@ func (a *App) readSmall(path string) ([]byte, error) {
 	if !a.staysInWebRoot(path) {
 		return nil, os.ErrPermission
 	}
-	info, err := os.Stat(path)
+	f, _, err := openPlain(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 4<<20 {
-		return nil, os.ErrInvalid
+	defer f.Close()
+	// Asked again about the file that is open now: the website could have put a
+	// link in its place after the first check.
+	if real := openedPath(f); real != "" && !a.staysInWebRoot(real) {
+		return nil, os.ErrPermission
 	}
-	return os.ReadFile(path)
+	return readPlainFrom(f)
 }

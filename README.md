@@ -17,7 +17,7 @@ find and fix the usual WordPress and PHP problems.
 
 **[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1)
 
-> **Beta.** hostQ runs as root and has not been audited by anyone outside the
+> **Beta.** A part of hostQ runs as root, and it has not been audited by anyone outside the
 > project. Try it on a fresh server first, keep backups somewhere else, and do
 > not put anything on it yet that you cannot afford to lose.
 
@@ -27,7 +27,7 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.22.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.23.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -62,7 +62,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Security setup | Nine steps with what is already done on your server |
-| Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk |
+| Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk. If the panel itself freezes, systemd starts it again after five minutes |
 | Alerts | A message by Telegram or email when something needs you. Off until you set it up |
 | Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
 | Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
@@ -232,8 +232,13 @@ After updating from v0.15.0 or older, run this once. It refreshes the site
 configs and turns on the per-site error logs:
 
 ```bash
-sudo hostq doctor && sudo hostq rebuild
+sudo hostq-panel doctor && sudo hostq-panel rebuild
 ```
+
+`rebuild` writes the Nginx file of every website again. **Changes that somebody
+made in these files by hand are lost.** The old files stay in
+`/etc/hostq/nginx-conf-backups`. Add your own rules in the panel instead, on the
+**Web server** tab of the website: they are kept.
 
 ### Roll back
 
@@ -273,6 +278,10 @@ with known fixes and flags risky settings. Nothing is installed until you click
 sudo hostq security          # check only
 sudo hostq security-update   # install the fixes and harden settings
 ```
+
+The old source of the PHP packages for Ubuntu, `ppa:ondrej/php`, was shut down on
+20 November 2026. If your server still uses it, **Apply** changes it to the
+maintainer's new one, `packages.sury.org`. New PHP versions are not added.
 
 See [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md) for the production checklist.
 

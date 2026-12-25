@@ -3,6 +3,12 @@ package main
 // The slides of What's new, and the pages of both sliders. See welcome.go.
 
 var newsSlides = []NewsSlide{
+	{Icon: "scan", Title: "The public part of hostQ is no longer root", Text: "hostQ now runs in two parts. The one that talks to the internet has almost no rights on the server.",
+		Points: []string{"It cannot read the passwords or the files of your websites", "The part with root rights checks every sign-in itself", "If the panel freezes, it now starts again by itself", "Nothing to set up. It needs about 10 MB more memory"},
+		Href:   "/security-setup", Button: "Open Security setup"},
+	{Icon: "shield", Title: "PHP gets security fixes again", Text: "The place where Ubuntu servers got their PHP was shut down on 20 November 2026. Its maintainer has a new one.",
+		Points: []string{"Press Apply on the Security Updates page to change to it", "Your PHP versions and settings stay", "Nothing changes until you press it", "Nginx now shows whether Ubuntu has added the fixes"},
+		Href:   "/security-updates", Button: "Open Security Updates"},
 	{Icon: "alerts", Title: "hostQ writes to you when something is wrong", Text: "You no longer have to open the panel to find out that a backup failed or the disk is full.",
 		Points: []string{"By Telegram or email, set up in a few minutes", "Off until you turn it on", "Also notices backups that were never made", "At most 6 messages in an hour"},
 		Href:   "/alerts", Button: "Set up alerts"},

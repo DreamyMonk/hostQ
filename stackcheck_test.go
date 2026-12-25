@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -54,6 +55,62 @@ func TestIsDistroBuild(t *testing.T) {
 	}
 	if isDistroBuild("1.30.9-1~noble") {
 		t.Fatal("nginx.org build detected as distro")
+	}
+}
+
+func TestDistroNginxFixed(t *testing.T) {
+	for v, want := range map[string]bool{
+		"1.24.0-2ubuntu7.23":    true,
+		"1.24.0-2ubuntu7.24":    true,
+		"1.24.0-2ubuntu7.9":     false,
+		"1.24.0-2ubuntu7":       false,
+		"1.18.0-6ubuntu14.25":   true,
+		"1.18.0-6ubuntu14.24":   false,
+		"1.28.3-2ubuntu1.16":    false,
+		"1.24.0-2ubuntu7.23~x1": false,
+		"":                      false,
+	} {
+		if got := distroNginxFixed(v); got != want {
+			t.Errorf("distroNginxFixed(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestNewPHPPins(t *testing.T) {
+	pin := func(v string) string { return "Package: php" + v + "*\nPin: release *\nPin-Priority: -1\n" }
+	names := "php8.6-cli\nphp8.4-fpm\nphp-mysql\nphp8.6\nphp8.10-fpm\nphp8.3-common\nphpmyadmin\nphp7.4-cli\n"
+	if got, want := newPHPPins([]string{"nginx", "php-common", "php8.3", "php8.4-fpm"}, names), pin("7.4")+"\n"+pin("8.10")+"\n"+pin("8.6"); got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	if got := newPHPPins([]string{"php8.4-fpm"}, "php8.4-cli\n"); got != "" {
+		t.Errorf("nothing to keep out, got %q", got)
+	}
+}
+
+func TestOldPHPSource(t *testing.T) {
+	const ppa = "https://ppa.launchpadcontent.net/ondrej/php/ubuntu/"
+	for _, c := range []struct {
+		name, text string
+		want       bool
+	}{
+		{"ondrej-ubuntu-php-jammy.list", "deb " + ppa + " jammy main\n", true},
+		{"old.list", "# note\ndeb [arch=amd64] http://ppa.launchpad.net/ondrej/php/ubuntu jammy main\n", true},
+		{"ondrej-ubuntu-php-noble.sources", "Types: deb\nURIs: " + ppa + "\nSuites: noble\n", true},
+		{"off.list", "# deb " + ppa + " jammy main\n", false},
+		{"ondrej-ubuntu-php-jammy.list.disabled", "deb " + ppa + " jammy main\n", false},
+		{"php.sources", "Types: deb\nURIs: https://packages.sury.org/php/\n", false},
+		{"apache.list", "deb https://ppa.launchpadcontent.net/ondrej/apache2/ubuntu/ jammy main\n", false},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.text), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if got := oldPHPSource(dir); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if !strings.Contains(readFile(t, "install.sh"), `scripts/hostq-php-source.sh" setup`) {
+		t.Error("install.sh does not set up the new PHP source")
 	}
 }
 

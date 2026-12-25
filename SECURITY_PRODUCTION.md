@@ -36,7 +36,7 @@ the main points of this page on your server and shows which ones are left.
 - Site programs (WP-CLI, Composer, Artisan) run as the user of the website, never as root.
 - phpMyAdmin opens through the panel, after sign-in, and never receives the panel's session cookie. Neither the server's bare address nor the websites serve it. Websites made by older releases lose their public `/phpmyadmin` with **Refresh all websites**, or `sudo hostq rebuild`.
 - Every new website has its own user. Websites made before v0.20.0 share `www-data`: a hacked one can read the files of the others that share it, including their database passwords. Separate all of them with the button on **Websites & Domains**. For WordPress websites that you update from hostQ, also turn on **Web server > Lock code**. Put customers who must not be able to affect each other on separate servers.
-- hostQ itself runs as root. Whoever has the admin password controls the server.
+- The part of hostQ that talks to the internet runs as `hostq-web`, without root rights. The part that does the work is root. Whoever has the admin password controls the server.
 
 ## Web Server And Database
 

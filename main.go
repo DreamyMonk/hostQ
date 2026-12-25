@@ -13,6 +13,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "front" {
+		log.Fatal(frontMain())
+	}
 	app := &App{
 		cfg: Config{
 			Addr:          env("HOSTQ_ADDR", "127.0.0.1:8090"),
@@ -236,6 +239,11 @@ func main() {
 
 	app.ensureSessionSecret()
 	crashes.file = filepath.Join(app.cfg.DataDir, "crashes.json")
+	if group, _ := os.ReadFile("/proc/self/cgroup"); allowNotify(string(group)) {
+		time.Sleep(time.Minute) // systemd starts it again long before this ends
+	}
+	notify := os.Getenv("NOTIFY_SOCKET")
+	_ = os.Unsetenv("NOTIFY_SOCKET") // not for the programs that it starts
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.requireAuth(app.dashboard))
@@ -329,6 +337,9 @@ func main() {
 	ensureStaticZip()
 	ensureLoginLimit()
 	app.closeServerFiles()
+	if err := shortName("/usr/local/bin/hostq-panel", "/usr/local/bin/hostq"); err != nil {
+		log.Printf("the command hostq: %v", err)
+	}
 
 	go app.runMetrics()
 	go app.watchAttacks()
@@ -338,7 +349,10 @@ func main() {
 		app.watchSmart()
 	}()
 
-	log.Fatal(app.servePanel(gzipMiddleware(securityHeaders(ownFormsOnly(catchCrashes(mux))))))
+	if notify != "" {
+		go sayAlive(notify, ownAddress(app.cfg.Addr), aliveEvery)
+	}
+	log.Fatal(app.serveSplit(gzipMiddleware(securityHeaders(ownFormsOnly(catchCrashes(mux))))))
 }
 
 func env(key, fallback string) string {

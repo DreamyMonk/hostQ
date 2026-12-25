@@ -3,7 +3,7 @@
 Two steps: install, then harden. For a guide without Linux knowledge, see the
 [simple guide](GUIDE-SIMPLE.md).
 
-> This is a beta that runs as root. Read [SECURITY.md](../SECURITY.md) first and
+> This is a beta, and a part of it runs as root. Read [SECURITY.md](../SECURITY.md) first and
 > use a fresh server: Ubuntu 22.04, 24.04 or 26.04 LTS, or Debian 12.
 
 ## Step 1: Install

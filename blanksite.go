@@ -22,7 +22,7 @@ func blankSitePage(domain string) string {
 
 // isBlankSitePage reports whether a file is a starter page nobody has changed.
 func isBlankSitePage(path string) bool {
-	data, err := os.ReadFile(path)
+	data, err := readPlain(path)
 	if err != nil {
 		return false
 	}

@@ -19,6 +19,8 @@ type siteRunner struct {
 
 const noFollow = 0
 
+func openedPath(*os.File) string { return "" }
+
 type safeDir struct {
 	*os.File
 	Path string

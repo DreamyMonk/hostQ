@@ -2,13 +2,13 @@ package main
 
 // Web-stack security check + explicit updater for Nginx and PHP.
 //
-// Background (researched 2026-12-12 from nginx.org/en/security_advisories.html
+// Background (researched 2026-12-25 from nginx.org/en/security_advisories.html
 // and php.net/ChangeLog-8.php): nginx shipped ~40 CVE fixes in 2026, including
 // heap overflows in ngx_http_rewrite_module that may allow code execution
 // (CVE-2026-42945, CVE-2026-9256) and HTTP/2 / TLS 1.3 bugs that hit default
 // configs. PHP's 19 Nov 2026 releases fixed RCE-class bugs in sessions, date,
 // FPM and CGI PATH_INFO handling (CVE-2026-126714, -115560, -129496, -129291,
-// -129538 …).
+// -129538 …), and those of 17 Dec 2026 fixed more.
 //
 // The real fix for those is running patched packages, so this file does three
 // things, none of them automatic:
@@ -29,6 +29,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	_ "embed"
 	"fmt"
 	"io"
 	"os"
@@ -43,19 +44,28 @@ import (
 )
 
 // Minimum upstream versions that contain every security fix published up to
-// 2026-12-12. Nginx: stable 1.30.9 / mainline 1.31.11 (09 Dec 2026). PHP: the
-// 19 Nov 2026 releases.
+// 2026-12-25. Nginx: stable 1.30.9 / mainline 1.31.11 (09 Dec 2026). PHP: the
+// 17 Dec 2026 releases.
 const (
 	nginxStableSafe   = "1.30.9"
 	nginxMainlineSafe = "1.31.11"
-	stackAdvisoryDate = "2026-12-12"
+	stackAdvisoryDate = "2026-12-25"
 )
 
+// nginxDistroSafe is, for the Nginx of an Ubuntu release, the first package
+// revision whose changelog has the fix for every 2026 advisory that concerns
+// that version. Ubuntu 26.04 is not here: CVE-2026-141135 was still open.
+var nginxDistroSafe = map[string]int{
+	"1.18.0-6ubuntu14.": 25, // 22.04
+	"1.24.0-2ubuntu7.":  23, // 24.04
+}
+
 var phpMinSafe = map[string]string{
-	"8.2": "8.2.36",
-	"8.3": "8.3.37",
-	"8.4": "8.4.28",
-	"8.5": "8.5.13",
+	"8.2": "8.2.37",
+	"8.3": "8.3.38",
+	"8.4": "8.4.29",
+	"8.5": "8.5.14",
+	"8.6": "8.6.1",
 }
 
 // phpSecurityEnds is when php.net stops shipping security fixes for a branch.
@@ -64,6 +74,7 @@ var phpSecurityEnds = map[string]string{
 	"8.3": "2027-12-31",
 	"8.4": "2028-12-31",
 	"8.5": "2029-12-31",
+	"8.6": "2030-12-31",
 }
 
 // phpBranchesKnown is every PHP branch we look for on disk; anything not in
@@ -181,6 +192,17 @@ func nginxUpstreamFixed(v string) bool {
 // security fixes without changing the upstream version number.
 func isDistroBuild(pkgVer string) bool {
 	return strings.Contains(pkgVer, "ubuntu") || regexp.MustCompile(`\+deb\d+u`).MatchString(pkgVer)
+}
+
+// distroNginxFixed reports whether Ubuntu's own package has every known fix.
+func distroNginxFixed(pkgVer string) bool {
+	for prefix, first := range nginxDistroSafe {
+		if rest := strings.TrimPrefix(pkgVer, prefix); rest != pkgVer {
+			n, err := strconv.Atoi(rest)
+			return err == nil && n >= first
+		}
+	}
+	return false
 }
 
 // ---- system probes ---------------------------------------------------------
@@ -334,6 +356,10 @@ func (a *App) stackReport() StackReport {
 		case it.Candidate != "":
 			it.Level, it.Status = "bad", "Security update available"
 			it.Note = "A newer package is available from your apt sources. Apply updates to install it."
+		case distroNginxFixed(pkg):
+			it.Level, it.Status = "ok", "Patched by Ubuntu"
+			it.MinSafe = pkg
+			it.Note = "Ubuntu keeps the number " + run + " and adds the fixes to it. This package has every one that concerns it up to " + stackAdvisoryDate + "."
 		case isDistroBuild(pkg):
 			it.Level, it.Status = "warn", "Distro build"
 			it.Note = "Ubuntu/Debian backport security fixes into " + run + " without changing the version. " +
@@ -373,13 +399,17 @@ func (a *App) stackReport() StackReport {
 			it.Note = "PHP " + br + " no longer receives security fixes. Move its sites to PHP 8.4 or 8.5."
 		case cmpVer(run, min) >= 0:
 			it.Level, it.Status = "ok", "Patched"
-			it.Note = "Includes the 19 Nov 2026 fixes (session/date/FPM RCE, CGI PATH_INFO)."
+			it.Note = "Includes the fixes of 19 Nov and 17 Dec 2026."
 		case it.Candidate != "" && cmpVer(upstreamVersion(it.Candidate), min) >= 0:
 			it.Level, it.Status = "bad", "Security update available"
-			it.Note = "Update to " + upstreamVersion(it.Candidate) + " — fixes CVE-2026-126714 / -115560 (session RCE), -129496 (date RCE), -129291 (FPM privilege escalation) and more."
+			it.Note = "Update to " + upstreamVersion(it.Candidate) + ", which has the security fixes up to 17 Dec 2026."
 		default:
 			it.Level, it.Status = "bad", "Vulnerable"
-			it.Note = "Below " + min + " and no fixed package in your apt sources. Make sure ppa:ondrej/php is configured, then apply updates."
+			it.Note = "Below " + min + " and no fixed package in your apt sources."
+			if oldPHPSource(aptLists) {
+				it.Note = "Below " + min + ". This server still gets PHP from a source that was shut down on 20 Nov 2026. " +
+					"Apply updates: that changes it to the maintainer's new one, packages.sury.org, and installs the fixes."
+			}
 		}
 		if end := phpSecurityEnds[br]; end != "" && it.Level == "ok" && end <= "2027-01-31" {
 			it.Level, it.Status = "warn", "Patched · support ends "+end
@@ -705,6 +735,88 @@ func aptUpdate(w io.Writer) error {
 	}
 }
 
+const aptLists = "/etc/apt/sources.list.d"
+
+var reOldPHPSource = regexp.MustCompile(`(?m)^\s*(?:deb|URIs:)\s.*ondrej/php/ubuntu`)
+
+// oldPHPSource is true while the server gets PHP from the Launchpad PPA that was
+// frozen on 20 Nov 2026. `apt-get update` even fails with it on servers that
+// used it before, because its label changed.
+func oldPHPSource(dir string) bool {
+	for _, g := range []string{"*.list", "*.sources"} {
+		files, _ := filepath.Glob(filepath.Join(dir, g))
+		for _, f := range files {
+			if data, err := os.ReadFile(f); err == nil && reOldPHPSource.Match(data) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// phpSourceScript is shared with install.sh.
+//
+//go:embed scripts/hostq-php-source.sh
+var phpSourceScript string
+
+// switchPHPSource replaces the frozen PPA by the maintainer's new source. A
+// failure leaves the old one, and the update goes on with what there is.
+func switchPHPSource(w io.Writer) {
+	if !oldPHPSource(aptLists) {
+		return
+	}
+	fmt.Fprintln(w, "\n== PHP source ==")
+	cmd := exec.Command("bash", "-c", strings.ReplaceAll(phpSourceScript, "\r\n", "\n"), "hostq-php-source", "switch")
+	cmd.Stdout, cmd.Stderr = w, w
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintln(w, "The PHP source was not changed: "+err.Error())
+	}
+}
+
+var rePHPBranch = regexp.MustCompile(`(?m)^php(\d+\.\d+)(?:-|$)`)
+
+// newPHPPins are apt preferences that keep out every PHP version of which nothing
+// is installed. `available` has one package name on each line.
+func newPHPPins(installed []string, available string) string {
+	seen := map[string]bool{}
+	for _, m := range rePHPBranch.FindAllStringSubmatch(strings.Join(installed, "\n"), -1) {
+		seen[m[1]] = true
+	}
+	pins := []string{}
+	for _, m := range rePHPBranch.FindAllStringSubmatch(available, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			pins = append(pins, "Package: php"+m[1]+"*\nPin: release *\nPin-Priority: -1\n")
+		}
+	}
+	sort.Strings(pins)
+	return strings.Join(pins, "\n")
+}
+
+// upgradeWithoutNewPHP runs apt-get so that it does not bring a new PHP version.
+// Packages like php-mysql, which phpMyAdmin needs, always want the newest one.
+// The preferences are for this one command; the server keeps its own.
+func upgradeWithoutNewPHP(w io.Writer, pkgs, args []string) error {
+	names, err := exec.Command("apt-cache", "pkgnames", "php").Output()
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp("", "hostq-apt-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	own, _ := os.ReadFile("/etc/apt/preferences")
+	_, err = f.WriteString(string(own) + "\n\n" + newPHPPins(pkgs, string(names)))
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return runLogged(w, "apt-get", append([]string{"-o", "Dir::Etc::Preferences=" + f.Name()}, args...)...)
+}
+
 // runSecurityUpdate upgrades the installed web-stack packages in place and
 // applies the hardening files. Existing config files are always kept
 // (--force-confold), so hostQ's nginx.conf / php.ini edits survive.
@@ -716,6 +828,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		return fmt.Errorf("must run as root (sudo hostq security-update)")
 	}
 	fmt.Fprintf(w, "hostQ security update — %s\n", time.Now().Format(time.RFC1123))
+	switchPHPSource(w)
 	if err := aptUpdate(w); err != nil {
 		return fmt.Errorf("apt-get update failed: %w", err)
 	}
@@ -726,7 +839,11 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		args := append([]string{"-o", aptWait, "install", "-y", "--only-upgrade",
 			"-o", "Dpkg::Options::=--force-confdef",
 			"-o", "Dpkg::Options::=--force-confold"}, pkgs...)
-		if err := runLogged(w, "apt-get", args...); err != nil {
+		err := upgradeWithoutNewPHP(w, pkgs, args)
+		if err != nil { // the fixes matter more than one PHP version too many
+			err = runLogged(w, "apt-get", args...)
+		}
+		if err != nil {
 			return fmt.Errorf("package upgrade failed: %w", err)
 		}
 	}

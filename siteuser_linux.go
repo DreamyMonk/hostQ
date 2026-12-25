@@ -215,6 +215,15 @@ func newSafeDir(fd int, name string) *safeDir {
 
 const noFollow = syscall.O_NOFOLLOW
 
+// openedPath is where an open file really is.
+func openedPath(f *os.File) string {
+	real, err := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", f.Fd()))
+	if err != nil {
+		return "/" // unknown, so never inside a website
+	}
+	return real
+}
+
 const safeDirFlags = syscall.O_RDONLY | syscall.O_DIRECTORY | syscall.O_NOFOLLOW | syscall.O_CLOEXEC
 
 // openSafeDir opens a folder without following a link anywhere in its path.

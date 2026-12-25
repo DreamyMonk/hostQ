@@ -302,7 +302,7 @@ func saveEditedFile(full, content string) error {
 	mode, own := os.FileMode(0644), ownerOf(filepath.Dir(full))
 	if real, err := filepath.EvalSymlinks(full); err == nil {
 		full = real
-		old, err := os.ReadFile(full)
+		old, err := readPlain(full)
 		if err != nil {
 			return err
 		}

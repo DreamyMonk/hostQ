@@ -99,41 +99,10 @@ MYSQL_CLI="$(command -v mariadb || command -v mysql)"
 log "MariaDB $("$MYSQL_CLI" -N -B -e 'SELECT VERSION()' 2>/dev/null || echo '(version unknown)') ready"
 
 header "Installing supported PHP versions"
-# PHP 8.2-8.5 side by side come from Ondrej Sury, who maintains PHP for Debian.
-# His Launchpad PPA has no packages for newer Ubuntu releases such as 26.04, and
-# none for Debian, so those use his own repository.
-has_php84() { apt-cache show php8.4-fpm 2>/dev/null | grep '^Package: php8.4-fpm$' >/dev/null; }
-setup_php_repo() {
-  local os codename deb
-  os="$(. /etc/os-release && echo "${ID:-}")"
-  codename="$(. /etc/os-release && echo "${VERSION_CODENAME:-}")"
-  if [[ "$os" == "ubuntu" ]]; then
-    apt-get install -y -qq software-properties-common
-    add-apt-repository -y ppa:ondrej/php >/dev/null 2>&1 || true
-    apt-get update -qq || true
-    if has_php84; then return 0; fi
-    add-apt-repository -y --remove ppa:ondrej/php >/dev/null 2>&1 || true
-  fi
-  deb="$(mktemp)"
-  if curl -fsSL --retry 2 -m 60 -o "$deb" https://packages.sury.org/debsuryorg-archive-keyring.deb \
-     && dpkg -i "$deb" >/dev/null; then
-    cat > /etc/apt/sources.list.d/php.sources <<EOF
-Types: deb
-URIs: https://packages.sury.org/php/
-Suites: ${codename}
-Components: main
-Signed-By: /usr/share/keyrings/debsuryorg-archive-keyring.gpg
-EOF
-  fi
-  rm -f "$deb"
-  apt-get update -qq || true
-  if ! has_php84; then
-    warn "No repository offers every PHP version for ${os} ${codename}; using what the OS ships"
-    rm -f /etc/apt/sources.list.d/php.sources
-    apt-get update -qq || true
-  fi
-}
-setup_php_repo
+# PHP 8.2-8.5 side by side come from their maintainer's own repository. Where that
+# has nothing for this system, the PHP that the system ships is used.
+bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-php-source.sh" setup \
+  || warn "The repository with every PHP version can't be used; using what the OS ships"
 for VER in 8.2 8.3 8.4 8.5; do
   # On a server that already runs, a version that was switched off stays off.
   PHP_OFF=false
@@ -407,6 +376,7 @@ RestartSec=3
 User=root
 WorkingDirectory=${PANEL_DIR}
 NoNewPrivileges=false
+NotifyAccess=main
 
 [Install]
 WantedBy=multi-user.target

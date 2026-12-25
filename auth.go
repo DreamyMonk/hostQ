@@ -282,6 +282,13 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": fmt.Sprintf("Too many tries. Wait %d minutes, then try again.", int(wait.Minutes())+1), "Username": username, "Host": r.Host})
 		return
 	}
+	done, ok := logins.turn(15 * time.Second)
+	if !ok {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Too many people are signing in right now. Try again in a moment.", "Username": username, "Host": r.Host})
+		return
+	}
+	defer done()
 	if code := r.FormValue("code"); account.TOTPSecret != "" && r.PostForm.Has("code") {
 		a.loginSecondStep(w, r, account, code, ip)
 		return

@@ -14,7 +14,7 @@ import (
 
 // newsFor is the release that the slides in welcome_ui.go describe. Raise it
 // together with them; a release without new slides opens nothing.
-const newsFor = "v0.22.0"
+const newsFor = "v0.23.0"
 
 // welcomeState is what the administrator has already seen.
 type welcomeState struct {

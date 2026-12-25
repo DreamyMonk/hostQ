@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -94,15 +97,54 @@ func openRegular(path string, listed os.FileInfo) (*os.File, error) {
 	if !listed.Mode().IsRegular() {
 		return nil, os.ErrInvalid
 	}
-	f, err := os.Open(path)
+	f, now, err := openPlain(path)
 	if err != nil {
 		return nil, err
 	}
-	if now, err := f.Stat(); err != nil || !os.SameFile(listed, now) {
+	if !os.SameFile(listed, now) {
 		f.Close()
 		return nil, os.ErrInvalid
 	}
 	return f, nil
+}
+
+// openPlain opens a file that a website can replace at any time, so it looks at
+// what it has opened. Opening a pipe would otherwise wait for ever, and a link
+// to a device such as /dev/zero never ends.
+func openPlain(path string) (*os.File, os.FileInfo, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = os.ErrInvalid
+	}
+	if err != nil {
+		f.Close()
+		return nil, nil, err
+	}
+	return f, info, nil
+}
+
+const maxPlain = 4 << 20 // far more than any settings file or page edited by hand
+
+// readPlain reads a small file of a website.
+func readPlain(path string) ([]byte, error) {
+	f, _, err := openPlain(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return readPlainFrom(f)
+}
+
+func readPlainFrom(f *os.File) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(f, maxPlain+1))
+	if err == nil && len(data) > maxPlain {
+		return nil, errors.New("this file is too large")
+	}
+	return data, err
 }
 
 // webHomeOf is the home folder for the programs of a website's user (WP-CLI and

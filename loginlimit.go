@@ -11,11 +11,13 @@ import (
 const (
 	loginTries  = 10
 	loginWindow = 15 * time.Minute
+	loginMany   = 200 // tries of all addresses together, then each takes a second
 )
 
 type loginLimiter struct {
 	mu   sync.Mutex
 	seen map[string]loginCount
+	all  loginCount
 }
 
 type loginCount struct {
@@ -47,7 +49,34 @@ func (l *loginLimiter) try(ip string, now time.Time) time.Duration {
 	}
 	c.n++
 	l.seen[key] = c
+	if now.Sub(l.all.since) >= loginWindow {
+		l.all = loginCount{since: now}
+	}
+	l.all.n++
 	return 0
+}
+
+// checking limits how many passwords are checked at the same time.
+var checking = make(chan struct{}, 2)
+
+// turn waits until a password may be checked. Many tries from many addresses
+// are slowed down together, but nobody is locked out by them.
+func (l *loginLimiter) turn(patience time.Duration) (done func(), ok bool) {
+	timer := time.NewTimer(patience)
+	defer timer.Stop()
+	select {
+	case checking <- struct{}{}:
+	case <-timer.C:
+		return nil, false
+	}
+	l.mu.Lock()
+	many := l.all.n > loginMany && time.Since(l.all.since) < loginWindow
+	l.mu.Unlock()
+	free := func() { <-checking }
+	if many {
+		return func() { time.AfterFunc(time.Second, free) }, true
+	}
+	return free, true
 }
 
 func (l *loginLimiter) succeeded(ip string) {

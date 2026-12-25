@@ -38,6 +38,37 @@ func TestLoginLimit(t *testing.T) {
 	}
 }
 
+func TestManyAddressesSlowDownTogether(t *testing.T) {
+	l := &loginLimiter{seen: map[string]loginCount{}}
+	now := time.Now()
+	for i := 0; i <= loginMany; i++ {
+		if done, ok := l.turn(time.Second); !ok {
+			t.Fatalf("try %d had to wait", i)
+		} else {
+			done()
+		}
+		if l.try("198.51."+strconv.Itoa(i/250)+"."+strconv.Itoa(i%250), now) != 0 {
+			t.Fatal("a new address is refused")
+		}
+	}
+	for i := 0; i < 2; i++ {
+		done, ok := l.turn(time.Second)
+		if !ok {
+			t.Fatal("nobody can sign in any more")
+		}
+		done()
+	}
+	if _, ok := l.turn(100 * time.Millisecond); ok {
+		t.Error("tries from many addresses are not slowed down")
+	}
+	done, ok := l.turn(3 * time.Second)
+	if !ok {
+		t.Fatal("waiting does not help")
+	}
+	done()
+	time.Sleep(1100 * time.Millisecond) // leave no slot taken for other tests
+}
+
 func TestForwardedAddressIsOnlyBelievedFromNginx(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Header.Set("X-Real-IP", "198.51.100.1")

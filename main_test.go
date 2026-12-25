@@ -113,3 +113,26 @@ func TestStylesCoverToolIcons(t *testing.T) {
 		}
 	}
 }
+
+func TestShortName(t *testing.T) {
+	dir := t.TempDir()
+	program, link := filepath.Join(dir, "hostq-panel"), filepath.Join(dir, "hostq")
+	if err := shortName(program, link); err != nil || fileExists(link) {
+		t.Error("a name for nothing", err)
+	}
+	put(t, program, "x")
+	if err := os.Symlink(program, filepath.Join(dir, "try")); err != nil {
+		t.Skip("no links here")
+	}
+	if err := shortName(program, link); err != nil || !fileExists(link) {
+		t.Error("no short name", err)
+	}
+	_ = os.Remove(link)
+	put(t, link, "somebody else's")
+	if err := shortName(program, link); err != nil {
+		t.Error(err)
+	}
+	if data, _ := os.ReadFile(link); string(data) != "somebody else's" {
+		t.Error("another program was replaced")
+	}
+}

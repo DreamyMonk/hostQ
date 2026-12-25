@@ -257,7 +257,7 @@ func setLaravelEnv(path string, kv map[string]string) (err error) {
 }
 
 func editLaravelEnv(path string, kv map[string]string) error {
-	data, err := os.ReadFile(path)
+	data, err := readPlain(path)
 	if err != nil {
 		return err
 	}

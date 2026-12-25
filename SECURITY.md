@@ -1,6 +1,6 @@
 # Security
 
-hostQ is beta software that runs as root. This page says what it does to protect
+hostQ is beta software, and a part of it runs as root. This page says what it does to protect
 a server, and what it does not do. The checklist for running it in production is
 in [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md).
 
@@ -20,11 +20,18 @@ Fixes go into the newest release only. There is no bug bounty.
 
 | Who | Rights |
 |---|---|
-| Administrator | Everything. The panel is root, so this password controls the server. |
+| Administrator | Everything. The part of the panel that does the work is root, so this password controls the server. |
 | Customer | Only the websites given to them, and only what the README lists under Customers. |
 | A website's code | Its own Linux user. Websites made before v0.20.0 share `www-data` until you separate them. |
 | Visitors | The websites, and the sign-in page if they can reach the panel. |
 
+- The panel runs in two parts. The one that talks to the internet is the user
+  `hostq-web`. It has no root rights and cannot get any, and it cannot read
+  `/etc/hostq`. The other part is root. It listens only on a private socket on the
+  same server, and it checks the password and every session itself.
+- This does not help against somebody who has the administrator's password. If the
+  public part is ever taken over, it can also read what passes through it, such as
+  the password of somebody who signs in at that time.
 - Programs that run a website's code (WP-CLI, Composer, Artisan) never run as
   root. The file manager works with the website's file rights.
 - Every new website has its own Linux user and cannot read the files of the others.
@@ -42,7 +49,8 @@ Fixes go into the newest release only. There is no bug bounty.
   Customers have a password only.
 - Sessions are signed cookies that end after a day, when you sign out, or when
   the password changes.
-- After 10 wrong tries, an address waits 15 minutes.
+- After 10 wrong tries, an address waits 15 minutes. Many tries from many addresses
+  are slowed down together.
 - An allowlist can limit the administrator pages to your addresses.
 - The panel accepts forms only from its own pages, and browsers run only the
   scripts that the panel itself put in a page.
@@ -79,7 +87,9 @@ and may contact their makers themselves.
 - **Security Updates** compares the installed Nginx, PHP and OpenSSL with a list
   of known problems that comes with each hostQ release, and checks risky settings.
 - When you press **Apply**, it installs the newest packages that your system's
-  package sources offer and applies the hardening settings.
+  package sources offer and applies the hardening settings. If PHP still comes
+  from `ppa:ondrej/php`, which gets no more fixes, it changes that source to the
+  maintainer's new one and checks its signing key first.
 - Problems that became known after your hostQ release are not in the list. No
   tool can fix a vulnerability before a patch exists.
 - WordPress core, plugins, themes and your own code are not covered.

@@ -497,7 +497,7 @@ var redisOwnRe = regexp.MustCompile(`(?mi)^\s*maxmemory\s+(\S+)`)
 func (a *App) redisPolicy() string {
 	for _, s := range a.listSites() {
 		for _, dir := range []string{s.Root, filepath.Dir(s.Root)} {
-			data, _ := os.ReadFile(filepath.Join(dir, ".env"))
+			data, _ := readPlain(filepath.Join(dir, ".env"))
 			for _, line := range strings.Split(string(data), "\n") {
 				line = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(line)), `"`, "")
 				if line == "queue_connection=redis" || line == "queue_driver=redis" || line == "session_driver=redis" {

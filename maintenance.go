@@ -265,3 +265,14 @@ func printStatus(s StatusReport) {
 	}
 	fmt.Printf("  deploy log     %s\n", s.DeployLog)
 }
+
+// shortName makes the command `hostq`. The updaters of old releases did not.
+func shortName(program, link string) error {
+	if !fileExists(program) {
+		return nil
+	}
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		return err // it is there, or cannot be looked at
+	}
+	return os.Symlink(program, link)
+}
