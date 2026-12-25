@@ -436,6 +436,11 @@ func (a *App) doctorReport(site Site) DoctorReport {
 		a.wpChecks(site, &r, dbOK, code, add, good)
 	}
 
+	if a.laravelDebug(site) != "" {
+		add(DoctorCheck{Level: "warn", Title: "Laravel shows its errors to every visitor", Text: "APP_DEBUG is on. An error page can then show parts of the code and settings, such as the password of the database. Leave it on only while you build the website.",
+			Fixes: []DoctorFix{{Action: "laravel-debug-off", Label: "Hide errors from visitors", Primary: true}}})
+	}
+
 	// Limits.
 	ini := parseSitePHPIni(a.loadSitePHPIni(site.Domain))
 	if mb := sizeMB(ini["upload_max_filesize"]); mb >= 0 && mb < 32 {
@@ -639,6 +644,8 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 			_, err = asWebShell(wp, "", `rm -f -- .hostq-debug.log`)
 		}
 		return "Error details are no longer recorded, and the record was deleted.", nil, err
+	case "laravel-debug-off":
+		return "Visitors no longer see error details. They are in storage/logs of the website.", nil, a.hideLaravelErrors(site)
 	case "permalinks":
 		// The web server rules first: without them WordPress never sees the address.
 		if err := refresh(); err != nil {

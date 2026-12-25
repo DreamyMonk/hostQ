@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -303,8 +304,8 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 		a.audit("wordpress.install", "failure", p.Domain)
 		return what + ": " + err.Error(), err
 	}
-	// An existing website keeps its folder, PHP version and cache setting.
-	cache, php, scheme := false, a.newSitePHP(), "http"
+	// An existing website keeps its folder and PHP version.
+	php, scheme := a.newSitePHP(), "http"
 	a.cache.invalidate("sites")
 	site, existed := a.findSite(p.Domain)
 	if !existed {
@@ -312,7 +313,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 			return fail("WordPress was not installed", err)
 		}
 	} else {
-		p.Root, cache, php = site.Root, site.Cache, site.PHPVersion
+		p.Root, php = site.Root, site.PHPVersion
 		if site.SSL {
 			scheme = "https"
 		}
@@ -358,16 +359,41 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 	defer a.lockConfig()()
 	a.cache.invalidate("sites")
 	if now, ok := a.findSite(p.Domain); ok {
-		cache, php = now.Cache, now.PHPVersion // changed during the install
+		php = now.PHPVersion // changed during the install
 	} else if existed {
 		return fail("WordPress was not installed", errors.New("the website was deleted meanwhile"))
 	}
-	if err := a.writeNginxSite(p.Domain, p.Root, cache, php); err != nil {
+	if err := a.publishWordPress(p.Domain, p.Root, php); err != nil {
 		return fail("WordPress is installed, but Nginx did not accept the website", err)
+	}
+	if site.Cache { // the page from before must not stay
+		if _, err := a.purgeSiteCache(site); err != nil {
+			logs = append(logs, "Warning: "+err.Error())
+		}
 	}
 	a.audit("wordpress.install", "success", p.Domain)
 	logs = append(logs, "WordPress installed for "+p.Domain)
 	return strings.Join(logs, "\n"), nil
+}
+
+// publishWordPress turns the page cache on for a new WordPress: without it a small
+// server makes about ten pages a second, with it thousands. A page is kept for
+// one minute only, so that people soon see what they changed. The caller holds
+// lockConfig.
+func (a *App) publishWordPress(domain, root, php string) error {
+	m, _ := a.loadSiteMeta(domain)
+	if m.Cache || a.siteBackend(domain) == "apache" { // Apache websites have no page cache
+		return a.writeNginxSite(domain, root, m.Cache, php)
+	}
+	was := m
+	m.Domain, m.Root, m.PHPVersion, m.Cache, m.CacheMin = domain, root, php, true, 1
+	err := a.applySite(m, a.hasCert(domain), false)
+	if err == nil {
+		return nil
+	}
+	log.Printf("%s: no page cache: %v", domain, err)
+	was.Domain, was.Root, was.PHPVersion = domain, root, php
+	return a.applySite(was, a.hasCert(domain), false)
 }
 
 // installMu lets one app installer run at a time. Installers take the

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -276,6 +277,19 @@ func (a *App) ensurePMAControlStorage() error {
 	return nil
 }
 
+// pmaVersions lists the PHP versions for phpMyAdmin, the best one first: the one
+// that most websites use. It runs anyway, and each further version takes about
+// 20 MB of memory.
+func (a *App) pmaVersions() []string {
+	uses := map[string]int{a.newSitePHP(): 1}
+	for _, s := range a.listSites() {
+		uses[s.PHPVersion] += 2
+	}
+	out := []string{"8.3", "8.2", "8.4", "8.5"}
+	sort.SliceStable(out, func(i, j int) bool { return uses[out[i]] > uses[out[j]] })
+	return out
+}
+
 // ensurePMASnippet writes /etc/nginx/snippets/hostq-pma.conf when missing.
 // install.sh wrote this on first boot, but operators who install phpMyAdmin
 // later (via the Services page or apt directly) won't get the
@@ -292,7 +306,7 @@ func (a *App) ensurePMASnippet() error {
 	}
 	const path = "/etc/nginx/snippets/hostq-pma.conf"
 	sock := ""
-	for _, v := range []string{"8.3", "8.2", "8.4", "8.5"} {
+	for _, v := range a.pmaVersions() {
 		s := "/run/php/php" + v + "-fpm.sock"
 		if _, err := os.Stat(s); err == nil {
 			sock = s

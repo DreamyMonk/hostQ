@@ -119,6 +119,7 @@ function iniMode(m){
   {{else}}<tr><td colspan="4" class="muted">WordPress did not name any users.</td></tr>{{end}}</tbody></table></div>
 {{else}}
 <div class="pk-box">
+  <div class="doc-row"><div class="grow"><b>Planned posts and tasks</b><p>hostQ starts them every five minutes, also when nobody visits the website.</p></div><span class="badge ok">{{icon "check"}} on</span></div>
   <div class="doc-row"><div class="grow"><b>Refresh cache and links</b><p>For changes that do not show up, or pages that are "not found" while the front page works.</p></div>
     <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="tools"><button class="btn" name="action" value="wp-flush">Refresh</button></form></div>
   {{if $w.NewVersion}}<div class="doc-row"><div class="grow"><b>Update only WordPress</b><p>To {{$w.NewVersion}}. Plugins and themes stay as they are.</p></div>

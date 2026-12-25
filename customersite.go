@@ -165,7 +165,7 @@ func (a *App) mayExtendCert(site Site) error {
 // ---- Site Doctor ---------------------------------------------------------------
 
 // customerFixes are the repairs that only touch the website itself.
-var customerFixes = map[string]bool{"check": true, "db-login": true, "plugin-off": true, "debug-on": true, "debug-off": true, "permalinks": true,
+var customerFixes = map[string]bool{"check": true, "db-login": true, "plugin-off": true, "debug-on": true, "debug-off": true, "laravel-debug-off": true, "permalinks": true,
 	"address": true, "maintenance": true, "php-preset": true, "permissions": true, "password": true}
 
 // customerReport leaves out what is about the server.

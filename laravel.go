@@ -144,6 +144,10 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 	// Wire DB creds + app URL into .env (created from .env.example by Composer).
 	if err := setLaravelEnv(filepath.Join(p.ProjectDir, ".env"), map[string]string{
 		"APP_URL":       "http://" + p.Domain,
+		// Composer leaves the settings of a developer, whose error pages show the
+		// code and settings of the website to every visitor.
+		"APP_ENV":       "production",
+		"APP_DEBUG":     "false",
 		"DB_CONNECTION": "mysql",
 		"DB_HOST":       "127.0.0.1",
 		"DB_PORT":       "3306",
@@ -201,6 +205,39 @@ func runAsSite(dir, name string, args ...string) (string, error) {
 	}
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+var laravelDebugRe = regexp.MustCompile(`(?mi)^\s*APP_DEBUG\s*=\s*["'(]?(?:true|1|on|yes)\b`)
+
+// laravelDebug finds the settings file of a Laravel that shows its errors to
+// everybody. It is "" when all is well.
+func (a *App) laravelDebug(site Site) string {
+	for _, dir := range []string{site.Root, filepath.Dir(site.Root)} {
+		env := filepath.Join(dir, ".env")
+		if !a.inWebRoot(dir) || !fileExists(filepath.Join(dir, "artisan")) {
+			continue
+		}
+		if data, err := a.readSmall(env); err == nil && laravelDebugRe.Match(data) {
+			return env
+		}
+	}
+	return ""
+}
+
+func (a *App) hideLaravelErrors(site Site) error {
+	env := a.laravelDebug(site)
+	if env == "" {
+		return nil
+	}
+	if err := setLaravelEnv(env, map[string]string{"APP_DEBUG": "false"}); err != nil {
+		return err
+	}
+	if fileExists(filepath.Join(filepath.Dir(env), "bootstrap", "cache", "config.php")) {
+		if out, err := runAsSite(filepath.Dir(env), "php", "artisan", "config:clear"); err != nil {
+			return commandError([]byte(out), err)
+		}
+	}
+	return nil
 }
 
 // setLaravelEnv updates (or appends) KEY=value lines in a Laravel .env file.

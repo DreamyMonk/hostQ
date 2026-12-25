@@ -322,6 +322,7 @@ func main() {
 	app.refreshPanelVhost()
 	app.refreshDefaultAnswer()
 	ensureRealIP()
+	ensureStaticZip()
 
 	go app.runMetrics()
 	go app.watchAttacks()

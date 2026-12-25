@@ -361,28 +361,32 @@ token it prints into hostQ.
 
 ## Benchmarks
 
-Measured on 24 December 2026 on a small cloud server: 1 shared vCPU, 1 GB of RAM,
+Measured on 24 and 25 December 2026 on a small cloud server: 1 shared vCPU, 1 GB of RAM,
 Ubuntu 24.04, PHP 8.4 and MariaDB 12.3. WordPress had its standard theme and 30 posts.
 
 | What visitors ask for | Pages per second | Half were faster than |
 |---|---|---|
-| WordPress, page cache on, 50 at once | 3,548 | 13 ms |
-| WordPress, page cache on, 200 at once | 2,984 | 62 ms |
-| WordPress, page cache off, 1 at a time | 8.2 | 118 ms |
-| WordPress, page cache off, 10 at once | 8.1 | 1.2 s |
-| Five WordPress websites, page cache off, 10 at once | 7.1 | 1.4 s |
-| Laravel start page, 5 at once | 64 | 74 ms |
+| WordPress, page cache on, 50 at once | 6,221 | 7 ms |
+| WordPress, page cache on, 200 at once | 5,237 | 34 ms |
+| WordPress, page cache off, 1 at a time | 8.1 | 115 ms |
+| WordPress, page cache off, 10 at once | 7.0 | 1.4 s |
+| Five WordPress websites, page cache off, 10 at once * | 7.1 | 1.4 s |
+| Laravel start page, 5 at once * | 64 | 74 ms |
 
 | Memory | |
 |---|---|
-| Free at rest, of 961 MB | about 545 MB |
-| hostQ itself | about 25 MB |
+| Free at rest, of 961 MB | about 500 MB |
+| hostQ itself | about 21 MB |
 | Lowest free memory in these tests | 268 MB |
 
-No request in this table failed, and nothing ran out of memory. The load came
-from the same server and without HTTPS, so your numbers will differ. Plugins and
-shops make pages slower. How to repeat it:
+No request in this table failed, and nothing ran out of memory. The load came from
+another server over HTTPS with gzip; in the lines with * it came from the same server
+without HTTPS. Plugins and shops make pages slower. How to repeat it:
 [Performance and memory](docs/PERFORMANCE.md#measure-it).
+
+**[Compared with CloudPanel, HestiaCP and CyberPanel](docs/COMPARISON.md):** hostQ makes
+WordPress pages fastest, CyberPanel serves stored pages fastest, and HestiaCP needs the
+least memory.
 
 ## Commands
 
@@ -467,8 +471,8 @@ The panel is one flat Go package, with files grouped by feature:
 |---|---|
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
 | Customers | `customers.go`, `customers_ui.go`, `customertools.go`, `customersite.go`, `limits.go` |
-| Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `brandicons.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `analytics.go` |
+| Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `wpcron.go`, `webp.go`, `brandicons.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `cachefill.go`, `staticzip.go`, `analytics.go` |
 | Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
 | SFTP and FTP | `fileusers.go`, `fileusers_ui.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `cloudflare_ui.go`, `realip.go` |

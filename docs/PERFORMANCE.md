@@ -70,7 +70,8 @@ marked with "hostQ", and `--undo` turns them back.
   about 70 new visitors a second it turns people away while the processor idles.
   hostQ makes room for 65,536 and forgets closed ones after 30 seconds.
 - **PHP versions that nothing uses are switched off.** They start when a website
-  needs them.
+  needs them. phpMyAdmin runs on the version that most websites use, so it does
+  not keep another one running.
 
 Left alone on purpose:
 
@@ -86,7 +87,10 @@ or sessions in Redis, only entries with an expiry date may go, so no work is los
 
 ## Page cache
 
-The page cache is off until you turn it on for a website. Then:
+A new WordPress website starts with the page cache on. Each page is kept for one
+minute, so a change is soon visible, and **Clear cache** shows it at once. For all
+other websites, and those that existed before, the page cache is off until you turn
+it on; pages are then kept for ten minutes. With the page cache:
 
 - Only visitors without personal cookies get stored pages. hostQ knows the
   cookies of common statistics, adverts and cookie notices; any other cookie means
@@ -96,12 +100,49 @@ The page cache is off until you turn it on for a website. Then:
 - When a stored page runs out, one visitor's request renews it and the others get
   the old one meanwhile. The same happens when PHP fails.
 
+- **Pages are compressed once.** Nginx would compress a stored page again for each
+  visitor, which takes most of the time that such a page costs. For WordPress, hostQ
+  stores the compressed page instead. This is left out when a cache plugin with an
+  `advanced-cache.php` is active, because such plugins compress pages themselves.
+- **Style sheets and scripts are compressed once** too, for all websites on Nginx.
+  A changed file is noticed within three seconds.
+- **The store is filled again after clearing.** hostQ opens the front page and up
+  to 24 pages that it links to, one at a time and with pauses. It does this on the
+  server itself and only after a clearing, not when a page simply runs out.
+
 Websites made before this version get these rules when you press **Refresh all
 websites** on the Websites page, or with `sudo hostq rebuild`.
 
+## Smaller pictures (WebP)
+
+Off until you turn it on under **Caching** on the page of a website. hostQ then
+makes a smaller copy of each JPG and PNG picture, and Nginx gives it to browsers
+that can show it.
+
+- Your own files are never changed. The copies are in `.hostq-webp` in the folder
+  of the website, and turning this off deletes them.
+- New and changed pictures follow within ten minutes. The work has the lowest
+  priority and stops while the disk is more than 90% full.
+- PNG copies look exactly the same. JPG copies are made with quality 82, so very
+  small differences are possible.
+- Left out: pictures under 4 KB or over 13 million pixels, animations, other colour
+  profiles than sRGB, and copies that would save less than 10%.
+- Visitors who come through Cloudflare get the originals, because Cloudflare would
+  mix up the two kinds. Websites on Apache cannot use this.
+
+The copies need disk space of their own.
+
+## Planned posts in WordPress
+
+WordPress looks for due work, such as a planned post, only when a page is made.
+With stored pages or few visitors that can be late, so hostQ opens `wp-cron.php` of
+every active WordPress website on this server every five minutes. When there is
+nothing to do, that takes about 0.03 seconds of CPU time.
+
 ## Measure it
 
-Results are in the [README](../README.md#benchmarks). These commands give comparable numbers. Do it on a
+Results are in the [README](../README.md#benchmarks), and compared with other panels in
+[Comparison](COMPARISON.md). These commands give comparable numbers. Do it on a
 test server, once before and once after `sudo hostq tune`, each time after a
 restart and five quiet minutes.
 

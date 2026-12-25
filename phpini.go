@@ -151,9 +151,16 @@ func phpIniLines(raw string) []string {
 
 // renderPHPValueBlock returns the contents of `fastcgi_param PHP_VALUE "..."`
 // (with the opening indent + leading newline) to splice into the .php
-// location. Empty string means no override file exists.
-func renderPHPValueBlock(rawIni string) string {
+// location. Empty string means that there is nothing to set. own are lines of
+// hostQ, which may use variables of Nginx.
+func renderPHPValueBlock(rawIni string, own ...string) string {
 	kept := phpIniLines(rawIni)
+	for _, line := range own {
+		// The website's own choice wins.
+		if _, chosen := parseSitePHPIni(rawIni)[strings.SplitN(line, "=", 2)[0]]; line != "" && !chosen {
+			kept = append(kept, line)
+		}
+	}
 	if len(kept) == 0 {
 		return ""
 	}

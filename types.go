@@ -30,6 +30,7 @@ type Site struct {
 	Enabled    bool
 	SSL        bool
 	Cache      bool
+	CacheMin   int // minutes that the page cache keeps a page
 	PHPVersion string
 	Backend    string // "nginx" (default) or "apache" (hybrid backend behind Nginx)
 	SizeBytes  int64

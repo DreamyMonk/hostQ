@@ -115,6 +115,112 @@ func TestDeleteNeedsTheName(t *testing.T) {
 	}
 }
 
+func TestStyleSheetsAreCompressedOnce(t *testing.T) {
+	a := siteTestApp(t)
+	was := staticZipPath
+	defer func() { staticZipPath = was }()
+	staticZipPath = filepath.Join(t.TempDir(), "zone.conf")
+	m := SiteMeta{Domain: "one.com", Root: "/var/www/one.com/htdocs", PHPVersion: "8.4"}
+	if s := a.renderSite(m, false, false); strings.Contains(s, "HOSTQ_STATIC") || !strings.Contains(s, staticZipLocation) {
+		t.Error("the store is used before Nginx knows it")
+	}
+	put(t, staticZipPath, staticZipConf)
+	s := a.renderSite(m, false, false)
+	for _, want := range []string{"proxy_cache HOSTQ_STATIC;", "$uri$is_args$args$hostq_gz", "server_name one.com.hostq-files;", "deny all;"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(s, staticZipLocation) || strings.Count(s, "{") != strings.Count(s, "}") || strings.Index(s, "server_name one.com www.one.com") > strings.Index(s, "hostq-files") {
+		t.Error("the website's configuration is not in order")
+	}
+	m.User = "hqs-1"
+	if s = a.renderSite(m, false, false); strings.Count(s, "disable_symlinks if_not_owner") != 2 {
+		t.Error("links can leave the folder of a separated website")
+	}
+	put(t, a.ownRulesPath("one.com"), "location ~ \\.css$ { expires 1h; }")
+	if s = a.renderSite(m, false, false); strings.Contains(s, "hostq-files") {
+		t.Error("the website's own rules do not win")
+	}
+}
+
+func TestStoredPagesAreCompressedOnce(t *testing.T) {
+	a := siteTestApp(t)
+	m := SiteMeta{Domain: "one.com", Root: "/var/www/one.com/htdocs", PHPVersion: "8.4", Cache: true}
+	was := staticZipPath
+	defer func() { staticZipPath = was }()
+	staticZipPath = filepath.Join(t.TempDir(), "zone.conf")
+	if s := a.renderSite(m, false, false); strings.Contains(s, "hostq_zip") || !strings.Contains(s, `$host$request_uri";`) {
+		t.Error("used before Nginx knows it")
+	}
+	put(t, staticZipPath, staticZipConf)
+	on := a.renderSite(m, false, false)
+	for _, want := range []string{`fastcgi_param PHP_VALUE "zlib.output_compression=$hostq_zipped";`, `$request_uri$hostq_zipped";`, "wp-content/advanced-cache.php) { set $hostq_zip Off; }", `if ($hostq_skip) { set $hostq_zip Off; }`} {
+		if !strings.Contains(on, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.LastIndex(on, "set $hostq_skip 1;") > strings.Index(on, "if ($hostq_skip) {") {
+		t.Error("compression is decided before it is known who may get a stored page")
+	}
+	if err := a.saveSitePHPIni("one.com", "memory_limit = 128M\nzlib.output_compression = Off\n"); err != nil {
+		t.Fatal(err)
+	}
+	if s := a.renderSite(m, false, false); strings.Contains(s, "compression=$hostq_zipped") || strings.Count(s, "PHP_VALUE") != 1 {
+		t.Error("the website's own choice does not win")
+	}
+	m.Cache = false
+	if s := a.renderSite(m, false, false); strings.Contains(s, "hostq_zip") {
+		t.Error("compression without the page cache")
+	}
+}
+
+func TestPhpMyAdminUsesThePHPOfTheWebsites(t *testing.T) {
+	a := siteTestApp(t)
+	for d, v := range map[string]string{"one.com": "8.5", "two.com": "8.5", "three.com": "8.2"} {
+		addTestSite(t, a, SiteMeta{Domain: d, PHPVersion: v})
+	}
+	if got := strings.Join(a.pmaVersions(), " "); !strings.HasPrefix(got, "8.5 8.2 ") || len(a.pmaVersions()) != 4 {
+		t.Error(got)
+	}
+}
+
+func TestHowLongPagesAreKept(t *testing.T) {
+	a := siteTestApp(t)
+	for min, want := range map[int]string{0: " 10m;", 1: " 1m;", 5: " 5m;", -3: " 10m;", 999: " 10m;"} {
+		if s := a.renderSite(SiteMeta{Domain: "one.com", Root: "/var/www/one.com/htdocs", PHPVersion: "8.4", Cache: true, CacheMin: min}, false, false); !strings.Contains(s, "fastcgi_cache_valid 200 301 302"+want) {
+			t.Errorf("%d minutes: not%s", min, want)
+		}
+	}
+	addTestSite(t, a, SiteMeta{Domain: "one.com", Cache: true, CacheMin: 1})
+	addTestSite(t, a, SiteMeta{Domain: "two.com", Cache: true})
+	one, _ := a.findSite("one.com")
+	two, _ := a.findSite("two.com")
+	if one.CacheMin != 1 || two.CacheMin != 10 {
+		t.Error(one.CacheMin, two.CacheMin)
+	}
+}
+
+func TestLaravelDoesNotShowItsErrors(t *testing.T) {
+	a := siteTestApp(t)
+	dir := filepath.Join(a.cfg.WebRoot, "one.com", "htdocs")
+	put(t, filepath.Join(dir, "artisan"), "")
+	put(t, filepath.Join(dir, "public", "index.php"), "")
+	addTestSite(t, a, SiteMeta{Domain: "one.com", Root: filepath.Join(dir, "public")})
+	site, _ := a.findSite("one.com")
+	env := filepath.Join(dir, ".env")
+	for line, open := range map[string]bool{"APP_DEBUG=true": true, "APP_DEBUG = \"true\"": true, "APP_DEBUG=(true)": true, "APP_DEBUG=false": false, "#APP_DEBUG=true": false, "MY_APP_DEBUG=true": false, "": false} {
+		put(t, env, "APP_NAME=x\n"+line+"\nDB_PASSWORD=p\n")
+		if got := a.laravelDebug(site) != ""; got != open {
+			t.Errorf("%q: %v", line, got)
+		}
+	}
+	put(t, env, "APP_NAME=x\nAPP_DEBUG=true\nDB_PASSWORD=p\n")
+	if err := a.hideLaravelErrors(site); err != nil || text(env) != "APP_NAME=x\nAPP_DEBUG=false\nDB_PASSWORD=p\n" {
+		t.Errorf("%v %q", err, text(env))
+	}
+}
+
 func TestWordPressInAFolder(t *testing.T) {
 	a := siteTestApp(t)
 	root := filepath.Join(a.cfg.WebRoot, "one.com", "htdocs")

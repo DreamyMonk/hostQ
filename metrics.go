@@ -371,6 +371,12 @@ func (a *App) runMetrics() {
 		a.sampleAll(time.Now())
 		go a.keepTrafficLimits(time.Now())
 		a.keepFoldersShut()
+		if i%wpCronMinutes == 0 {
+			go a.runWPCron(askSite)
+		}
+		if i%webpMinutes == 0 {
+			go a.runWebP()
+		}
 		if i%10 == 0 {
 			if err := a.saveTraffic(); err != nil {
 				log.Printf("traffic counters not saved: %v", err)

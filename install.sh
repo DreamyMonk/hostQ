@@ -235,10 +235,10 @@ else
   warn "phpMyAdmin package install failed; you can rerun later with: sudo apt-get install -y phpmyadmin"
 fi
 
-# Pick a PHP-FPM socket for phpMyAdmin. Prefer 8.3 (PMA's reference version),
-# fall back to whatever is active.
+# Pick a PHP-FPM socket for phpMyAdmin: the version of new websites, so that no
+# second one has to run. Keep in step with pmaVersions in pma.go.
 PMA_FPM_SOCK=""
-for VER in 8.3 8.2 8.4 8.5; do
+for VER in 8.4 8.5 8.3 8.2; do
   if [[ -S "/run/php/php${VER}-fpm.sock" ]]; then
     PMA_FPM_SOCK="/run/php/php${VER}-fpm.sock"
     break

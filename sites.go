@@ -326,6 +326,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	case "analytics":
 		data["Analytics"] = a.siteAnalytics(site.Domain, 7)
 	case "cache":
+		data["WebP"], data["WebPCF"] = a.webpUse(site.Domain), a.loadCF(site.Domain).On()
 		data["RedisStats"] = a.redisStats()
 		data["FastCGICacheDir"] = "/var/cache/nginx/hostq-fastcgi"
 	case "domains":
@@ -749,7 +750,9 @@ func (a *App) listSites() []Site {
 		}
 		_, enabledErr := os.Stat(a.enabledLinkPath(entry.Name()))
 		hue, letter := siteIdentity(domain)
+		kept, _ := a.loadSiteMeta(domain)
 		sites = append(sites, Site{
+			CacheMin: kept.cacheMinutes(),
 			Domain: domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
 			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n"),
 			SSL:     strings.Contains(text, "ssl_certificate") && (a.certExists(domain) || ownCertificate(text) != nil),
@@ -791,7 +794,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "5"
+const siteConfigVersion = "6"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -902,13 +905,29 @@ const cacheRules = `    set $hostq_skip "";
     if ($args ~* "(?:^|&)(?:add-to-cart|remove_item|wc-ajax|wc-api|preview|_wpnonce|customize_changeset_uuid|token)=") { set $hostq_skip 1; }
 `
 
+// zipRules decide whether PHP compresses a page. Only the pages of WordPress
+// itself: another program may compress its own, and so do cache plugins, which
+// all put advanced-cache.php there. Compressed twice, a page would be unreadable.
+// $hostq_zipped adds that the program is /index.php, see staticZipConf.
+const zipRules = `    set $hostq_zip Off;
+    if (-f $document_root/wp-includes/version.php) { set $hostq_zip On; }
+    if (!-d $document_root/wp-content) { set $hostq_zip Off; }
+    if (-f $document_root/wp-content/advanced-cache.php) { set $hostq_zip Off; }
+    if ($http_accept_encoding !~* "\bgzip\b(?!\s*;\s*q=0)") { set $hostq_zip Off; }
+    if ($hostq_skip) { set $hostq_zip Off; }
+`
+
+// storeCompressed lets PHP compress a page that is going to be stored. Nginx would
+// compress it again for every visitor, which takes most of the time that a stored
+// page costs. PHP leaves out pages that name their own length, such as downloads.
+const storeCompressed = "zlib.output_compression=$hostq_zipped"
+
 // staticRules let browsers keep files that seldom change. They come after the
 // website's own rules, which therefore win. A file whose address has a version,
 // as WordPress and Laravel give them, is kept longest.
 const staticRules = `    set $hostq_age 1d;
     if ($args) { set $hostq_age 30d; }
-    location ~* \.(?:css|js|mjs)$ { expires $hostq_age; try_files $uri /index.php?$query_string; }
-    location ~* \.(?:jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|mp3)$ { expires 7d; try_files $uri /index.php?$query_string; }
+` + staticZipLocation + `    location ~* \.(?:jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|mp3)$ { expires 7d; try_files $uri /index.php?$query_string; }
 `
 
 // ownStaticRe finds rules that staticRules could get in the way of: a folder that
@@ -927,14 +946,21 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if cache {
 		cacheBlock = `
         fastcgi_cache HOSTQ_FASTCGI;
+        fastcgi_cache_key "$scheme$request_method$host$request_uri";
         open_file_cache off; # or a cleared page is served some seconds longer
-        fastcgi_cache_valid 200 301 302 10m;
+        fastcgi_cache_valid 200 301 302 ` + itoa(m.cacheMinutes()) + `m;
         fastcgi_cache_bypass $hostq_skip;
         fastcgi_no_cache $hostq_skip;
         fastcgi_cache_lock on;
         fastcgi_cache_use_stale error timeout updating http_500 http_503;
         fastcgi_cache_background_update on;
         add_header X-hostQ-Cache $upstream_cache_status always;`
+	}
+	if cache && fileExists(staticZipPath) {
+		cacheBlock = strings.Replace(cacheBlock, `$request_uri";`, `$request_uri$hostq_zipped";`, 1)
+		// The key says already who gets a compressed page. Without this, each kind
+		// of browser would get stored pages of its own.
+		cacheBlock = strings.Replace(cacheBlock, "fastcgi_no_cache $hostq_skip;", "fastcgi_no_cache $hostq_skip $hostq_varies;\n        fastcgi_ignore_headers Vary;", 1)
 	}
 	edgeMap := ""
 	if cache && backend != "apache" && a.loadCF(domain).Edge {
@@ -979,9 +1005,16 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// Per-site PHP_VALUE overrides — populated from /etc/hostq/sites/<domain>.php.ini
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.
-	phpValueBlock := renderPHPValueBlock(a.loadSitePHPIni(domain))
+	zip := ""
+	if cache && backend != "apache" && fileExists(staticZipPath) {
+		zip = storeCompressed
+	}
+	phpValueBlock := renderPHPValueBlock(a.loadSitePHPIni(domain), zip)
 	if cache && backend != "apache" {
 		accessLog += cacheRules
+		if zip != "" {
+			accessLog += zipRules
+		}
 	}
 	web := a.loadWebRules(domain)
 	accessLog += web.nginx(hasSSL)
@@ -994,6 +1027,20 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	static := ""
 	if !ownStaticRe.MatchString(extra) && !ownStaticRe.MatchString(own) {
 		static = staticRules
+		if m.WebP && a.webpFits(m) {
+			static = webpRules(root, a.webpDir(domain), web.headerLines(hasSSL)) + static
+		}
+	}
+	fileServer := ""
+	if backend != "apache" {
+		var on bool
+		if static, on = withStaticZip(static, domain); on {
+			guard := ""
+			if m.User != "" {
+				guard = "    disable_symlinks if_not_owner from=" + siteFolder(a.cfg.WebRoot, domain) + ";\n"
+			}
+			fileServer = staticZipServer(domain, root, guard)
+		}
 	}
 	siteBody := fmt.Sprintf(`%s    root %s;
     index index.php index.html;
@@ -1069,6 +1116,6 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 %s%s}
 `, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, sslIncludes, siteBody)
 	}
-	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s",
-		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443, edgeMap)
+	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s%s",
+		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443, fileServer, edgeMap)
 }

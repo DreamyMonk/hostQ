@@ -599,7 +599,7 @@ document.addEventListener('keydown',function(e){
 {{if eq .Tab "cache"}}
   <div class="card">
     <h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3>
-    <p class="muted">Nginx keeps a ready copy of each page for ten minutes, so visitors who are not signed in get it without waiting for PHP.</p>
+    <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
     <div class="actions" style="margin-top:12px">
       <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
         {{if .Site.Cache}}<button class="btn" name="action" value="cache-off">{{icon "x"}} Turn off</button>
@@ -612,6 +612,7 @@ document.addEventListener('keydown',function(e){
         <button class="btn" name="action" value="flush">Clear all websites</button></form>
     </div>
   </div>
+  {{template "webpcard" (dict "Use" .WebP "D" .Site.Domain "CF" .WebPCF)}}
   <div class="card">
     <h3>Object cache (Redis) {{if .RedisStats.Active}}<span class="badge ok">{{icon "check"}} running</span>{{else}}<span class="badge">off</span>{{end}}</h3>
     <p class="muted">Remembers database results. WordPress uses it through the <span class="mono">redis-cache</span> plugin. All websites on this server share it.</p>

@@ -28,6 +28,8 @@ type SiteMeta struct {
 	Domain     string `json:"domain"`
 	Root       string `json:"root"`
 	Cache      bool   `json:"cache"`
+	CacheMin   int    `json:"cacheMin,omitempty"` // minutes that a page is kept, 0 is the usual ten
+	WebP       bool   `json:"webp,omitempty"`     // smaller copies of pictures, see webp.go
 	PHPVersion string `json:"php"`
 	Suspended  bool   `json:"suspended,omitempty"`
 	User       string `json:"user,omitempty"` // its own Linux user, see separate.go
@@ -38,6 +40,14 @@ type SiteMeta struct {
 	Paused      bool   `json:"paused,omitempty"`
 	TrafficPass string `json:"trafficPass,omitempty"`
 	Updated     string `json:"updated,omitempty"`
+}
+
+// cacheMinutes tells how long the page cache keeps a page.
+func (m SiteMeta) cacheMinutes() int {
+	if m.CacheMin < 1 || m.CacheMin > 60 {
+		return 10
+	}
+	return m.CacheMin
 }
 
 // siteMetaPath returns /etc/hostq/sites/<domain>.json for a valid domain.

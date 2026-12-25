@@ -204,7 +204,7 @@ func (a *App) purgeSiteCache(site Site) (string, error) {
 		for _, h := range a.siteHosts(site.Domain) {
 			names = append(names, regexp.QuoteMeta(strings.ToLower(h)))
 		}
-		if _, err := asWebShell("/", "", `LC_ALL=C grep -rlaZE -- "$1" "$2" | xargs -0 -r rm -f --`, `^KEY: https?[A-Z]+(`+strings.Join(names, "|")+`)/`, fastcgiCacheDir); err != nil {
+		if _, err := asWebShell("/", "", `LC_ALL=C grep -rslaZE -- "$1" "$2" "$3" | xargs -0 -r rm -f --`, `^KEY: https?[A-Z]+(`+strings.Join(names, "|")+`)/`, fastcgiCacheDir, staticCacheDir); err != nil {
 			return "", fmt.Errorf("the page cache was not cleared: %w", err)
 		}
 		done = append(done, "pages")
@@ -221,6 +221,7 @@ func (a *App) purgeSiteCache(site Site) (string, error) {
 		}
 		done = append(done, "Cloudflare")
 	}
+	a.fillCache(site)
 	if len(done) == 0 {
 		return "Nothing is cached for this website.", nil
 	}

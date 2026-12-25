@@ -192,6 +192,9 @@ func addZipFolder(zw *zip.Writer, dir *safeDir, prefix string) error {
 	}
 	sort.Strings(names)
 	for _, name := range names {
+		if name == webpFolder { // copies that hostQ makes again
+			continue
+		}
 		if err := addZipEntry(zw, dir, name, prefix+"/"+name); err != nil {
 			return err
 		}
