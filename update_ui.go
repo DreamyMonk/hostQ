@@ -6,7 +6,7 @@ const updateTemplates = `
 {{define "updates"}}
 <div class="page-head">
   <div><h1>Updates</h1><p>hostQ never updates itself. You decide when to look for a new version and when to install it.</p></div>
-  <div class="actions"><form method="post" action="/updates" data-busy="Checking…"><button class="btn" name="action" value="check">{{icon "refresh"}} Check for updates</button></form></div>
+  <div class="actions"><a class="btn" href="/?news=1">What's new</a><form method="post" action="/updates" data-busy="Checking…"><button class="btn" name="action" value="check">{{icon "refresh"}} Check for updates</button></form></div>
 </div>
 
 {{if eq .Last.State "failed"}}<div class="pk-alert bad ssl-result" role="alert">{{icon "alert"}}<div class="grow"><b>The update to {{.Last.Target}} did not finish.</b> {{.Last.Message}}</div></div>

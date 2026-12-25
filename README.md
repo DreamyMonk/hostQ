@@ -20,16 +20,21 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.20.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.20.1` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
+- [What it does](#what-it-does)
 - [Install](#install)
 - [Apache with Nginx](#apache-with-nginx)
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
+- [Security setup](#security-setup)
 - [Security updates](#security-updates)
 - [Firewall](#firewall)
 - [Logs and graphs](#logs-and-graphs)
+- [Customers](#customers)
+- [Protection against hackers](#protection-against-hackers)
+- [SFTP and FTP](#sftp-and-ftp)
 - [Site Doctor](#site-doctor)
 - [Cloudflare](#cloudflare)
 - [Backups](#backups)
@@ -38,6 +43,20 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 - [Troubleshooting](#troubleshooting)
 - [Development](#development)
 - [Licence](#licence)
+
+## What it does
+
+| Part | What you get |
+|---|---|
+| Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
+| Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
+| Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
+| Security setup | Nine steps with what is already done on your server |
+| Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
+| Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
+| Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive |
+| Cloudflare | DNS, HTTPS mode, page caching and Under Attack mode for each website |
+| Access | Two-step login, SFTP logins for one website each, firewall and activity log |
 
 ## Requirements
 
@@ -166,12 +185,15 @@ somebody uses the panel, at most every six hours. It never installs by itself.
 The new version is built before anything is replaced. If the build fails, nothing
 changes. If the new version does not start, the previous one is put back.
 
+After an update, Home shows **What's new** once: a few slides about the release and
+the steps that are left for you. Open it again under your name at the top right.
+
 **From the console** (needed once to get from v0.15.2 or older to a version with
 the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.20.0    # a specific release
+sudo hostq-update v0.20.1    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -194,6 +216,24 @@ sudo tar -xzf /var/backups/hostq/panel-<timestamp>.tar.gz -C /opt/hostq
 cd /opt/hostq && sudo go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
 sudo systemctl start hostq-panel
 ```
+
+## Security setup
+
+**Security setup** in the Admin view goes through the settings that protect the
+server, one slide for each. It reads what is true on your server now, marks what is
+done, and links to the right page or website. It changes nothing by itself.
+
+| Step | Done when |
+|---|---|
+| Two-step login | It is on for the administrator |
+| Your own panel address | The panel has a hostname with a certificate |
+| Firewall | UFW is on |
+| Security fixes | No important fix for Nginx, PHP or OpenSSL is missing |
+| Newest protection | Every website uses the settings of this hostQ |
+| Separate websites | Every website has its own Linux user |
+| Backups in another place | Every website has a destination outside the server, and the last copy worked |
+| Lock code (optional) | Every WordPress website is locked |
+| Only from your address (optional) | The allowlist for administrators is on |
 
 ## Security updates
 
@@ -513,12 +553,15 @@ The panel is one flat Go package, with files grouped by feature:
 | Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
 | Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
+| What's new, Security setup | `welcome.go`, `welcome_ui.go` |
 | Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh` |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 
 To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
 For a release, raise `panelVersion` in `version.go` and the version in this file.
+If the release has something to show, change the slides in `welcome_ui.go` and raise
+`newsFor` in `welcome.go`.
 `hostq-update` follows the latest release, not the latest tag.
 
 ## Licence

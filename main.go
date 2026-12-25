@@ -273,6 +273,8 @@ func main() {
 	mux.HandleFunc("/firewall", app.requireAuth(app.firewall))
 	mux.HandleFunc("/backup-storage", app.requireAuth(app.backupStorage))
 	mux.HandleFunc("/security-updates", app.requireAuth(app.securityUpdates))
+	mux.HandleFunc("/security-setup", app.requireAuth(app.securitySetup))
+	mux.HandleFunc("/news", app.requireAuth(app.news))
 	mux.HandleFunc("/support", app.requireAuth(app.support))
 	mux.HandleFunc("/updates", app.requireAuth(app.panelUpdates))
 	mux.HandleFunc("/api/update", app.requireAuth(app.apiUpdate))
@@ -348,6 +350,7 @@ func env(key, fallback string) string {
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
 		"now":     time.Now,
+		"add":     func(a, b int) int { return a + b },
 		"icon":    icon,
 		"tico":    toolIcon,
 		"has":     hasString,

@@ -30,6 +30,8 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		"NoSwap":   swapMissing(),
 		"Untuned":  a.tuneNotice(),
 		"Crashes":  len(crashList()),
+		"News":     a.showNews(r, oldConfigs(sites)),
+		"SetupNew": !a.loadWelcome().Setup,
 		"Direct":   r.TLS != nil && a.loadPanelHostState().Hostname == "",
 	})
 }

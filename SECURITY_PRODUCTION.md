@@ -1,6 +1,7 @@
 # hostQ Production Hardening
 
-hostQ runs as one native service behind Nginx.
+hostQ runs as one native service behind Nginx. **Security setup** in the panel checks
+the main points of this page on your server and shows which ones are left.
 
 ## Supported Base OS
 
@@ -67,7 +68,7 @@ hostQ runs as one native service behind Nginx.
 
 ```bash
 sudo hostq-update
-sudo hostq-update v0.20.0
+sudo hostq-update v0.20.1
 ```
 
 ## Validation

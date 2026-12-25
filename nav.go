@@ -177,6 +177,7 @@ func adminNav(updates, bad int) []NavGroup {
 			{Key: "redis", Name: "Redis Cache", Icon: "redis", Href: "/redis"},
 		}},
 		{"Security", []NavItem{
+			{Key: "secsetup", Name: "Security setup", Icon: "check", Href: "/security-setup"},
 			{Key: "secupdates", Name: "Security Updates", Icon: "shield", Href: "/security-updates", Count: bad, Bad: true},
 			{Key: "firewall", Name: "Firewall", Icon: "sliders", Href: "/firewall"},
 			{Key: "audit", Name: "Activity Log", Icon: "activity", Href: "/audit"},

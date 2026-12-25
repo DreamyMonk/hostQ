@@ -48,6 +48,9 @@ sudo hostq fingerprint
 
 ## Step 2: Harden and check
 
+**Security setup** (`/security-setup`) shows which of these steps are done on this
+server, and which websites are left. It only reads.
+
 1. **Account & Access**: change the password, then turn on **Two-step login**.
 2. **Account & Access > Panel address**: give the panel a hostname with a Let's
    Encrypt certificate, and sign in there. Then close the setup port:

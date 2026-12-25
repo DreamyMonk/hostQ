@@ -49,6 +49,7 @@ func (a *App) initAdmin() error {
 	if err := writeFileAtomic(adminPath, data, 0600); err != nil {
 		return err
 	}
+	_ = a.saveWelcome(newsSeen) // nothing is new to somebody who starts today
 	fmt.Println("Initial hostQ admin login:")
 	fmt.Println("  Username:", username)
 	fmt.Println("  Password:", password)

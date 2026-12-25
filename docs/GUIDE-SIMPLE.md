@@ -45,7 +45,10 @@ password. The password is shown only once.
 `https://YOUR-SERVER-IP:8090`. The browser warns you the first time, because your
 server made its own certificate. Choose **Advanced**, then continue.
 
-**Protect the panel.** Open **Account & Access**:
+**Protect the server.** On **Home**, press **Start** next to "Protect this server".
+Security setup shows one step at a time and marks what is done. You can stop and go
+on later: it is in the menu under **Security**. Do these two first, on
+**Account & Access**:
 
 1. Choose **Change password** and pick your own.
 2. Under **Two-step login**, choose **Set up**. Add the key to an app on your
@@ -59,7 +62,8 @@ server made its own certificate. Choose **Advanced**, then continue.
    domain.
 3. Open the website, choose **Domains & HTTPS**, and install the free certificate.
 4. For WordPress, open **WordPress** in the same menu and install it.
-5. Open **Backups** and turn on automatic backups.
+5. Open **Backups**. hostQ saves the website every night. Choose a place outside the
+   server too, if you have one.
 
 You are done.
 

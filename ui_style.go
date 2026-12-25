@@ -343,6 +343,7 @@ table.flat th{background:none}
 .facts .kv td{font-size:13px;padding:7px 0!important}
 .facts .btn{width:100%;margin-top:12px}
 @media (max-width:1180px){.fold-in{grid-template-columns:minmax(0,1fr);padding-left:24px}.facts{border:0;padding:0;margin-top:20px}}
+@media (min-width:821px) and (max-width:1100px){.site-cols,.site-row{grid-template-columns:40px minmax(150px,2.4fr) minmax(100px,1fr) minmax(124px,1.1fr) minmax(50px,.5fr) minmax(70px,.7fr) 88px;gap:0 8px;padding-right:10px}}
 @media (max-width:820px){
   .site-cols{display:none}
   .site-row{grid-template-columns:40px minmax(0,1fr) auto;padding:8px 10px 8px 0}
@@ -614,6 +615,38 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .lg-form details p{margin:8px 0}
 .lg-form code{display:block;padding:9px 12px;border:1px solid var(--card-line);border-radius:4px;background:var(--card);color:var(--ink);user-select:all}
 @media (max-width:800px){.lg-page{grid-template-columns:1fr;grid-template-rows:auto 1fr}.lg-side{padding:20px 14px;place-items:center start}.lg-art{width:190px}.lg-main{place-items:start center;padding:20px 14px}.lg-form{max-width:none;padding:22px 20px}}
+
+/* ---- sliders: What's new and Security setup ---- */
+.sl-track{display:grid;overflow:hidden}
+.slide{grid-area:1/1;min-width:0;display:flex;flex-direction:column;visibility:hidden;opacity:0;transform:translateX(44px);transition:transform .28s var(--ease),opacity .2s,visibility 0s .28s}
+.slide.past{transform:translateX(-44px)}
+.slide.on{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.sl-art{--card:var(--nav);display:grid;place-items:center;height:132px;background:var(--nav);color:var(--signal)}
+.sl-art .tico{width:72px;height:72px}
+.sl-body{padding:22px 28px 6px}
+.sl-body h3{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.sl-body p{margin:0 0 12px;max-width:62ch}
+.sl-body ul{margin:0 0 16px;padding-left:18px}.sl-body li{margin:5px 0}
+.sl-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 16px;overflow-wrap:anywhere}
+.sl-foot{display:flex;align-items:center;gap:8px;padding:14px 28px 20px}
+.sl-dots{display:flex;flex-wrap:wrap;margin:0 auto 0 -8px}
+.sl-dots button{width:24px;height:28px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+.sl-dots button::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--card-line-2);transition:width .2s var(--ease)}
+.sl-dots button[aria-current]::before{width:20px;background:var(--brand-2)}
+.modal.news{max-width:560px!important;padding:0}
+.modal.news .close{color:#fff}.modal.news .close:hover{background:var(--nav-2);color:#fff}
+.sl-page{display:grid;grid-template-columns:290px minmax(0,1fr);padding:0;overflow:hidden}
+.sl-main{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--card-line)}
+.sl-main .sl-track{flex:1}
+.sl-rail{list-style:none;margin:0;padding:8px}
+.sl-rail button{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;padding:6px 10px;border:0;border-radius:var(--r);background:none;color:var(--ink);text-align:left;cursor:pointer}
+.sl-rail button:hover{background:var(--surface-hover)}
+.sl-rail button[aria-current]{background:var(--info-bg);font-weight:600}
+.sl-rail i{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--card-line-2);color:var(--ink-muted);font-style:normal;font-size:12.5px;font-weight:600}
+.sl-rail .done i{border-color:transparent;background:var(--ok-bg);color:var(--ok)}
+.sl-rail svg{width:15px;height:15px}.sl-rail small{margin-left:auto;color:var(--ink-muted);font-weight:400}
+.sl-state{display:flex;align-items:flex-start;gap:9px;font-weight:600}.sl-state svg{width:18px;height:18px;margin-top:2px}
+@media (max-width:800px){.sl-page{grid-template-columns:minmax(0,1fr)}.sl-rail{order:2;border-top:1px solid var(--card-line)}.sl-main{border-left:0}.sl-art{height:104px}.sl-body{padding:18px 18px 4px}.sl-foot{padding:12px 18px 16px}.sl-page .sl-dots{visibility:hidden}}
 
 /* ---- motion: it answers what the person did, and stops when asked to ---- */
 @keyframes spin{to{transform:rotate(360deg)}}

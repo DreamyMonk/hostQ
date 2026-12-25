@@ -119,7 +119,7 @@ const layoutTemplate = styleTemplates + `
         <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
         <details class="menu">
           <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
-          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Change password</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
+          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Change password</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
         </details>
       </div>
     </header>
@@ -146,6 +146,7 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
       {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
+      {{else if eq .View "secsetup"}}{{template "secsetup" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}
       {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
       {{else if eq .View "customers"}}{{template "customers" .}}
@@ -189,6 +190,8 @@ const layoutTemplate = styleTemplates + `
   <a data-cat="Pages" data-icon="wordpress" href="/wordpress">WordPress</a>
   <a data-cat="Pages" data-icon="shield" href="/ssl">SSL/TLS Certificates</a>
   <a data-cat="Admin" data-icon="archive" href="/backup-storage">Backup storage (S3, R2, Google Drive, OneDrive)</a>
+  <a data-cat="Admin" data-icon="shield" href="/security-setup">Security setup, step by step</a>
+  <a data-cat="Admin" data-icon="info" href="/?news=1">What is new in hostQ</a>
   <a data-cat="Admin" data-icon="shield" href="/security-updates">Security updates (Nginx / PHP CVEs)</a>
   <a data-cat="Admin" data-icon="download" href="/updates">Updates (hostQ version)</a>
   <a data-cat="Admin" data-icon="info" href="/support">Send a report, help and diagnostics</a>
@@ -421,6 +424,33 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
   var x=document.createElement('button'); x.type='button'; x.className='close'; x.setAttribute('aria-label','Close'); x.innerHTML='{{icon "x"}}';
   x.addEventListener('click',function(){ closeModal(bg.id); }); m.appendChild(x);
 });
+// Sliders: What's new and Security setup. Arrow keys and swiping work too.
+document.querySelectorAll('[data-slides]').forEach(function(box){
+  var s=Array.prototype.slice.call(box.querySelectorAll('.slide')), dots=box.querySelector('.sl-dots'), go=box.querySelectorAll('[data-go]');
+  var back=box.querySelector('[data-sl="back"]'), next=box.querySelector('[data-sl="next"]'), modal=box.closest('.modal-bg'), at=-1;
+  s.forEach(function(x,i){ var d=document.createElement('button'); d.type='button'; d.setAttribute('aria-label',(i+1)+' of '+s.length+': '+x.querySelector('h3').textContent); d.addEventListener('click',function(){ show(i); }); dots.appendChild(d); });
+  function show(n){
+    if(n<0||n>=s.length||n===at) return; at=n;
+    var last=n===s.length-1;
+    s.forEach(function(x,i){ x.classList.toggle('on',i===n); x.classList.toggle('past',i<n); if(i===n) x.removeAttribute('aria-hidden'); else x.setAttribute('aria-hidden','true'); });
+    [dots.children,go].forEach(function(list){ Array.prototype.forEach.call(list,function(b,i){ if(i===n) b.setAttribute('aria-current','step'); else b.removeAttribute('aria-current'); }); });
+    back.disabled=n===0; next.disabled=last&&!modal; next.textContent=last&&modal?'Close':'Next';
+  }
+  back.addEventListener('click',function(){ show(at-1); });
+  next.addEventListener('click',function(){ if(at===s.length-1){ if(modal) closeModal(modal.id); } else show(at+1); });
+  Array.prototype.forEach.call(go,function(b,i){ b.addEventListener('click',function(){ show(i); }); });
+  (modal||box).addEventListener('keydown',function(e){ if(e.key==='ArrowRight') show(at+1); else if(e.key==='ArrowLeft') show(at-1); });
+  var t=null, track=box.querySelector('.sl-track');
+  track.addEventListener('touchstart',function(e){ t=e.changedTouches[0]; },{passive:true});
+  track.addEventListener('touchend',function(e){ if(!t) return; var c=e.changedTouches[0], x=c.clientX-t.clientX; if(Math.abs(x)>50&&Math.abs(x)>2*Math.abs(c.clientY-t.clientY)) show(at+(x<0?1:-1)); t=null; },{passive:true});
+  show(+box.dataset.slides||0);
+  if(modal){
+    // Closing them, or following a link in them, means that they were seen.
+    var seen=function(){ fetch('/news',{method:'POST',keepalive:true}); if(location.search) history.replaceState(null,'','/'); };
+    modal.hqClosed=seen; track.addEventListener('click',function(e){ if(e.target.closest('a')) seen(); });
+    next.focus({preventScroll:true});
+  }
+});
 document.addEventListener('mousedown',function(e){
   var c=e.target.classList; if(!c||!c.contains('modal-bg')||c.contains('persistent')) return;
   if(e.target.id==='palette') closePalette(); else closeModal(e.target.id);
@@ -429,7 +459,7 @@ document.addEventListener('keydown',function(e){
   var m=topModal(); if(!m) return;
   if(e.key==='Escape'){ if(!m.classList.contains('persistent')) closeModal(m.id); return; }
   if(e.key!=='Tab') return;
-  var f=Array.prototype.filter.call(m.querySelectorAll('a[href],button,input,select,textarea'),function(x){ return !x.disabled&&x.offsetParent!==null; });
+  var f=Array.prototype.filter.call(m.querySelectorAll('a[href],button,input,select,textarea'),function(x){ return !x.disabled&&x.offsetParent!==null&&getComputedStyle(x).visibility!=='hidden'; });
   if(!f.length) return;
   var a=document.activeElement;
   if(!m.contains(a)||(!e.shiftKey&&a===f[f.length-1])){ e.preventDefault(); f[0].focus(); }
@@ -503,13 +533,14 @@ document.addEventListener('keydown',function(e){
 {{define "dashboard"}}
 <div class="page-head"><div><h1>{{.Stats.Hostname}}</h1><p>Running for {{.Stats.Uptime}}</p></div>
   <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a></div></div>
-
+{{if .News}}{{template "news" .}}{{end}}
 {{with .Stack}}{{if gt .Bad 0}}
 <div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>Nginx or PHP needs {{.Bad}} security fix{{if ne .Bad 1}}es{{end}}.</b> Attacks against these versions are public, so update soon.</div><a class="btn primary" href="/security-updates">Review and update</a></div>
 {{else if gt .Warn 0}}
 <div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>{{.Warn}} security recommendation{{if ne .Warn 1}}s{{end}}</b> for Nginx and PHP.</div><a class="btn" href="/security-updates">Review</a></div>
 {{end}}{{end}}
-{{if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
+{{if .SetupNew}}<div class="pk-alert">{{icon "shield"}}<div class="grow"><b>Protect this server.</b> Security setup goes through it step by step and shows what is already done.</div><a class="btn" href="/security-setup">Start</a></div>
+{{else if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
 {{if .Crashes}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>A part of hostQ crashed.</b> The panel and your websites kept running. A report helps to fix it, and nothing is sent unless you do it.</div><a class="btn" href="/support">Look at the report</a></div>{{end}}
 {{if .NoSwap}}{{template "noswap"}}{{end}}
 {{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> hostQ can divide the memory between PHP, the database and the rest, so that they all fit.</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
@@ -1803,7 +1834,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     </form>
 </div></div>
 
-<div class="card">
+<div class="card" id="two-step">
   <h2>Two-step login</h2>
   {{if .StepKey}}
     <p class="muted" style="margin-top:4px">Add this key to an authenticator app such as Aegis, Google Authenticator or 1Password. On your phone you can also <a href="{{.StepLink}}">open it in the app</a>.</p>
@@ -1819,7 +1850,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   {{end}}
 </div>
 
-<div class="card">
+<div class="card" id="panel-address">
   <h2>Panel address</h2>
   <p class="muted" style="margin-top:4px">The setup port uses a certificate that hostQ made itself, so the connection is encrypted but browsers warn. Give the panel a hostname with a free certificate, sign in there, then close the setup port with <span class="mono">sudo ufw delete allow {{.Port}}/tcp</span>.</p>
 
@@ -1860,7 +1891,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   {{end}}
 </div>
 
-<div class="card">
+<div class="card" id="allowlist">
   <h2>{{icon "shield"}} Admin IP allowlist</h2>
   <p class="muted" style="margin-top:4px">When this is on, only these addresses can open the administrator pages, all of them. Customers can still sign in from anywhere. The server itself (<span class="mono">127.0.0.1</span>) always can, for example through an SSH tunnel.</p>
 
