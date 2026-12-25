@@ -21,7 +21,10 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	sites := a.listSites()
 	services := a.listServices()
+	trouble, repaired := a.serverTrouble(time.Now())
 	a.render(w, "dashboard", map[string]any{
+		"Trouble":  trouble,
+		"Repaired": repaired,
 		"Title":    "Home",
 		"Sites":    sites,
 		"Services": services,
@@ -806,7 +809,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "7"
+const siteConfigVersion = "8"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -980,6 +983,9 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		// The key says already who gets a compressed page. Without this, each kind
 		// of browser would get stored pages of its own.
 		cacheBlock = strings.Replace(cacheBlock, "fastcgi_no_cache $hostq_skip;", "fastcgi_no_cache $hostq_skip $hostq_varies;\n        fastcgi_ignore_headers Vary;", 1)
+	}
+	if cache && backend != "apache" {
+		cacheBlock = withoutAdverts(cacheBlock)
 	}
 	edgeMap := ""
 	if cache && backend != "apache" && a.loadCF(domain).Edge {

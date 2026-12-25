@@ -371,6 +371,7 @@ func (a *App) runMetrics() {
 		a.sampleAll(time.Now())
 		go a.keepTrafficLimits(time.Now())
 		a.keepFoldersShut()
+		go a.watchServer(time.Now())
 		if i%wpCronMinutes == 0 {
 			go a.runWPCron(askSite)
 			go a.closeAllSecrets()

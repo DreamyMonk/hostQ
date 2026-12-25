@@ -143,6 +143,7 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "firewall"}}{{template "firewall" .}}
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}
       {{else if eq .View "performance"}}{{template "performance" .}}
+      {{else if eq .View "serverdoctor"}}{{template "serverdoctor" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}
       {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
@@ -180,6 +181,7 @@ const layoutTemplate = styleTemplates + `
   <a data-cat="Pages" data-icon="globe" href="/sites">Websites &amp; Domains</a>
   <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
   <a data-cat="Pages" data-icon="bar" href="/monitoring">Monitoring</a>
+  <a data-cat="Pages" data-icon="doctor" href="/server-doctor">Server Doctor (repairs the server)</a>
   <a data-cat="Pages" data-icon="cpu" href="/performance">Performance (memory and tuning)</a>
   <a data-cat="Pages" data-icon="folder" href="/files?path=/">File manager</a>
   <a data-cat="Pages" data-icon="server" href="/services">Services</a>
@@ -542,6 +544,8 @@ document.addEventListener('keydown',function(e){
 {{if .SetupNew}}<div class="pk-alert">{{icon "shield"}}<div class="grow"><b>Protect this server.</b> Security setup goes through it step by step and shows what is already done.</div><a class="btn" href="/security-setup">Start</a></div>
 {{else if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
 {{if .Crashes}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>A part of hostQ crashed.</b> The panel and your websites kept running. A report helps to fix it, and nothing is sent unless you do it.</div><a class="btn" href="/support">Look at the report</a></div>{{end}}
+{{range .Trouble}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Title}}.</b> {{.Text}}</div><a class="btn primary" href="/server-doctor">Open Server Doctor</a></div>{{end}}
+{{if .Repaired}}<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>The server repaired itself.</b> {{(index .Repaired 0).What}}{{if gt (len .Repaired) 1}} and {{add (len .Repaired) -1}} more{{end}} in the last 24 hours.</div><a class="btn" href="/server-doctor">See what happened</a></div>{{end}}
 {{if .NoSwap}}{{template "noswap"}}{{end}}
 {{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> hostQ can divide the memory between PHP, the database and the rest, so that they all fit.</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
 

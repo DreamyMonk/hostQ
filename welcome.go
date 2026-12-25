@@ -14,7 +14,7 @@ import (
 
 // newsFor is the release that the slides in welcome_ui.go describe. Raise it
 // together with them; a release without new slides opens nothing.
-const newsFor = "v0.20.1"
+const newsFor = "v0.21.0"
 
 // welcomeState is what the administrator has already seen.
 type welcomeState struct {
@@ -57,7 +57,7 @@ func (a *App) showNews(r *http.Request, old int) []NewsSlide {
 	if r.URL.Query().Get("news") == "" && seen != "" && !newerVersion(newsFor, seen) {
 		return nil
 	}
-	last := NewsSlide{Icon: "backup", Title: "Finish in a few minutes", Text: "hostQ changes nothing by itself. These steps are yours:",
+	last := NewsSlide{Icon: "backup", Title: "Finish in a few minutes", Text: "These steps are yours. hostQ does not do them by itself:",
 		Points: []string{"Go through Security setup. It shows what is already done", "Choose a place outside this server for your backups", "Run sudo hostq tune --check to see what tuning would change"},
 		Href:   "/security-setup", Button: "Start Security setup"}
 	if old > 0 {

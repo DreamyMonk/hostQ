@@ -2,8 +2,9 @@
 # hostQ updater. Runs only when someone asks for it: from the console, or with
 # the Update button in the panel. Usage:
 #   sudo hostq-update            # update to the latest GitHub release
-#   sudo hostq-update v0.20.2    # update to a specific release
+#   sudo hostq-update v0.21.0    # update to a specific release
 #   --yes skips the question (the panel has already asked it).
+#   --unsigned installs a release without checking who made it (console only).
 #
 # The new version is built before anything is replaced. If it does not start,
 # the previous version is put back. Progress goes to update/state.json in the
@@ -18,8 +19,15 @@ BIN="/usr/local/bin/hostq-panel"
 # systemd starts this without HOME, and Go needs one for its caches.
 export HOME="${HOME:-/root}"
 
+# Releases are signed on the computer of the person who makes them. The key that
+# signs is not on GitHub, so nobody who gets into the GitHub account can make a
+# version that servers accept. This is the other half, which only checks. It is
+# the one of the installed version: a download cannot bring its own.
+SIGNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKei/9rv+6nWSdU/ZhNsqB448drGg8lo1oc1gq5PH4J3"
+
 TAG=""
 ASSUME_YES=false
+UNSIGNED=false
 FROM=""
 STEP=0
 WHY="The update did not start."
@@ -88,6 +96,25 @@ healthy() {
   return 1
 }
 
+# signed_by_us <archive> <folder>: is this the release $TAG, as it was signed?
+# RELEASE lists every file with its checksum, RELEASE.sig signs that list.
+signed_by_us() {
+  local archive="$1" src="$2"
+  # Only plain files and folders: a link could lead out of the folder.
+  # No "grep -q" here: it stops tar halfway, and pipefail would hide the finding.
+  [[ "$(tar -tvzf "$archive" | cut -c1 | LC_ALL=C sort -u | tr -d '\n')" =~ ^-?d?$ ]] || { echo "It holds something other than files."; return 1; }
+  mkdir -p "$src" && tar -xzf "$archive" -C "$src" --strip-components=1 --no-same-owner || return 1
+  [[ -f "$src/RELEASE" && -f "$src/RELEASE.sig" ]] || { echo "It has no signature."; return 1; }
+  printf 'hostq-release namespaces="hostq-release" %s\n' "$SIGNER" > "$WORK/signers"
+  ssh-keygen -Y verify -f "$WORK/signers" -I hostq-release -n hostq-release -s "$src/RELEASE.sig" < "$src/RELEASE" >/dev/null 2>&1 \
+    || { echo "The signature is wrong."; return 1; }
+  [[ "$(head -n 1 "$src/RELEASE")" == "hostQ $TAG" ]] || { echo "The signature belongs to another version."; return 1; }
+  (cd "$src" && tail -n +2 RELEASE | sha256sum --check --strict --quiet) || { echo "Files were changed."; return 1; }
+  # Nothing may be there that the list does not name.
+  if ! diff <(cd "$src" && find . ! -type d ! -path ./RELEASE ! -path ./RELEASE.sig | sed 's|^\./||' | LC_ALL=C sort) \
+            <(tail -n +2 "$src/RELEASE" | cut -c67- | LC_ALL=C sort) >/dev/null; then echo "It holds files that are not signed."; return 1; fi
+}
+
 main() {
   local arg confirm
   # The panel shows this file while it is locked.
@@ -95,6 +122,7 @@ main() {
   for arg in "$@"; do
     case "$arg" in
       --yes|-y) ASSUME_YES=true ;;
+      --unsigned) UNSIGNED=true ;;
       *) TAG="$arg" ;;
     esac
   done
@@ -168,7 +196,14 @@ main() {
 
   step 2 "Downloading $TAG" "$TAG could not be downloaded from GitHub. Nothing was changed. Check the server's internet connection and try again."
   curl -fsSL --retry 2 -m 300 -o "$WORK/src.tar.gz" "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${TAG}"
-  tar -xzf "$WORK/src.tar.gz" -C "$WORK/src" --strip-components=1
+  if [[ -n "$SIGNER" && "$UNSIGNED" != true ]]; then
+    WHY="$TAG is not signed by the makers of hostQ, or it was changed. Nothing was installed. Please report this on GitHub."
+    command -v ssh-keygen >/dev/null || { WHY="The signature of $TAG could not be checked, because ssh-keygen is missing. Install it with: apt install openssh-client"; false; }
+    signed_by_us "$WORK/src.tar.gz" "$WORK/src"
+    echo "Signature: valid"
+  else
+    tar -xzf "$WORK/src.tar.gz" -C "$WORK/src" --strip-components=1
+  fi
   test -f "$WORK/src/go.mod"
 
   step 3 "Building $TAG" "$TAG could not be built on this server. Nothing was changed. The log shows why; too little memory or disk space is the usual reason."

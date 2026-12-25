@@ -1,2 +1,6 @@
 # Shell scripts run on Linux and one is embedded in the panel binary.
 *.sh text eol=lf
+
+# Signed as they are, see scripts/sign-release.sh.
+RELEASE -text
+RELEASE.sig -text

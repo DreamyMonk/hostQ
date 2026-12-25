@@ -11,3 +11,5 @@ func (a *App) lockConfig() (unlock func()) { configMu.Lock(); return configMu.Un
 
 // lockHeld treats an existing file as a held lock (development builds only).
 func lockHeld(path string) bool { return fileExists(path) }
+
+func dpkgBusy() bool { return false }

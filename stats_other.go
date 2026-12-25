@@ -22,3 +22,5 @@ func (a *App) systemStats() SystemStats {
 
 // serverSample needs /proc, so there are no server graphs off Linux.
 func (a *App) serverSample() ([4]float64, bool) { return [4]float64{}, false }
+
+func diskUsage(string) (uint64, uint64, bool) { return 0, 0, false }

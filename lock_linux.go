@@ -26,6 +26,23 @@ func (a *App) lockConfig() (unlock func()) {
 	return func() { f.Close(); configMu.Unlock() }
 }
 
+// dpkgBusy reports whether software is being installed or updated.
+func dpkgBusy() bool {
+	for _, path := range []string{"/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"} {
+		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			continue
+		}
+		l := syscall.Flock_t{Type: syscall.F_WRLCK}
+		err = syscall.FcntlFlock(f.Fd(), syscall.F_GETLK, &l)
+		f.Close()
+		if err == nil && l.Type != syscall.F_UNLCK {
+			return true
+		}
+	}
+	return false
+}
+
 // lockHeld reports whether another process holds an flock on path.
 func lockHeld(path string) bool {
 	f, err := os.Open(path)

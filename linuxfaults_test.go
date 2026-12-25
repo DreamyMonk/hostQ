@@ -161,7 +161,7 @@ func TestStoredPagesAreCompressedOnce(t *testing.T) {
 	}
 	put(t, staticZipPath, staticZipConf)
 	on := a.renderSite(m, false, false)
-	for _, want := range []string{zipRemember, `fastcgi_param PHP_VALUE "zlib.output_compression=$hostq_zipped";`, `$request_uri$hostq_zipped";`, "wp-content/advanced-cache.php) { set $hostq_zip Off; }", `if ($hostq_skip) { set $hostq_zip Off; }`} {
+	for _, want := range []string{zipRemember, `fastcgi_param PHP_VALUE "zlib.output_compression=$hostq_zipped";`, `$hostq_page$hostq_zipped";`, "wp-content/advanced-cache.php) { set $hostq_zip Off; }", `if ($hostq_skip) { set $hostq_zip Off; }`} {
 		if !strings.Contains(on, want) {
 			t.Errorf("missing %s", want)
 		}

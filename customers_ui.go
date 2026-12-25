@@ -1,7 +1,7 @@
 package main
 
 // uiTemplates is every page of the panel, parsed together.
-const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates + smartTemplates + guardTemplates + welcomeTemplates
+const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates + smartTemplates + guardTemplates + welcomeTemplates + serverDoctorTemplates
 
 // customerTemplates holds the admin's Customers page and the pages that a
 // customer sees. Customer pages must not name server paths, other websites or

@@ -269,6 +269,7 @@ func main() {
 	mux.HandleFunc("/security", app.requireAuth(app.security))
 	mux.HandleFunc("/malfix", app.requireAuth(app.malfix))
 	mux.HandleFunc("/monitoring", app.requireAuth(app.monitoring))
+	mux.HandleFunc("/server-doctor", app.requireAuth(app.serverDoctor))
 	mux.HandleFunc("/performance", app.requireAuth(app.performance))
 	mux.HandleFunc("/firewall", app.requireAuth(app.firewall))
 	mux.HandleFunc("/backup-storage", app.requireAuth(app.backupStorage))

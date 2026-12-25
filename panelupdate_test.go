@@ -159,7 +159,7 @@ func TestUpdateScript(t *testing.T) {
 			if len(posix) > 1 && posix[1] == ':' {
 				posix = "/" + strings.ToLower(posix[:1]) + posix[2:]
 			}
-			script := strings.NewReplacer("$EUID -ne 0", "0 -ne 0", "/usr/local/bin", posix+"/bin", "/var/backups", posix+"/backups", "/var/tmp", posix+"/tmp").Replace(updateScript)
+			script := strings.NewReplacer("$EUID -ne 0", "0 -ne 0", "/usr/local/bin", posix+"/bin", "/var/backups", posix+"/backups", "/var/tmp", posix+"/tmp").Replace(regexp.MustCompile(`(?m)^SIGNER=.*$`).ReplaceAllString(updateScript, `SIGNER=""`)) // signatures: releasesign_test.go
 			put := func(name, text string) {
 				p := filepath.Join(dir, name)
 				_ = os.MkdirAll(filepath.Dir(p), 0755)

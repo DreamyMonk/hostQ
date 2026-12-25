@@ -97,6 +97,11 @@ it on; pages are then kept for ten minutes. With the page cache:
   that the page is made fresh. That is slower for a few visitors, and never shows
   one person's page to another.
 - Cart, checkout, account, login and admin addresses are never stored.
+- Visitors from adverts and newsletters get the stored page too. Google, Facebook and
+  others add a code to every link (`gclid`, `fbclid`, `utm_source` and so on), which
+  would otherwise make each of those addresses a new page. hostQ leaves the code out
+  when it looks for the page. The browser keeps it, so statistics that run in the
+  browser still see it. Measured on the test server: 5 ms instead of about 120 ms.
 - When a stored page runs out, one visitor's request renews it and the others get
   the old one meanwhile. The same happens when PHP fails.
 

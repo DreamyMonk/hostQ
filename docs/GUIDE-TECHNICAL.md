@@ -99,8 +99,11 @@ sudo hostq allowlist-off    # wrong address in the allowlist
 **Updating.** Open **Updates** in the panel and press the button, or run
 `sudo hostq-update`. Both install published releases only, and only when you ask.
 
-After an update from v0.16.0 or older, open **Websites & Domains** and press
+After an update from v0.20.2 or older, open **Websites & Domains** and press
 **Refresh all websites**. That gives your websites the new speed and protection.
+
+**Repairs.** **Server Doctor** repairs crashed services by itself. Choose **Ask first**
+if you want to press the button yourself, or **Off** if another tool does this.
 
 All commands are listed in the [README](../README.md#commands). The production
 checklist is in [SECURITY_PRODUCTION.md](../SECURITY_PRODUCTION.md).

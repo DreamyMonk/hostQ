@@ -7,7 +7,7 @@
 
 A lightweight, single-binary Go panel for a VPS with 1 vCPU and 1 GB of RAM.
 Manage websites, databases, HTTPS, PHP, files, WordPress and backups from the
-browser, and let **Site Doctor** find and fix the usual WordPress and PHP
+browser, let **Server Doctor** keep the server running, and let **Site Doctor** find and fix the usual WordPress and PHP
 problems.
 
 > **Beta.** hostQ runs as root and has not been audited by anyone outside the
@@ -20,7 +20,7 @@ anybody, and does not look for updates unless you ask it to. The details are in
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.20.2` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.21.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -35,6 +35,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 - [Customers](#customers)
 - [Protection against hackers](#protection-against-hackers)
 - [SFTP and FTP](#sftp-and-ftp)
+- [Server Doctor](#server-doctor)
 - [Site Doctor](#site-doctor)
 - [Cloudflare](#cloudflare)
 - [Backups](#backups)
@@ -52,6 +53,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Security setup | Nine steps with what is already done on your server |
+| Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk |
 | Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
 | Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
 | Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive |
@@ -185,6 +187,12 @@ somebody uses the panel, at most every six hours. It never installs by itself.
 The new version is built before anything is replaced. If the build fails, nothing
 changes. If the new version does not start, the previous one is put back.
 
+**Releases are signed.** From v0.21.0 on, the updater checks that a release was
+signed by the makers of hostQ and that no file was changed or added. If not, it
+installs nothing. The key that signs is not on GitHub, so somebody who breaks into
+the GitHub account cannot send your server a false version. The first update to
+v0.21.0 is still done by your old updater, which does not check this.
+
 After an update, Home shows **What's new** once: a few slides about the release and
 the steps that are left for you. Open it again under your name at the top right.
 
@@ -193,7 +201,7 @@ the button):
 
 ```bash
 sudo hostq-update            # latest GitHub release
-sudo hostq-update v0.20.2    # a specific release
+sudo hostq-update v0.21.0    # a specific release
 ```
 
 It asks first and saves the old version to
@@ -372,6 +380,30 @@ applies only to the group `hostq-sftp`, and hostQ puts everything back if the SS
 settings of `root` would change. The first login also sets `/var/www` to mode
 0711, so that only root can list it.
 
+## Server Doctor
+
+**Server Doctor** looks after the server itself: Nginx, PHP, the database, Redis,
+the disk, certificates and the clock. You choose how much it may do:
+
+| Mode | What happens |
+|---|---|
+| Automatic | It looks every minute and repairs by itself. This is the setting after installing |
+| Ask first | It looks every minute and shows what is wrong. Nothing is repaired until you press **Repair** |
+| Off | It does not look |
+
+It lets Nginx start again within seconds after a crash, starts other services that
+crashed, restarts a web server that has not answered for
+three minutes, connects websites with PHP again, puts back missing system folders,
+clears package leftovers when the disk is 95% full, and turns the renewal of
+certificates on. If a mistake in the settings of one website keeps Nginx from
+starting, it puts back the last good settings of that website and keeps yours in
+`/etc/hostq/broken-settings`.
+
+It never touches the files and databases of websites, the firewall, old log files,
+or a service that somebody stopped on purpose. After three failed attempts it
+waits an hour. Every repair is listed on the page and in the audit log. It cannot repair
+broken hardware or a server that is too small, and it sends nothing anywhere.
+
 ## Site Doctor
 
 Open a site and choose **Site Doctor > Check this website**. It looks for a site
@@ -487,6 +519,7 @@ servers were of the same kind, in Bangalore, India.
 ## Troubleshooting
 
 For a problem with one website, start with its **Site Doctor**. For a problem with
+the whole server, open **Server Doctor**. For a problem with
 the panel, **Send a report** makes a report without private data that you can
 paste into a [GitHub issue](https://github.com/DreamyMonk/hostQ/issues). It also
 lists crashes. They are kept only on your server, and hostQ never sends them.

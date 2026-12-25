@@ -21,6 +21,8 @@ var toolIcons = map[string]string{
 	"backup":    `<rect class="o" x="2.5" y="3" width="19" height="6" rx="1.5"/><path d="M4 10.3h16V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path class="k" d="M12 12.6v5M9.6 15.4l2.4 2.4 2.4-2.4"/>`,
 	"domains":   `<circle class="o" cx="12" cy="12" r="10"/><path class="l" d="M2.6 12h18.8M12 2.4c5 5.6 5 13.6 0 19.2M12 2.4c-5 5.6-5 13.6 0 19.2"/>`,
 	"cache":     `<circle class="o" cx="12" cy="12" r="10"/><path d="M13.4 3.6 6.4 13.4h4.5l-.9 7 7.4-10.2h-4.7z"/>`,
+	"doctor":    `<rect class="o" x="2.5" y="3.5" width="19" height="17" rx="2.5"/><path class="l" d="M2.8 12.2h4.6l2.2-5 4 10 2.3-5h5.3"/>`,
+	"adverts":   `<path class="o" d="M9.5 7.2 20 2.8v16.4L9.5 14.8z"/><path d="M4.6 7.2h4.9v7.6H4.6A2.6 2.6 0 0 1 2 12.2V9.8a2.6 2.6 0 0 1 2.6-2.6zM5.4 16.2h3.4l1 4.6a.9.9 0 0 1-.9 1.1H7.4a.9.9 0 0 1-.9-.7z"/>`,
 	"usage":     `<rect class="o" x="2.5" y="3" width="19" height="18" rx="2"/><path class="l" d="M5.8 15.4 10 10.6l3.4 3.2 4.8-5.6"/>`,
 	"logs":      `<path class="o" d="M4.5 3.8A1.8 1.8 0 0 1 6.3 2h8.2l5 5v13.2a1.8 1.8 0 0 1-1.8 1.8H6.3a1.8 1.8 0 0 1-1.8-1.8z"/><path d="M14.5 2l5 5h-3.6a1.4 1.4 0 0 1-1.4-1.4z"/><path class="l" d="M8 11.5h8M8 15h8M8 18.4h4.6" style="stroke-width:1.7"/>`,
 	"analytics": `<rect class="o" x="3" y="12" width="4.8" height="9" rx="1"/><rect x="9.6" y="7.5" width="4.8" height="13.5" rx="1"/><rect class="o" x="16.2" y="3" width="4.8" height="18" rx="1"/>`,
@@ -616,6 +618,15 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .lg-form code{display:block;padding:9px 12px;border:1px solid var(--card-line);border-radius:4px;background:var(--card);color:var(--ink);user-select:all}
 @media (max-width:800px){.lg-page{grid-template-columns:1fr;grid-template-rows:auto 1fr}.lg-side{padding:20px 14px;place-items:center start}.lg-art{width:190px}.lg-main{place-items:start center;padding:20px 14px}.lg-form{max-width:none;padding:22px 20px}}
 
+/* ---- Server Doctor ---- */
+.mode-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+.mode-cards form{display:flex}
+.mode-card{flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:3px;text-align:left;padding:14px 16px;border:1px solid var(--card-line);border-radius:var(--r);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.mode-card span{color:var(--ink-muted);font-size:13px}
+.mode-card:hover{border-color:var(--link)}
+.mode-card.on{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link)}
+.mode-card.on b::after{content:" ✓";color:var(--link)}
+
 /* ---- sliders: What's new and Security setup ---- */
 .sl-track{display:grid;overflow:hidden}
 .slide{grid-area:1/1;min-width:0;display:flex;flex-direction:column;visibility:hidden;opacity:0;transform:translateX(44px);transition:transform .28s var(--ease),opacity .2s,visibility 0s .28s}
@@ -630,7 +641,7 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .sl-links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 16px;overflow-wrap:anywhere}
 .sl-foot{display:flex;align-items:center;gap:8px;padding:14px 28px 20px}
 .sl-dots{display:flex;flex-wrap:wrap;margin:0 auto 0 -8px}
-.sl-dots button{width:24px;height:28px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+.sl-dots button{width:22px;height:28px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
 .sl-dots button::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--card-line-2);transition:width .2s var(--ease)}
 .sl-dots button[aria-current]::before{width:20px;background:var(--brand-2)}
 .modal.news{max-width:560px!important;padding:0}
@@ -647,7 +658,7 @@ a.vital{color:inherit}a.vital:hover{background:var(--surface-2);text-decoration:
 .sl-rail .done i{border-color:transparent;background:var(--ok-bg);color:var(--ok)}
 .sl-rail svg{width:15px;height:15px}.sl-rail small{margin-left:auto;color:var(--ink-muted);font-weight:400}
 .sl-state{display:flex;align-items:flex-start;gap:9px;font-weight:600}.sl-state svg{width:18px;height:18px;margin-top:2px}
-@media (max-width:800px){.sl-page{grid-template-columns:minmax(0,1fr)}.sl-rail{order:2;border-top:1px solid var(--card-line)}.sl-main{border-left:0}.sl-art{height:104px}.sl-body{padding:18px 18px 4px}.sl-foot{padding:12px 18px 16px}.sl-page .sl-dots{visibility:hidden}.sl-logo{padding:0 16px}.sl-logo .lg-full{height:22px}}
+@media (max-width:800px){.sl-dots button{width:18px}.sl-dots button[aria-current]::before{width:14px}.sl-page{grid-template-columns:minmax(0,1fr)}.sl-rail{order:2;border-top:1px solid var(--card-line)}.sl-main{border-left:0}.sl-art{height:104px}.sl-body{padding:18px 18px 4px}.sl-foot{padding:12px 18px 16px}.sl-page .sl-dots{visibility:hidden}.sl-logo{padding:0 16px}.sl-logo .lg-full{height:22px}}
 
 /* ---- motion: it answers what the person did, and stops when asked to ---- */
 @keyframes spin{to{transform:rotate(360deg)}}

@@ -92,6 +92,7 @@ Your website is in the folder `htdocs`.
 
 | Problem | What to do |
 |---|---|
+| The whole server has a problem | Open **Server Doctor**. It repairs most things by itself and shows what is left. |
 | The website shows an error | Open the website and choose **Site Doctor > Check this website**. It explains the problem and offers a button. |
 | The certificate fails | The domain does not point to your server yet. Wait an hour and try again. |
 | You forgot the panel password | Connect as in step 1 and run `sudo hostq reset-password`. |

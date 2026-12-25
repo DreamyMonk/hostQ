@@ -27,8 +27,10 @@ proxy_cache_path /var/cache/nginx/hostq-static levels=1:2 keys_zone=HOSTQ_STATIC
 # with cookies of their own never get stored pages anyway.
 map $upstream_http_vary $hostq_varies { default 1; "" ""; "~*^(?:(?:accept-encoding|cookie)[, ]*)+$" ""; }
 # Whether PHP compresses a page itself, see zipRules in sites.go.
+# Without a first value, Nginx would not start on a server that has no website yet.
+map "" $hostq_zip { default Off; }
 map $fastcgi_script_name:$hostq_zip $hostq_zipped { default Off; "/index.php:On" On; }
-`
+` + advertMaps
 
 // ensureStaticZip declares the store. Websites use it from the next time that
 // their settings are written.

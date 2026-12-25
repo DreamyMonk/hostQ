@@ -287,6 +287,7 @@ type CleanItem struct {
 	Name  string
 	Size  int64
 	Human string
+	Log   bool // could still be of use to somebody who looks for a fault
 	clean func() error
 }
 
@@ -331,7 +332,7 @@ func cleanable() []CleanItem {
 	items := []CleanItem{}
 	add := func(name string, size int64, clean func() error) {
 		if size > 0 {
-			items = append(items, CleanItem{Name: name, Size: size, Human: humanSize(size), clean: clean})
+			items = append(items, CleanItem{Name: name, Size: size, Human: humanSize(size), Log: strings.Contains(name, " log "), clean: clean})
 		}
 	}
 	logs, size := rotatedLogs("/var/log", nginxLogDir, "/var/log/apache2", "/var/log/mysql", "/var/log/letsencrypt")

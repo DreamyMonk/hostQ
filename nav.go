@@ -172,6 +172,7 @@ func adminNav(updates, bad int) []NavGroup {
 		{"Server", []NavItem{
 			{Key: "monitoring", Name: "Monitoring", Icon: "bar", Href: "/monitoring"},
 			{Key: "performance", Name: "Performance", Icon: "cpu", Href: "/performance"},
+			{Key: "serverdoctor", Name: "Server Doctor", Icon: "doctor", Href: "/server-doctor"},
 			{Key: "services", Name: "Services", Icon: "server", Href: "/services"},
 			{Key: "php", Name: "PHP", Icon: "php", Href: "/php"},
 			{Key: "redis", Name: "Redis Cache", Icon: "redis", Href: "/redis"},

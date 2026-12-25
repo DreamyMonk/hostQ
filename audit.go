@@ -34,7 +34,7 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	// security, account, audit, server-wide PHP/Redis) get their own
 	// scope without changing the overall sidebar look.
 	switch view {
-	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "secsetup", "backupstorage", "monitoring", "updates", "customers", "support", "performance":
+	case "services", "security", "malfix", "account", "audit", "php", "redis", "firewall", "cron", "secupdates", "secsetup", "backupstorage", "monitoring", "updates", "customers", "support", "performance", "serverdoctor":
 		data["IsAdmin"] = true
 	default:
 		data["IsAdmin"] = false
