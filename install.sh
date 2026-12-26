@@ -204,56 +204,19 @@ else
   warn "phpMyAdmin package install failed; you can rerun later with: sudo apt-get install -y phpmyadmin"
 fi
 
-# Pick a PHP-FPM socket for phpMyAdmin: the version of new websites, so that no
-# second one has to run. Keep in step with pmaVersions in pma.go.
-PMA_FPM_SOCK=""
-for VER in 8.4 8.5 8.3 8.2; do
-  if [[ -S "/run/php/php${VER}-fpm.sock" ]]; then
-    PMA_FPM_SOCK="/run/php/php${VER}-fpm.sock"
-    break
-  fi
-done
-if [[ -z "$PMA_FPM_SOCK" ]]; then
-  warn "No active PHP-FPM socket found for phpMyAdmin; defaulting to php8.3-fpm.sock"
-  PMA_FPM_SOCK="/run/php/php8.3-fpm.sock"
-fi
-
-# Nginx snippet sites can include from their server block (writeNginxSite does
-# this automatically for hostQ-managed vhosts).
+# The panel serves phpMyAdmin itself and gives it a Linux user of its own when it
+# starts (pmauser.go). Older settings may still include this file.
 mkdir -p /etc/nginx/snippets
-# Uses root, not alias: alias + try_files is the pattern behind nginx
-# CVE-2026-125283, and it also breaks the index.php lookup. Keep in sync with
-# ensurePMASnippet in pma.go, which upgrades older installs at panel boot.
-cat > /etc/nginx/snippets/hostq-pma.conf <<NGINX
-# hostQ phpMyAdmin snippet. Sites include this from their server block
-# so https://<domain>/phpmyadmin works without a separate vhost.
-location ^~ /phpmyadmin {
-    root /usr/share/;
-    index index.php index.html;
-    try_files \$uri \$uri/ =404;
-
-    location ~ ^/phpmyadmin/(.+\.php)\$ {
-        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:${PMA_FPM_SOCK};
-        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
-        include fastcgi_params;
-    }
-    location ~* ^/phpmyadmin/.+\.(jpg|jpeg|gif|css|png|js|ico|html|xml|txt|woff|woff2|svg|map)\$ {
-        root /usr/share/;
-        access_log off;
-        expires 1d;
-    }
-}
-location = /phpmyadmin { return 301 /phpmyadmin/; }
+cat > /etc/nginx/snippets/hostq-pma.conf <<'NGINX'
+# hostQ: phpMyAdmin is only in the panel, at /phpmyadmin/ on the panel's address.
+# The panel serves it itself. Nginx has nothing to do with it any more.
 NGINX
-log "phpMyAdmin Nginx snippet ready (FPM via ${PMA_FPM_SOCK})"
 
 # Default :80 vhost for a bare IP or any hostname that doesn't match a website.
-# Without it, nginx answers those with one of the websites. phpMyAdmin is served
-# here for the panel only, which passes it on over HTTPS after sign-in.
+# Without it, nginx answers those with one of the websites.
 cat > /etc/nginx/sites-available/hostq-default <<'NGINX'
 # hostQ default vhost: answers any unmatched host on :80 with a 404, so this
-# cannot accidentally serve a site. phpMyAdmin answers only to the panel.
+# cannot accidentally serve a site.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;

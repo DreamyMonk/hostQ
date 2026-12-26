@@ -88,7 +88,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			if err := a.ensurePMADefaultVhost(); err != nil {
 				output = def.Name + " installed, but nginx setup is incomplete: " + err.Error()
 			} else {
-				output = def.Name + " installed and nginx /phpmyadmin/ wired up."
+				output = def.Name + " installed. Open it from the Databases page."
 			}
 		} else {
 			output = def.Name + " installed."
@@ -114,6 +114,9 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		output = def.Name + " uninstalled."
+		if id == "phpmyadmin" {
+			dropPMAPools("")
+		}
 		a.audit("packages.uninstall", "success", id)
 		a.cache.invalidate("services", "php")
 	case "start", "restart":

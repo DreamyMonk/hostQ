@@ -36,9 +36,11 @@ Fixes go into the newest release only. There is no bug bounty.
   root. The file manager works with the website's file rights.
 - Every new website has its own Linux user and cannot read the files of the others.
   Websites made before v0.20.0 share `www-data`: they can read and change each
-  other's files, and their code can also reach phpMyAdmin and the PHP of separated
-  websites. **Websites & Domains** has a button that separates all of them. Use it
+  other's files, and their code can also reach the PHP of separated websites.
+  **Websites & Domains** has a button that separates all of them. Use it
   if your websites belong to different people.
+- phpMyAdmin has its own Linux user too. Only the panel can reach it, for people
+  who are signed in. Websites cannot, and Nginx does not serve it.
 - Redis has no password. If you start it, every website can read and change what
   the others keep in it.
 - PHP files among the uploads do not run, password guessing on WordPress is slowed

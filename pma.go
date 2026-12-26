@@ -269,8 +269,8 @@ func (a *App) ensurePMAControlStorage() error {
 		if err := os.WriteFile(pmaConfDPath, []byte(pmaControlConfD(user, db, pass)), 0640); err != nil {
 			return err
 		}
-		if run, ok := lookupRunner("www-data"); ok { // phpMyAdmin has to read it
-			_ = os.Chown(pmaConfDPath, 0, run.GID)
+		if err := closePMASecrets(); err != nil { // phpMyAdmin has to read it
+			return err
 		}
 	}
 	a.audit("pma.storage", "success", "control user '"+user+"' + pmadb '"+db+"' verified")
@@ -288,75 +288,6 @@ func (a *App) pmaVersions() []string {
 	out := []string{"8.3", "8.2", "8.4", "8.5"}
 	sort.SliceStable(out, func(i, j int) bool { return uses[out[i]] > uses[out[j]] })
 	return out
-}
-
-// ensurePMASnippet writes /etc/nginx/snippets/hostq-pma.conf when missing.
-// install.sh wrote this on first boot, but operators who install phpMyAdmin
-// later (via the Services page or apt directly) won't get the
-// snippet automatically — and without the snippet every /phpmyadmin/ request
-// 404s.
-//
-// We pick the first available PHP-FPM socket (prefer 8.3 — phpMyAdmin's
-// upstream test target), falling back through 8.2/8.4/8.5. If no FPM is
-// installed yet, return an error so the caller can skip the rest of the
-// setup.
-func (a *App) ensurePMASnippet() error {
-	if _, err := os.Stat("/usr/share/phpmyadmin/index.php"); err != nil {
-		return fmt.Errorf("phpmyadmin package not installed")
-	}
-	const path = "/etc/nginx/snippets/hostq-pma.conf"
-	sock := ""
-	for _, v := range a.pmaVersions() {
-		s := "/run/php/php" + v + "-fpm.sock"
-		if _, err := os.Stat(s); err == nil {
-			sock = s
-			break
-		}
-	}
-	if sock == "" {
-		return fmt.Errorf("no PHP-FPM socket under /run/php — install PHP first")
-	}
-	// If the file is already correct (points at the socket we'd pick AND
-	// uses the root-based form), skip. Otherwise rewrite. The root marker
-	// matters because earlier installs wrote an alias+try_files snippet
-	// that 404s on /phpmyadmin/ (well-known nginx gotcha) — we need to
-	// upgrade those automatically.
-	if data, err := os.ReadFile(path); err == nil &&
-		strings.Contains(string(data), "fastcgi_pass unix:"+sock+";") &&
-		strings.Contains(string(data), "root /usr/share/;") {
-		return nil
-	}
-	// Uses root + try_files instead of alias + try_files because the latter
-	// is a well-known nginx issue (try_files doesn't follow alias mapping
-	// so the index.php lookup always misses and the location 404s). With
-	// root, nginx concatenates "/usr/share/" + "/phpmyadmin/..." cleanly.
-	content := `# hostQ phpMyAdmin snippet. Sites include this from their server block
-# so https://<domain>/phpmyadmin works without a separate vhost.
-location ^~ /phpmyadmin {
-    root /usr/share/;
-    index index.php index.html;
-    try_files $uri $uri/ =404;
-
-    location ~ ^/phpmyadmin/(.+\.php)$ {
-        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:` + sock + `;
-        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
-        include fastcgi_params;
-    }
-    location ~* ^/phpmyadmin/.+\.(jpg|jpeg|gif|css|png|js|ico|html|xml|txt|woff|woff2|svg|map)$ {
-        root /usr/share/;
-        access_log off;
-        expires 1d;
-    }
-}
-location = /phpmyadmin { return 301 /phpmyadmin/; }
-`
-	_ = os.MkdirAll("/etc/nginx/snippets", 0755)
-	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
-		return err
-	}
-	a.audit("pma.snippet", "success", "auto-created using "+sock)
-	return nil
 }
 
 // defaultAnswerRe finds the line that answers visitors who use no website's name.
@@ -401,12 +332,13 @@ func (a *App) refreshDefaultAnswer() {
 // bare IP). That ricochets into a too-many-redirects loop the first time the
 // user opens /phpmyadmin/ on the IP.
 //
-// The default vhost only exposes /phpmyadmin/ (via the panel-managed snippet),
-// and only to this server: pmaProxy passes it on, encrypted and to signed-in
-// administrators. Everything else gets 404, so it can't accidentally serve a
-// real site. Idempotent.
+// The default vhost answers everything with 404, so it can't accidentally serve a
+// real site. phpMyAdmin itself is served by the panel (pmaProxy). Idempotent.
 func (a *App) ensurePMADefaultVhost() error {
-	if err := a.ensurePMASnippet(); err != nil {
+	if err := a.ensurePMAPool(); err != nil {
+		return err
+	}
+	if err := writePMASnippet(); err != nil {
 		return err
 	}
 	// Debian/Ubuntu's nginx ships an /etc/nginx/sites-enabled/default vhost
@@ -428,8 +360,7 @@ func (a *App) ensurePMADefaultVhost() error {
 	const oldLink = "/etc/nginx/sites-enabled/hostq-default"
 	const content = `# hostQ default vhost — auto-created by the panel.
 # Catches requests where the Host header doesn't match any per-site
-# server_name (typically: bare IP access). phpMyAdmin answers only to the
-# panel itself, which passes it on over HTTPS after sign-in.
+# server_name (typically: bare IP access). phpMyAdmin is only in the panel.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
@@ -472,8 +403,7 @@ server {
 // pmaLogin signs the panel user into phpMyAdmin without an interactive login.
 //
 // Strategy:
-//  1. Fetch /phpmyadmin/index.php server-side via local nginx, whose default
-//     site serves it.
+//  1. Fetch /phpmyadmin/index.php server-side.
 //  2. Extract the CSRF token field and the session cookie pma sets in its
 //     login response.
 //  3. Forward that session cookie to the user's browser via Set-Cookie on the
@@ -508,8 +438,9 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Server-side fetch of the pma login page through local nginx to grab the
-	// CSRF token + session cookie.
+	// Server-side fetch of the pma login page to grab the CSRF token + session
+	// cookie.
+	a.readyPMA()
 	token, cookies := fetchPMASession(isHTTPS(r))
 	for _, c := range cookies {
 		c.Path = "/phpmyadmin/" // as phpMyAdmin does, or its older cookie would win
@@ -585,14 +516,15 @@ func extractPMAToken(body string) string {
 	return ""
 }
 
-// fetchPMASession GETs the phpMyAdmin login page through local nginx, and
-// returns the CSRF token + the Set-Cookie values pma issued.
+// fetchPMASession GETs the phpMyAdmin login page and returns the CSRF token +
+// the Set-Cookie values pma issued.
 //
 // https tells phpMyAdmin that the browser's side is encrypted. It names its
 // cookie differently then, so this has to match what pmaProxy sends.
 func fetchPMASession(https bool) (string, []*http.Cookie) {
 	client := &http.Client{
 		Timeout:       8 * time.Second,
+		Transport:     newPMATransport(),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1/phpmyadmin/index.php", nil)

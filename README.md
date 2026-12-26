@@ -533,7 +533,7 @@ Ubuntu 24.04, PHP 8.4 and MariaDB 12.3. WordPress had its standard theme and 30 
 | Memory | |
 |---|---|
 | Free at rest, of 961 MB | about 470 MB |
-| hostQ itself | about 21 MB |
+| hostQ itself (v0.23.0, measured on 26 December) | about 32 MB |
 | Lowest free memory in these tests | 268 MB |
 
 No request in this table failed, and nothing ran out of memory. The load came from

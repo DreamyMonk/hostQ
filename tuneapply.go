@@ -248,6 +248,9 @@ func (a *App) phpInUse() []phpUse {
 	for _, v := range fpmVersions() {
 		for _, path := range globServer("/etc/php/" + v + "/fpm/pool.d/*.conf") {
 			base := filepath.Base(path)
+			if base == pmaPoolName {
+				admin[v] = true
+			}
 			if base == "zz-hostq-tuning.conf" || strings.HasPrefix(base, "hostq-") {
 				continue
 			}

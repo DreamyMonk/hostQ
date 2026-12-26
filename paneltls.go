@@ -313,15 +313,14 @@ func (a *App) servePanel(h http.Handler) error {
 	}))
 }
 
-// pmaUpstream is a name no website has, so Nginx answers with its default
-// site, which serves phpMyAdmin.
+// pmaUpstream is the name that phpMyAdmin sees for itself. No website has it.
 const pmaUpstream = "hostq-default.invalid"
 
 // pmaProxy serves phpMyAdmin on the panel's own port. The browser then stays on
 // one address, encrypted, and the sign-in from the Databases page keeps working.
 func (a *App) pmaProxy() http.HandlerFunc {
 	proxy := &httputil.ReverseProxy{
-		Transport: &http.Transport{DisableCompression: true, ResponseHeaderTimeout: 10 * time.Minute},
+		Transport: newPMATransport(),
 		Director: func(r *http.Request) {
 			proto := "http"
 			if isHTTPS(r) {
@@ -341,7 +340,7 @@ func (a *App) pmaProxy() http.HandlerFunc {
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
-			http.Error(w, "phpMyAdmin did not answer. Check that Nginx and PHP are running on the Services page.", http.StatusBadGateway)
+			http.Error(w, "phpMyAdmin did not answer. Check on the Services page that it is installed and that PHP is running.", http.StatusBadGateway)
 		},
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -349,10 +348,7 @@ func (a *App) pmaProxy() http.HandlerFunc {
 			http.Redirect(w, r, "/phpmyadmin/", http.StatusFound)
 			return
 		}
-		if !pathTaken(pmaDefaultLink) {
-			// phpMyAdmin was installed after the panel started.
-			_ = a.ensurePMADefaultVhost()
-		}
+		a.readyPMA()
 		// phpMyAdmin sends its own rules; both sets together would block it.
 		w.Header().Del("Content-Security-Policy")
 		w.Header().Del("X-Frame-Options")

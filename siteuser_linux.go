@@ -386,3 +386,11 @@ func shutFolder(top string) bool {
 	}
 	return false
 }
+
+// groupOf tells the group of a file.
+func groupOf(info os.FileInfo) int {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return int(st.Gid)
+	}
+	return -1
+}

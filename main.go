@@ -289,8 +289,7 @@ func main() {
 	mux.HandleFunc("/updates", app.requireAuth(app.panelUpdates))
 	mux.HandleFunc("/api/update", app.requireAuth(app.apiUpdate))
 	mux.HandleFunc("/pma-login", app.requireAuth(app.pmaLogin))
-	// Under the panel's hostname Nginx serves phpMyAdmin; on the direct port the
-	// panel passes it on, for signed-in administrators only.
+	// The panel serves phpMyAdmin itself, for people who are signed in only.
 	app.pma = app.pmaProxy()
 	mux.HandleFunc("/phpmyadmin", app.requireAuth(app.pma))
 	mux.HandleFunc("/phpmyadmin/", app.requireAuth(app.pma))
@@ -301,14 +300,14 @@ func main() {
 	})
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 
-	// Best-effort: write the pma snippet + default vhost if missing. If
+	// Best-effort: set up phpMyAdmin's own user, its PHP and the default vhost. If
 	// PHP-FPM or phpMyAdmin aren't on the box yet this no-ops with an err
 	// the operator can re-trigger from the panel later. We deliberately do
 	// not fail the panel boot on this.
 	if err := app.ensurePMADefaultVhost(); err != nil {
 		log.Printf("pma setup skipped: %v", err)
 	} else {
-		log.Printf("pma setup verified: snippet + default vhost in place")
+		log.Printf("pma setup verified: own user + default vhost in place")
 	}
 
 	// Best-effort: reconcile the phpMyAdmin control user + configuration

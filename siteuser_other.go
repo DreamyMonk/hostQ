@@ -39,6 +39,7 @@ func lookupRunner(string) (siteRunner, bool)  { return siteRunner{}, false }
 func chownTree(string, siteRunner) error      { return errNoWebUser }
 func giveToSite(string) error                 { return nil }
 func runnerName(string) string                { return "" }
+func groupOf(os.FileInfo) int                 { return -1 }
 func folderRunsAs(string, string) bool        { return true }
 func shutFolder(string) bool                  { return true }
 func chownToRunner(string, string)            {}
