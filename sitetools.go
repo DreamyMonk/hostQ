@@ -193,10 +193,13 @@ func (a *App) phpTool(r *http.Request, site Site, customer bool, action string) 
 			for _, k := range managedPHPKeys {
 				v := strings.TrimSpace(r.FormValue("php_" + k.Key))
 				if v != was[k.Key] || strings.ContainsAny(v, "\r\n") {
-					if err = checkPHPValue(k.Key, v); err != nil && (customer || strings.ContainsAny(v, "\r\n")) {
+					check := adminPHPValue
+					if customer {
+						check = checkPHPValue
+					}
+					if err = check(k.Key, v); err != nil {
 						return
 					}
-					err = nil
 				}
 				form[k.Key] = v
 			}

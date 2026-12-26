@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -364,6 +365,74 @@ func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 		return fmt.Errorf("the database was not restored: %w", commandError(out, err))
 	}
 	return nil
+}
+
+// notInBackup names the files that came after the backup. A restore leaves them:
+// they can be new pictures or orders, but also what an attacker put there, so the
+// administrator has to know of them.
+func (a *App) notInBackup(site Site, archivePath string) string {
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return ""
+	}
+	defer zr.Close()
+	base := site.Root
+	if readManifest(zr.File)["webFolder"] != "" {
+		base = filepath.Dir(site.Root)
+	}
+	if !a.inWebRoot(base) || !a.staysInWebRoot(base) {
+		return ""
+	}
+	known := map[string]bool{}
+	for _, f := range zr.File {
+		known[strings.TrimSuffix(f.Name, "/")] = true
+	}
+	dir, err := openSafeDir(base)
+	if err != nil {
+		return ""
+	}
+	code, other, count := []string{}, []string{}, 0
+	newFiles(dir, "files", known, func(name string) {
+		count++
+		name = strconv.Quote(tailCut(strings.TrimPrefix(name, "files/"), 80))
+		if strings.Contains(strings.ToLower(name), ".ph") { // these can run
+			if len(code) < 3 {
+				code = append(code, name)
+			}
+		} else if len(other) < 3 {
+			other = append(other, name)
+		}
+	})
+	if count == 0 {
+		return ""
+	}
+	names := append(code, other...)
+	if len(names) > 3 {
+		names = names[:3]
+	}
+	return ". " + plural(count, "file") + " not in this backup stayed in place, for example " + strings.Join(names, ", ") + ". If the website was hacked, check them"
+}
+
+func newFiles(dir *safeDir, prefix string, known map[string]bool, found func(string)) {
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil || strings.Count(prefix, "/") > maxDepth {
+		return
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		full := prefix + "/" + name
+		info, err := os.Lstat(filepath.Join(dir.Path, name))
+		switch {
+		case err != nil || name == webpFolder:
+		case info.IsDir():
+			if sub, err := dir.Child(name); err == nil {
+				newFiles(sub, full, known, found)
+			}
+		case !known[full]:
+			found(full)
+		}
+	}
 }
 
 func (a *App) restoreFiles(files []*zip.File, base string) error {

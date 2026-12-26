@@ -144,6 +144,9 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("backup.restore", "failure", site.Domain+"/"+mode)
 		} else {
 			output = "Restore complete: " + mode
+			if mode != "database" {
+				output += a.notInBackup(site, a.backupPath(site.Domain, name))
+			}
 			a.audit("backup.restore", "success", site.Domain+"/"+mode)
 		}
 	}

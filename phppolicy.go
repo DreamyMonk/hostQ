@@ -356,7 +356,21 @@ var customerPHPLimit = map[string]int{
 	"max_execution_time": 600, "max_input_time": 600, "max_input_vars": 20000,
 }
 
-var timezoneRe = regexp.MustCompile(`^[A-Za-z]{2,20}(/[A-Za-z_+-]{1,30}){0,2}$`)
+var timezoneRe = regexp.MustCompile(`^[A-Za-z]{2,20}(/[A-Za-z0-9_+-]{1,30}){0,2}$`)
+
+var phpNumberRe = regexp.MustCompile(`^(?:-1|[0-9]{1,10}[KMGkmg]?)$`)
+
+// adminPHPValue lets the administrator go beyond the limits of a customer, but
+// PHP would ignore a value that makes no sense, and nobody would notice.
+func adminPHPValue(key, value string) error {
+	if _, numeric := customerPHPLimit[key]; numeric && value != "" {
+		if !phpNumberRe.MatchString(value) {
+			return errors.New(key + " is a number, or a size such as 256M, without spaces")
+		}
+		return nil
+	}
+	return checkPHPValue(key, value)
+}
 
 // checkPHPValue checks one value typed by a customer. It ends up in the Nginx
 // configuration, so nothing but plain numbers and words gets through.

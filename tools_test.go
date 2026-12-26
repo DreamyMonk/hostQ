@@ -298,7 +298,7 @@ func TestPHPPolicy(t *testing.T) {
 }
 
 func TestCustomerPHPValues(t *testing.T) {
-	for _, ok := range [][2]string{{"memory_limit", "256M"}, {"memory_limit", ""}, {"date.timezone", "Europe/Berlin"}, {"date.timezone", "UTC"}, {"max_execution_time", "300"}, {"display_errors", "Off"}} {
+	for _, ok := range [][2]string{{"memory_limit", "256M"}, {"memory_limit", ""}, {"date.timezone", "Europe/Berlin"}, {"date.timezone", "UTC"}, {"date.timezone", "Etc/GMT+5"}, {"max_execution_time", "300"}, {"display_errors", "Off"}} {
 		if err := checkPHPValue(ok[0], ok[1]); err != nil {
 			t.Errorf("%v: %v", ok, err)
 		}
@@ -306,6 +306,19 @@ func TestCustomerPHPValues(t *testing.T) {
 	for _, bad := range [][2]string{{"memory_limit", "4G"}, {"memory_limit", "-1"}, {"memory_limit", "1M\nopen_basedir=/"}, {"date.timezone", `UTC";}`}, {"date.timezone", "UTC\nx=1"}, {"max_execution_time", "0"},
 		{"max_execution_time", "99999"}, {"max_execution_time", "5;"}, {"display_errors", "$x"}, {"open_basedir", "/"}, {"auto_prepend_file", "/x"}} {
 		if checkPHPValue(bad[0], bad[1]) == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+}
+
+func TestAdminPHPValues(t *testing.T) {
+	for _, ok := range [][2]string{{"memory_limit", "4G"}, {"memory_limit", "-1"}, {"max_execution_time", "0"}, {"display_errors", "On"}, {"upload_max_filesize", ""}} {
+		if err := adminPHPValue(ok[0], ok[1]); err != nil {
+			t.Errorf("%v: %v", ok, err)
+		}
+	}
+	for _, bad := range [][2]string{{"memory_limit", "256 m"}, {"memory_limit", "1M\nopen_basedir=/"}, {"date.timezone", "$x"}, {"display_errors", "maybe"}, {"max_input_vars", "many"}} {
+		if adminPHPValue(bad[0], bad[1]) == nil {
 			t.Errorf("accepted %q", bad)
 		}
 	}

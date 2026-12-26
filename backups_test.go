@@ -66,6 +66,14 @@ func TestBackupAndRestore(t *testing.T) {
 			t.Errorf("link came back as %q %v", to, err)
 		}
 	}
+	if said := a.notInBackup(site, archive); said != "" {
+		t.Errorf("nothing was new, but it says %q", said)
+	}
+	put(t, filepath.Join(app, "a-photo.jpg"), "new")
+	put(t, filepath.Join(app, "public", "zz", "shell.php"), "new")
+	if said := a.notInBackup(site, archive); !strings.HasPrefix(said, ". 2 files not in this backup") || !strings.Contains(said, `example "public/zz/shell.php", "a-photo.jpg"`) {
+		t.Errorf("it says %q", said)
+	}
 	if a.restoreBackup(site, archive, "database") == nil {
 		t.Error("restoring a database that is not there reported success")
 	}

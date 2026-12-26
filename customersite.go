@@ -397,7 +397,11 @@ func (a *App) customerToolPost(c Customer, site Site, path, action string, form 
 		msg, err = a.customerScan(site, action, form.Get("rel"))
 		return "security", msg, err, true
 	case path == "/backups" && action == "restore":
-		return "backups", "The files of the backup are back.", a.customerRestore(site, form.Get("name")), true
+		err, more := a.customerRestore(site, form.Get("name")), ""
+		if path, e := a.customerBackup(site, form.Get("name")); err == nil && e == nil {
+			more = a.notInBackup(site, path)
+		}
+		return "backups", "The files of the backup are back" + more + ".", err, true
 	}
 	return "", "", nil, false
 }
