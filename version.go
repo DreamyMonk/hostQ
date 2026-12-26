@@ -1,29 +1,6 @@
 package main
 
-import (
-	"regexp"
-	"strconv"
-)
-
 // panelVersion is the release this source belongs to. Raise it together with
-// the tag. hostq-update also sets it at build time from the tag it installs.
+// the tag. hostq-update reads it here, and sets it at build time from the tag
+// that it installs, so its name and this file must stay.
 var panelVersion = "v0.25.0"
-
-var releaseTagRe = regexp.MustCompile(`^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$`)
-
-// newerVersion reports whether release a is newer than b. Anything that is not
-// a plain vX.Y.Z release never counts as newer.
-func newerVersion(a, b string) bool {
-	x, y := releaseTagRe.FindStringSubmatch(a), releaseTagRe.FindStringSubmatch(b)
-	if x == nil || y == nil {
-		return false
-	}
-	for i := 1; i <= 3; i++ {
-		m, _ := strconv.Atoi(x[i])
-		n, _ := strconv.Atoi(y[i])
-		if m != n {
-			return m > n
-		}
-	}
-	return false
-}

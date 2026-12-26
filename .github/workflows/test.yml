@@ -40,14 +40,15 @@ jobs:
         if: matrix.go == 'latest'
         shell: bash
         run: |
-          test -z "$(gofmt -l *.go scripts)" || { gofmt -l *.go scripts; exit 1; }
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
           go vet ./...
-          GOOS=windows go vet .
+          GOOS=windows go vet ./...
           for f in install.sh scripts/*.sh; do bash -n "$f"; done
       - name: Test
         run: |
-          go test ./scripts/...
-          go test -c -o /tmp/hostq.test .
+          go test $(go list ./... | grep -v 'internal/panel$')
+          go test -c -o /tmp/hostq.test ./internal/panel
+          cd internal/panel
           setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp /tmp/hostq.test -test.timeout 10m
 
   holes:
