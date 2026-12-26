@@ -346,6 +346,7 @@ func main() {
 	ensureRealIP()
 	ensureStaticZip()
 	ensureLoginLimit()
+	app.ensureFilter()
 	app.closeServerFiles()
 	if err := shortName("/usr/local/bin/hostq-panel", "/usr/local/bin/hostq"); err != nil {
 		log.Printf("the command hostq: %v", err)
@@ -353,6 +354,7 @@ func main() {
 
 	go app.runMetrics()
 	go app.watchAttacks()
+	go app.watchFilter()
 	go app.keepLocked()
 	go app.watchSiteRedis()
 	go func() {

@@ -246,6 +246,8 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		} else if a.lockedForUpdate(w, r) {
 			return
+		} else {
+			knowAdmin(clientIP(r), time.Now())
 		}
 		if r.Method == http.MethodPost {
 			// Counted, so that an update cannot interrupt it.

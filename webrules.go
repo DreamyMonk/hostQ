@@ -32,6 +32,7 @@ type WebRules struct {
 	NoXMLRPC   bool          `json:"no_xmlrpc,omitempty"`
 	UploadPHP  bool          `json:"upload_php,omitempty"`  // programs in the folder for uploads work
 	FreeLogins bool          `json:"free_logins,omitempty"` // no limit for logins
+	Filter     bool          `json:"filter,omitempty"`      // the basic attack filter
 	// Rules is the customer's own text; see nginxrules.go.
 	Rules string `json:"rules,omitempty"`
 }
@@ -269,6 +270,10 @@ func (a *App) webTool(r *http.Request, site Site, customer bool, action string) 
 			err = errors.New("the website is not available")
 			return
 		}
+		if action == "web-unblock" {
+			res.msg, err = strings.TrimSuffix(r.FormValue("addr"), "/32")+" is no longer blocked.", a.unblock(site, r.FormValue("addr"))
+			return
+		}
 		old := a.loadWebRules(site.Domain)
 		next := old
 		if res.msg, err = changeWebRules(&next, r, action); err != nil {
@@ -306,6 +311,14 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 	from, to := strings.TrimSpace(r.FormValue("from")), strings.TrimSpace(r.FormValue("to"))
 	list := []WebRedirect{}
 	switch action {
+	case "web-filter-on", "web-filter-off":
+		if rules.Filter = action == "web-filter-on"; !rules.Filter {
+			return "The attack filter is off.", nil
+		}
+		if !fileExists(filterPath) {
+			return "", errors.New("the web server of this server does not support the attack filter")
+		}
+		return "The attack filter is on.", nil
 	case "web-redirect-add":
 		if strings.HasPrefix(to, "http") && strings.Count(to, "/") == 2 {
 			to += "/"
@@ -365,6 +378,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 func (a *App) webTab(r *http.Request, site Site, data map[string]any) {
 	data["Web"], data["ApacheOK"] = a.loadWebRules(site.Domain), apacheInstalled()
 	data["Guard"] = a.guardUse(site)
+	data["Filter"] = a.filterView(site.Domain, a.loadWebRules(site.Domain))
 	if c, ok := customerOf(r); ok {
 		data["MaySwitch"] = c.Apache
 	}

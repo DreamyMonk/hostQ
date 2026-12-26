@@ -50,6 +50,7 @@ var activityWords = map[string]string{
 	"backup.offsite":          "Off-site copy of a backup",
 	"backup.restore":          "Backup restored",
 	"cloudflare.attack-end":   "Under Attack mode ended",
+	"filter.block":            "The attack filter blocked a visitor",
 	"cron.create":             "New scheduled task",
 	"cron.delete":             "Scheduled task deleted",
 	"customer.2fa-off":        "Two-step login of a customer turned off",
@@ -147,7 +148,7 @@ func newsworthy(code string, bad bool) bool {
 	if bad {
 		return true
 	}
-	for _, p := range []string{"server.repair", "customer.site-create", "backup.offsite", "cloudflare.attack-end", "site.rules"} {
+	for _, p := range []string{"server.repair", "customer.site-create", "backup.offsite", "cloudflare.attack-end", "filter.block", "site.rules"} {
 		if code == p {
 			return true
 		}

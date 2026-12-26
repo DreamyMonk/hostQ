@@ -1045,7 +1045,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	accessLog := a.keepSession() + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	accessLog += dotRule
 	web := a.loadWebRules(domain)
-	accessLog += guardRules(m, web, extra+own)
+	accessLog += guardRules(m, web, extra+own) + filterLines(web, extra+own)
 	if m.User != "" {
 		// Nginx can read every website. A link that this website makes to a file
 		// of another one must therefore not work.

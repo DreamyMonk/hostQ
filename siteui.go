@@ -299,6 +299,7 @@ function iniMode(m){
   <div class="field" style="margin-top:14px"><label for="wr-ips">Blocked visitors</label><textarea class="input mono" id="wr-ips" name="blocked" rows="3" spellcheck="false" placeholder="203.0.113.7">{{range .Web.Blocked}}{{.}}
 {{end}}</textarea><p class="muted" style="margin:6px 0 0">One address or range in each line.{{if .YourIP}} Your own address is <span class="mono">{{.YourIP}}</span>: do not block it.{{end}}</p></div>
   <button class="btn primary" name="action" value="web-save">{{icon "check"}} Save</button></div></form>
+{{template "filtercard" .}}
 {{template "guardcard" .}}
 <div class="card"><h3>Your own Nginx rules</h3>
   {{if eq .Site.Backend "apache"}}<p class="muted">This website runs on Apache, so these rules rest. Use an <span class="mono">.htaccess</span> file instead.</p>{{end}}

@@ -323,6 +323,9 @@ func (a *App) tellNews(now time.Time) error {
 	for k, p := range a.backupProblems(now) {
 		found[k] = p
 	}
+	for k, p := range attackProblems() {
+		found[k] = p
+	}
 	s.Sent = recent(s.Sent, now)
 	news := s.follow(found, known, heal.List, now)
 	if !news.empty() && len(s.Sent) >= alertMax {
