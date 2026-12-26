@@ -48,6 +48,9 @@ Fixes go into the newest release only. There is no bug bounty.
   down, and new websites cannot start programs on the server. **Lock code** also stops
   a WordPress website from changing its own code. None of this protects the database
   of a website that somebody has taken over.
+- The **attack filter** can be turned on for each website. It is a basic list of what only
+  attackers send, with limits, and not a full web application firewall. Before it blocks an
+  address it asks DNS whether that belongs to a search engine.
 
 ## Signing in
 

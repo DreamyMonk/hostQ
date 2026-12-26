@@ -182,6 +182,7 @@ func adminNav(updates, bad int) []NavGroup {
 			{Key: "secsetup", Name: "Security setup", Icon: "check", Href: "/security-setup"},
 			{Key: "secupdates", Name: "Security Updates", Icon: "shield", Href: "/security-updates", Count: bad, Bad: true},
 			{Key: "firewall", Name: "Firewall", Icon: "sliders", Href: "/firewall"},
+			{Key: "attacks", Name: "Attacks", Icon: "alert", Href: "/attacks"},
 			{Key: "audit", Name: "Activity Log", Icon: "activity", Href: "/audit"},
 		}},
 		{"hostQ", []NavItem{

@@ -7,7 +7,7 @@ import (
 
 // panelVersion is the release this source belongs to. Raise it together with
 // the tag. hostq-update also sets it at build time from the tag it installs.
-var panelVersion = "v0.24.0"
+var panelVersion = "v0.25.0"
 
 var releaseTagRe = regexp.MustCompile(`^v(\d{1,6})\.(\d{1,6})\.(\d{1,6})$`)
 

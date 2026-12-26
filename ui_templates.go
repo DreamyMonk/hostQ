@@ -145,6 +145,7 @@ const layoutTemplate = styleTemplates + `
       {{else if eq .View "cron"}}{{template "cron" .}}
       {{else if eq .View "account"}}{{template "account" .}}
       {{else if eq .View "audit"}}{{template "audit" .}}
+      {{else if eq .View "attacks"}}{{template "attacks" .}}
       {{else if eq .View "redis"}}{{template "redis" .}}
       {{else if eq .View "firewall"}}{{template "firewall" .}}
       {{else if eq .View "monitoring"}}{{template "monitoring" .}}

@@ -138,3 +138,11 @@ func TestSecuritySteps(t *testing.T) {
 		t.Errorf("%d slides", n)
 	}
 }
+
+func TestSlidesHavePictures(t *testing.T) {
+	for _, s := range newsSlides {
+		if toolIcons[s.Icon] == "" && brandIcons[s.Icon] == "" {
+			t.Errorf("%s: no picture %q", s.Title, s.Icon)
+		}
+	}
+}

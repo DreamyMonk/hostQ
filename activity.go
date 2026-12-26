@@ -50,6 +50,8 @@ var activityWords = map[string]string{
 	"backup.offsite":          "Off-site copy of a backup",
 	"backup.restore":          "Backup restored",
 	"cloudflare.attack-end":   "Under Attack mode ended",
+	"filter.all":              "Attack filter on for all websites",
+	"filter.unblock":          "Address unblocked",
 	"filter.block":            "The attack filter blocked a visitor",
 	"filter.wave":             "Very many visitors: new ones are checked",
 	"filter.wave-end":         "Visitors are no longer checked",

@@ -30,7 +30,7 @@ administrator and as customer. Nothing to install, and nothing you press changes
 
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.24.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.25.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -65,6 +65,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
+| Attack filter | Refuses harmful requests, blocks addresses that keep trying, and checks new visitors when a website gets too many at once. Off until you turn it on |
 | Security setup | Nine steps with what is already done on your server |
 | Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk. If the panel itself freezes, systemd starts it again after five minutes |
 | Alerts | A message by Telegram or email when something needs you. Off until you set it up |
@@ -390,7 +391,29 @@ hostQ starts the automatic updates of WordPress twice a day. A plugin that saves
 another folder of its own cannot do that while the code is locked: unlock it if
 something stops working.
 
-**What this cannot do:** a website has to read its own database, so somebody who takes
+### Attack filter
+
+Off until you turn it on: **Attacks > Turn on for all websites**, or for one website on its
+**Web server** page. It has three parts:
+
+- **Harmful requests** that only attackers send are refused, such as `/.env` or database
+  commands in an address. Who opens far too many pages is slowed down.
+- **Blocking**: after ten such requests in ten minutes, an address is blocked for an hour,
+  and for a day if it goes on. Your own address, Cloudflare, Google and Bing are never
+  blocked. To know Google and Bing, hostQ asks the name service (DNS) about an address
+  before it blocks it. Nothing else leaves your server.
+- **Too many visitors at once**: when a website cannot keep up, new visitors see a check
+  for about a second, which needs JavaScript and cookies. Stored pages stay open to
+  everybody, and payment services and apps get in with a limit. It ends by itself after ten
+  calm minutes. Websites that run on Apache do not have this part.
+
+The page **Attacks** shows all websites together, and lets you unblock an address.
+
+It is a basic protection. It does not see what is sent in forms, an attack program that
+works like a browser can pass the check, and an attack that fills the line of your server
+has to be stopped by Cloudflare or your hosting company.
+
+**What none of this can do:** a website has to read its own database, so somebody who takes
 it over can read that data too. Blocking programs is one more hurdle, not a wall. Keep
 WordPress and its plugins up to date, use strong passwords, and keep backups outside
 the server.
