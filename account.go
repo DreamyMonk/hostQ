@@ -334,29 +334,3 @@ func (a *App) accountAction(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, "/account?output="+queryEscape(output), http.StatusSeeOther)
 }
-
-func (a *App) auditLog(w http.ResponseWriter, r *http.Request) {
-	data, _ := os.ReadFile(filepath.Join(a.cfg.DataDir, "audit.log"))
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	entries := []AuditEntry{}
-	// Read latest 200 entries, newest first
-	start := 0
-	if len(lines) > 200 {
-		start = len(lines) - 200
-	}
-	for i := len(lines) - 1; i >= start; i-- {
-		line := strings.TrimSpace(lines[i])
-		if line == "" {
-			continue
-		}
-		var row map[string]string
-		if err := json.Unmarshal([]byte(line), &row); err != nil {
-			continue
-		}
-		entries = append(entries, AuditEntry{
-			Timestamp: row["ts"], Action: row["action"],
-			Status: row["status"], Target: row["target"],
-		})
-	}
-	a.render(w, "audit", map[string]any{"Title": "Activity Log", "Entries": entries})
-}

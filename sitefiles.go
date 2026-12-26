@@ -240,7 +240,7 @@ func webCommand(timeout time.Duration, dir, name string, args ...string) (cmd *e
 	home := webHome(runnerName(dir))
 	cmd.Env = []string{
 		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		"HOME=" + home, "LANG=C.UTF-8",
+		"HOME=" + home, "LANG=C.UTF-8", "TMPDIR=" + diskTemp,
 		"WP_CLI_CACHE_DIR=" + home + "/wp-cli",
 		"WP_CLI_DISABLE_AUTO_CHECK_UPDATE=1",
 		"COMPOSER_HOME=" + home + "/composer", "COMPOSER_NO_INTERACTION=1",

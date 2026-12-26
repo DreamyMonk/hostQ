@@ -31,13 +31,7 @@ document.getElementById('diag-copy').addEventListener('click',function(){
   function v(id){ return document.getElementById(id).value.trim(); }
   var fence=String.fromCharCode(96,96,96);
   var all='**What I did**\n'+(v('rp-did')||'(not filled in)')+'\n\n**What happened**\n'+(v('rp-got')||'(not filled in)')+'\n\n**Report from hostQ**\n'+fence+'text\n'+v('diag')+'\n'+fence+'\n';
-  function done(){ toast('Report copied. Now paste it on GitHub.','ok'); }
-  function old(){
-    var t=document.createElement('textarea'); t.value=all; document.body.appendChild(t); t.select();
-    var ok=document.execCommand('copy'); t.remove();
-    if(ok) done(); else toast('Your browser did not allow copying. Mark the text and press Ctrl C.','bad');
-  }
-  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(all).then(done,old); else old();
+  hqCopy(all,function(){ toast('Report copied. Now paste it on GitHub.','ok'); });
 });
 </script>
 {{end}}

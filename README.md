@@ -25,9 +25,12 @@ find and fix the usual WordPress and PHP problems.
 anybody, and does not look for updates unless you ask it to. The details are in
 [SECURITY.md](SECURITY.md).
 
+**[Look around in the demo](https://dreamymonk.github.io/hostQ/)**: recorded pages of the real panel, as
+administrator and as customer. Nothing to install, and nothing you press changes anything.
+
 It does not do email hosting, billing, Docker, Node.js apps or several servers.
 
-**Current release:** `v0.23.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.24.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -60,6 +63,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 |---|---|
 | Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
+| Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Security setup | Nine steps with what is already done on your server |
 | Server Doctor | Repairs the server by itself, asks first, or is off: crashed services, a mistake in the settings of one website, a full disk. If the panel itself freezes, systemd starts it again after five minutes |
@@ -89,9 +93,10 @@ A **fresh** VPS with root access, 1 vCPU, 1 GB RAM and 10 GB disk or more.
 | **Ubuntu 26.04 LTS** | Supported, new in v0.15.1 | 8.2, 8.3, 8.4, 8.5 |
 | **Ubuntu 24.04 LTS** | Supported, recommended | 8.2, 8.3, 8.4, 8.5 |
 | **Ubuntu 22.04 LTS** | Supported | 8.2, 8.3, 8.4, 8.5 |
+| **Debian 13** | Supported, new in v0.24.0 | 8.2, 8.3, 8.4, 8.5 |
 | **Debian 12** | Supported | 8.2, 8.3, 8.4, 8.5 |
 
-Other releases, including Debian 13, have not been tested.
+Other releases have not been tested.
 
 ## Install
 
@@ -624,6 +629,9 @@ go test ./...
 GOOS=linux go build .
 ```
 
+GitHub runs these for every change, and installs hostQ on fresh systems
+(`.github/workflows/test.yml`).
+
 The panel is one flat Go package, with files grouped by feature:
 
 | Area | Files |
@@ -631,7 +639,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
 | Customers | `customers.go`, `customers_ui.go`, `customertools.go`, `customersite.go`, `limits.go` |
 | Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `wpcron.go`, `webp.go`, `brandicons.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `guard.go`, `codelock.go`, `assets/hostq-lock.php`, `cachefill.go`, `smartcache.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
+| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `guard.go`, `codelock.go`, `assets/hostq-lock.php`, `cachefill.go`, `smartcache.go`, `siteredis.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
 | Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
 | SFTP and FTP | `fileusers.go`, `fileusers_ui.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `cloudflare_ui.go`, `realip.go` |
@@ -641,11 +649,12 @@ The panel is one flat Go package, with files grouped by feature:
 | Backups | `backups.go`, `sitebackup.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
 | Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
 | Server | `services.go`, `packages.go`, `redis.go`, `serverinfo.go`, `stats*.go`, `metrics.go`, `sitelogs.go`, `diagnostics.go`, `diagnostics_ui.go`, `crashes.go` |
-| Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
+| Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `home_ui.go`, `activity.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
 | Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
 | What's new, Security setup | `welcome.go`, `welcome_ui.go` |
-| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh` |
+| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh`, `scripts/check-install.sh` (checks a fresh install) |
+| Demo | `scripts/demo/` (records the pages of a running panel as plain files) |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 

@@ -58,7 +58,8 @@ func TestCustomerNeverReachesAdminHandlers(t *testing.T) {
 			t.Errorf("%s does not go through requireAuth", m[1])
 		}
 	}
-	allowed := map[string]bool{"/": true, "/account": true}
+	// /api/activity: see TestCustomerSeesOnlyOwnActivity.
+	allowed := map[string]bool{"/": true, "/account": true, "/api/activity": true}
 	for _, m := range routes {
 		path := m[1]
 		w, admin := ask(a, cookie, "GET", path, nil)

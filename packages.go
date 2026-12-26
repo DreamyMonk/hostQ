@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -237,6 +238,10 @@ func (a *App) packagesAction(w http.ResponseWriter, r *http.Request) {
 			a.cache.invalidate("services", "php")
 		}
 	case "uninstall":
+		if used := len(siteRedisUsers()); id == "redis" && used > 0 {
+			output = fmt.Sprintf("Redis was not removed: %d websites have their own. Turn it off on their page Caching first.", used)
+			break
+		}
 		out, err := aptRemove(def.Apt)
 		if err != nil {
 			output = "Uninstall failed: " + tail(string(out), 240)

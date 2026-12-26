@@ -74,7 +74,11 @@ func TestBackupAndRestore(t *testing.T) {
 func TestRestoreRefusesUnsafeNames(t *testing.T) {
 	a := siteTestApp(t)
 	site := Site{Domain: "one.com", Root: filepath.Join(a.cfg.WebRoot, "one.com", "htdocs")}
-	for _, name := range []string{"files/../../evil.php", "files/a/../../../evil.php", `files/..\evil.php`, "files//evil.php"} {
+	names := []string{"files/../../evil.php", "files/a/../../../evil.php", "files//evil.php"}
+	if os.PathSeparator == '\\' { // an ordinary character elsewhere
+		names = append(names, `files/..\evil.php`)
+	}
+	for _, name := range names {
 		archive := filepath.Join(t.TempDir(), "b.zip")
 		f, err := os.Create(archive)
 		if err != nil {

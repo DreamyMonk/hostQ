@@ -307,7 +307,7 @@ func (a *App) currentPlan() (TunePlan, error) {
 	if mem < 200 {
 		return TunePlan{}, errors.New("the size of this server's memory could not be read")
 	}
-	in := tuneInput{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis(), Apache: hasApache()}
+	in := tuneInput{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive("redis-server") || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])

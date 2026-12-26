@@ -75,13 +75,6 @@ type SystemStats struct {
 	CPUCount    int
 }
 
-type AuditEntry struct {
-	Timestamp string
-	Action    string
-	Status    string
-	Target    string
-}
-
 type DatabaseInfo struct {
 	Name  string
 	Users []DBUser

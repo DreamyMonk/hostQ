@@ -22,7 +22,20 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 	sites := a.listSites()
 	services := a.listServices()
 	trouble, repaired := a.serverTrouble(time.Now())
+	offline, ip := 0, ""
+	for _, s := range sites {
+		if !s.Enabled {
+			offline++
+		}
+	}
+	if ips := publicIPs(); len(ips) > 0 {
+		ip = ips[0]
+	}
+	osName, _ := os.ReadFile("/etc/os-release")
 	a.render(w, "dashboard", map[string]any{
+		"IP":       ip,
+		"OS":       parseOSName(string(osName)),
+		"Offline":  offline,
 		"Trouble":  trouble,
 		"Repaired": repaired,
 		"Title":    "Home",
@@ -282,6 +295,12 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["LaravelOnSite"], data["Blank"] = siteLaravel, siteIsBlank(site.Root)
 		health := a.siteHealth(site)
 		data["Health"], data["Summary"] = health, a.summary(site, health)
+		if ips := publicIPs(); len(ips) > 0 {
+			data["IP"] = ips[0]
+		}
+		if names, err := databaseNames(); err == nil {
+			data["DBNames"] = a.databasesOf(site, names)
+		}
 	}
 	switch tab {
 	case "database":
@@ -342,7 +361,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	case "cache":
 		data["Smart"] = a.smartUse(site)
 		data["WebP"], data["WebPCF"] = a.webpUse(site.Domain), a.loadCF(site.Domain).On()
-		data["RedisStats"] = a.redisStats()
+		data["Redis"] = a.redisUse(site)
 		data["FastCGICacheDir"] = "/var/cache/nginx/hostq-fastcgi"
 	case "domains":
 		data["Aliases"] = a.loadAliases(site.Domain)
@@ -768,7 +787,7 @@ func (a *App) listSites() []Site {
 		kept, _ := a.loadSiteMeta(domain)
 		sites = append(sites, Site{
 			CacheMin: kept.cacheMinutes(),
-			Domain: domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
+			Domain:   domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
 			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n"),
 			SSL:     strings.Contains(text, "ssl_certificate") && (a.certExists(domain) || ownCertificate(text) != nil),
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),

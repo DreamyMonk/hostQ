@@ -147,23 +147,26 @@ const monitorTemplates = `
 {{end}}
 
 {{define "graphs"}}
-<div class="viz" id="viz" data-domain="{{.Domain}}">
+<div class="viz{{if .Home}} home{{end}}" id="viz" data-domain="{{.Domain}}"{{if .Home}} data-memory="{{.Memory}}"{{end}}>
   <div class="toolbar">
+    {{if .Home}}<span class="muted">Load {{.Load}} on {{.Cores}} core{{if ne .Cores 1}}s{{end}}</span><a href="/monitoring">All graphs</a>{{end}}
     <div class="viz-range" role="group" aria-label="Time range">
-      <button class="btn" type="button" data-range="1h" aria-pressed="true">Last hour</button>
+      <button class="btn" type="button" data-range="1h" aria-pressed="true">1 hour</button>
       <button class="btn" type="button" data-range="24h" aria-pressed="false">24 hours</button>
       <button class="btn" type="button" data-range="7d" aria-pressed="false">7 days</button>
-      <button class="btn" type="button" data-range="30d" aria-pressed="false">30 days</button>
+      {{if not .Home}}<button class="btn" type="button" data-range="30d" aria-pressed="false">30 days</button>{{end}}
     </div>
-    <span class="muted" id="viz-state" role="status">Loading…</span>
+    <span class="muted" id="viz-state" role="status"{{if .Home}} hidden{{end}}>Loading…</span>
   </div>
   <div class="viz-grid" id="viz-grid"></div>
 </div>
 <style>
 .viz{--s1:#257de0;--s2:#f47230;--grid:var(--card-line)}
 [data-theme="dark"] .viz{--s1:#338ced;--s2:#e76624}
-.viz-range{display:flex;gap:6px;flex-wrap:wrap}
-.viz-range .btn[aria-pressed="true"]{border-color:var(--s1);box-shadow:inset 0 0 0 1px var(--s1);font-weight:700}
+.viz-range{display:flex;padding:3px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--card-line)}
+.viz-range .btn{min-height:28px;padding:0 12px;border:0;box-shadow:none;background:none;color:var(--ink-muted);font-size:13px;border-radius:5px}
+.viz-range .btn:hover{color:var(--ink)}
+.viz-range .btn[aria-pressed="true"]{background:var(--card);color:var(--link);box-shadow:0 1px 2px rgba(18,32,51,.16)}
 .viz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
 @media(max-width:900px){.viz-grid{grid-template-columns:minmax(0,1fr)}}
 .viz-grid .card{margin:0;position:relative}
@@ -172,7 +175,7 @@ const monitorTemplates = `
 .viz-now small{font-size:12px;font-weight:400;color:var(--ink-muted);margin-left:6px}
 .viz-key{display:flex;gap:14px;color:var(--ink-muted);font-size:12px}
 .viz-key i,.viz-tip i{display:inline-block;width:14px;height:0;border-top:2px solid;margin-right:6px;vertical-align:middle}
-.viz svg.plot{display:block;width:100%;height:170px;outline-offset:2px}
+.viz svg.plot{display:block;width:100%;height:auto;outline-offset:2px}
 .viz .plot text{fill:var(--ink-muted);font-size:11px}
 .viz-tip{position:absolute;pointer-events:none;z-index:5;background:var(--card);border:1px solid var(--card-line-2);border-radius:4px;box-shadow:var(--shadow-lg);padding:7px 10px;font-size:12px;white-space:nowrap}
 .viz-tip b{font-weight:700;margin-right:6px}
@@ -198,6 +201,8 @@ const monitorTemplates = `
     {t:'Load average (1 minute)',f:num,s:[['Load',V(2)]]},
     {t:'Disk',f:pct,max:100,s:[['Disk',V(3)]]}
   ];
+  var home=root.classList.contains('home');
+  if(home){ defs=defs.slice(0,2); defs[1].sub=root.dataset.memory; }
   function el(tag,attrs,parent,text){ var e=document.createElementNS(NS,tag); for(var k in attrs) e.setAttribute(k,attrs[k]); if(text!==undefined) e.textContent=text; if(parent) parent.appendChild(e); return e; }
   function h(tag,cls,parent,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; if(parent) parent.appendChild(e); return e; }
   function nice(m,bin){
@@ -217,9 +222,9 @@ const monitorTemplates = `
     if(!pts.length){ h('p','muted',c,'No data yet. The first points appear a minute or two after the panel starts.'); return; }
     var now=h('div','viz-now',c), lp=pts[pts.length-1];
     now.appendChild(document.createTextNode(def.s.map(function(s){ return def.f(s[1](lp)); }).join(' / ')));
-    h('small','',now,'latest');
+    h('small','',now,def.sub||(home?'':'latest'));
     if(def.s.length>1){ var k=h('div','viz-key',c); def.s.forEach(function(s,i){ var e=h('span','',k); h('i','',e).style.borderColor='var(--s'+(i+1)+')'; e.appendChild(document.createTextNode(s[0])); }); }
-    var W=Math.max(260,c.clientWidth-32), H=170, L=52, R=10, T=10, B=22, t1=data.now, t0=t1-span[range], max=0;
+    var cs=getComputedStyle(c), W=Math.max(220,c.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)), H=home?128:170, L=home?40:52, R=10, T=10, B=22, t1=data.now, t0=t1-span[range], max=0;
     pts.forEach(function(p){ def.s.forEach(function(s){ max=Math.max(max,s[1](p)||0); }); });
     max=def.max||nice(max,def.bin);
     function X(t){ return L+(Math.max(t0,Math.min(t1,t))-t0)/(t1-t0)*(W-L-R); } function Y(v){ return T+(1-v/max)*(H-T-B); }
@@ -249,6 +254,7 @@ const monitorTemplates = `
     g.addEventListener('pointermove',function(e){ var r=g.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, best=0, bd=1e9; pts.forEach(function(p,i){ var d=Math.abs(X(p.t)-x); if(d<bd){ bd=d; best=i; } }); point(best); });
     g.addEventListener('pointerleave',hide); g.addEventListener('blur',hide);
     g.addEventListener('keydown',function(e){ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault(); point(at<0?pts.length-1:at+(e.key==='ArrowLeft'?-1:1)); } else if(e.key==='Escape') hide(); });
+    if(home) return;
     var det=h('details','',c); h('summary','',det,'Show as table'); det.open=!!def.open;
     function table(){ if(det.querySelector('table')) return; var tb=h('table','',h('div','',det)), hr=h('tr','',h('thead','',tb)); h('th','',hr,'Time'); def.s.forEach(function(s){ h('th','',hr,s[0]); });
       var b=h('tbody','',tb); pts.slice().reverse().forEach(function(p){ var r=h('tr','',b); h('td','',r,when(p.t,true)); def.s.forEach(function(s){ h('td','',r,def.f(s[1](p)||0)); }); }); }

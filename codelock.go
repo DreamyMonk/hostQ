@@ -151,6 +151,9 @@ func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 	a.refreshNoteFolder(m)
 	// PHP from before the change, or something that it left running, could still write.
 	_ = exec.Command("pkill", "-KILL", "-u", m.User).Run()
+	if hasSiteRedis(m.Domain) { // it runs as the same user, and comes back by itself
+		siteRedisAnswers(siteUserName(m.Domain), 3*time.Second)
+	}
 	return nil
 }
 
@@ -169,10 +172,16 @@ func (a *App) unlockSite(site Site, m SiteMeta) error {
 	return err
 }
 
-// refreshNoteFolder lets PHP's new user leave notes about changed pages.
+// refreshNoteFolder lets PHP's new user leave notes about changed pages, and reach
+// the Redis of the website.
 func (a *App) refreshNoteFolder(m SiteMeta) {
 	if m.Smart {
 		if err := a.smartFolderFor(m.Domain); err != nil {
+			log.Printf("%s: %v", m.Domain, err)
+		}
+	}
+	if hasSiteRedis(m.Domain) {
+		if err := a.siteRedisFolder(m); err != nil {
 			log.Printf("%s: %v", m.Domain, err)
 		}
 	}

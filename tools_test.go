@@ -34,6 +34,9 @@ func toolsApp(t *testing.T) (*App, Customer) {
 	backupsWas := siteBackupDir
 	siteBackupDir = t.TempDir()
 	t.Cleanup(func() { siteBackupDir = backupsWas })
+	runsWas := folderRunsAs
+	folderRunsAs = func(string, string) bool { return true }
+	t.Cleanup(func() { folderRunsAs = runsWas })
 	hostqWas, etcWas, fpmWas, sizeWas := hostqCronFile, phpEtcDir, phpFPMDir, measureFolder
 	hostqCronFile, phpEtcDir, phpFPMDir = filepath.Join(t.TempDir(), "cron"), t.TempDir(), t.TempDir()
 	measureFolder = func(string) (int64, error) { return 10 * mb, nil }

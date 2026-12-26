@@ -355,7 +355,8 @@ func (a *App) tryLock(name string) (release func(), ok bool) {
 }
 
 // folderRunsAs reports whether a website's folder really belongs to its own user.
-func folderRunsAs(top, name string) bool { return name != "" && runnerName(top) == name }
+// Tests replace it: they have no such users.
+var folderRunsAs = func(top, name string) bool { return name != "" && runnerName(top) == name }
 
 // shutFolder closes the top folder of a website that runs as www-data for the
 // users of separated websites. Nginx and PHP get in as www-data. It reports

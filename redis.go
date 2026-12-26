@@ -15,6 +15,7 @@ func (a *App) redis(w http.ResponseWriter, r *http.Request) {
 	a.render(w, "redis", map[string]any{
 		"Title": "Redis Cache",
 		"Stats": a.redisStats(),
+		"Own":   a.sitesWithRedis(),
 	})
 }
 
@@ -64,6 +65,15 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, "/redis?output="+queryEscape(output), http.StatusSeeOther)
+}
+
+func (a *App) sitesWithRedis() (domains []string) {
+	for _, s := range a.listSites() {
+		if hasSiteRedis(s.Domain) {
+			domains = append(domains, s.Domain)
+		}
+	}
+	return domains
 }
 
 // redisStats shells out to redis-cli once for INFO and once for DBSIZE. Both

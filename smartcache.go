@@ -93,10 +93,12 @@ func (a *App) removeSmartPlugin(site Site) {
 	removeSmartFolder(site.Domain)
 }
 
-// removeSmartFolder empties the folder with the rights of its website, so that a
+func removeSmartFolder(name string) { dropFolderForSite(smartDir, name) }
+
+// dropFolderForSite empties a folder with the rights of its website, so that a
 // link in it cannot lead hostQ to other files. Root only removes the empty folder.
-func removeSmartFolder(name string) {
-	dir := smartFolder(name)
+func dropFolderForSite(base, name string) {
+	dir := filepath.Join(base, name)
 	if name == "" || filepath.Base(name) != name || !fileExists(dir) {
 		return
 	}
@@ -109,18 +111,23 @@ func removeSmartFolder(name string) {
 	_ = os.Remove(dir)
 }
 
-// smartFolderFor makes the folder for the notes. Its parent belongs to root, so a
-// website cannot replace the folder with a link.
 func (a *App) smartFolderFor(domain string) error {
-	if err := os.MkdirAll(smartDir, 0755); err != nil {
+	m, _ := a.loadSiteMeta(domain)
+	return folderForSite(smartDir, domain, m)
+}
+
+// folderForSite makes a folder that only one website and hostQ can open. Its
+// parent belongs to root, so a website cannot replace the folder with a link.
+func folderForSite(base, name string, m SiteMeta) error {
+	if err := os.MkdirAll(base, 0755); err != nil {
 		return err
 	}
-	dir := smartFolder(domain)
+	dir := filepath.Join(base, name)
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
 	owner, also := "www-data", ""
-	if m, ok := a.loadSiteMeta(domain); ok && m.User != "" {
+	if m.User != "" {
 		if owner = m.phpUser(); m.Locked {
 			also = m.User // hostQ and scheduled tasks change pages as this one
 		}
@@ -426,9 +433,9 @@ func (a *App) refreshSmartPlugins() {
 }
 
 const smartTemplates = `
-{{define "smartcard"}}{{$u := .Use}}{{if $u.Fits}}<div class="card"><h3>Smart clearing {{if $u.Missing}}<span class="badge warn">plugin missing</span>{{else if $u.On}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3>
+{{define "smartcard"}}{{$u := .Use}}{{if $u.Fits}}<div class="card"><div class="sw-head"><h3>Smart clearing {{if $u.Missing}}<span class="badge warn">plugin missing</span>{{end}}</h3>{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Smart clearing" "On" $u.On "A" "smart-on" "B" "smart-off")}}</div>
   <p class="muted">Pages stay stored for up to six hours, so far fewer visitors wait for PHP. A small plugin in WordPress tells hostQ what changed, and only those pages are made again. WordPress also gets a <b>Clear cache</b> button in its top bar.</p>
   {{if $u.Missing}}<p>The plugin was deleted or changed. Until it is back, new pages are only kept for the usual time.</p>{{end}}
   <p class="muted">Changes made directly in the database or in the files of a plugin are not noticed. Press Clear cache after those.</p>
-  <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{.D}}">{{if or $u.Missing (not $u.On)}}<button class="btn primary" name="action" value="smart-on">{{icon "check"}} {{if $u.Missing}}Put it back{{else}}Turn on{{end}}</button> {{end}}{{if $u.On}}<button class="btn" name="action" value="smart-off">Turn off</button>{{end}}</form></div>{{end}}{{end}}
+  {{if $u.Missing}}<form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{.D}}"><button class="btn primary" name="action" value="smart-on">Put the plugin back</button></form>{{end}}</div>{{end}}{{end}}
 `

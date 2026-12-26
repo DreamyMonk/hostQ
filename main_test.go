@@ -5,18 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 )
-
-func repoRoot(t *testing.T) string {
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot resolve caller")
-	}
-	return filepath.Dir(file)
-}
 
 func TestLayoutTemplateParses(t *testing.T) {
 	if _, err := template.New("hostq-test").Funcs(templateFuncs()).Parse(uiTemplates); err != nil {
@@ -25,7 +16,7 @@ func TestLayoutTemplateParses(t *testing.T) {
 }
 
 func readRepoFile(t *testing.T, parts ...string) string {
-	data, err := os.ReadFile(filepath.Join(append([]string{repoRoot(t)}, parts...)...))
+	data, err := os.ReadFile(filepath.Join(parts...))
 	if err != nil {
 		t.Fatalf("read %v: %v", parts, err)
 	}
@@ -50,7 +41,7 @@ func TestDeploymentScripts(t *testing.T) {
 }
 
 func TestPanelIncludesCoreHostingModules(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join(repoRoot(t), "*.go"))
+	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}

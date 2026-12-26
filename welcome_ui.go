@@ -3,6 +3,12 @@ package main
 // The slides of What's new, and the pages of both sliders. See welcome.go.
 
 var newsSlides = []NewsSlide{
+	{Icon: "monitor", Title: "Everything at a glance", Text: "The panel looks calmer and answers faster.",
+		Points: []string{"Home shows the processor and the memory of this server", "Long warnings are one line, with Why? for the rest", "Switches save at once, without loading the page again", "The bell shows what happened, also by itself"},
+		Href:   "/", Button: "Look at Home"},
+	{Icon: "redis", Title: "Redis for one website", Text: "A website can have its own Redis, which no other website can open.",
+		Points: []string{"Helps shops, forums and busy admin areas. A small blog does not need it", "Off until you turn it on, on the page Caching of a website", "hostQ connects WordPress for you", "If it stops, hostQ keeps the website online"},
+		Href:   "/sites", Button: "Open your websites"},
 	{Icon: "scan", Title: "The public part of hostQ is no longer root", Text: "hostQ now runs in two parts. The one that talks to the internet has almost no rights on the server.",
 		Points: []string{"It cannot read the passwords or the files of your websites", "The part with root rights checks every sign-in itself", "If the panel freezes, it now starts again by itself", "Nothing to set up. It needs about 10 MB more memory"},
 		Href:   "/security-setup", Button: "Open Security setup"},
@@ -21,12 +27,6 @@ var newsSlides = []NewsSlide{
 	{Icon: "scan", Title: "A hacked website stays alone", Text: "Every new website has its own Linux user, so it cannot read the files and passwords of the others.",
 		Points: []string{"One button separates the websites that you already have", "Lock code: WordPress can read its code but not change it", "PHP files among the uploads do not run", "Guessing WordPress passwords is slowed down"},
 		Href:   "/security-setup", Button: "Open Security setup"},
-	{Icon: "cache", Title: "Stored pages are much faster", Text: "WordPress pages are compressed once instead of for every visitor.",
-		Points: []string{"Only the pages that changed are made again", "The page cache fills itself after it was cleared", "Smaller copies of pictures (WebP), if you turn them on", "Tuning divides the memory of this server"},
-		Href:   "/performance", Button: "Open Performance"},
-	{Icon: "ssl", Title: "Safer to sign in", Text: "The panel uses HTTPS from the first start.",
-		Points: []string{"Two-step login: your password and a code from your phone", "Signing out ends the session on the server too", "hostQ looks for updates only when you ask, and never installs one by itself"},
-		Href:   "/account#two-step", Button: "Set up two-step login"},
 }
 
 const welcomeTemplates = `

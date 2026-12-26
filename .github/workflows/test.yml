@@ -1,0 +1,84 @@
+# Tests every change, and installs hostQ on fresh systems. Nothing is published.
+name: Tests
+
+on:
+  push:
+    branches: [main, beta]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1" # the package sources of others can change without us
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Code, Go ${{ matrix.go }}
+    runs-on: ubuntu-24.04
+    container: golang:${{ matrix.go }} # without a web server that could answer the tests
+    timeout-minutes: 15
+    env:
+      GOFLAGS: -buildvcs=false
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ["1.18", "latest"] # 1.18 is what Ubuntu 22.04 builds the panel with
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          go build -o /tmp/hostq-panel .
+          GOARCH=arm64 go build -o /tmp/hostq-panel-arm64 .
+      - name: Check the code
+        if: matrix.go == 'latest'
+        shell: bash
+        run: |
+          test -z "$(gofmt -l *.go scripts)" || { gofmt -l *.go scripts; exit 1; }
+          go vet ./...
+          GOOS=windows go vet .
+          for f in install.sh scripts/*.sh; do bash -n "$f"; done
+      - name: Test
+        run: |
+          go test ./scripts/...
+          go test -c -o /tmp/hostq.test .
+          setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp /tmp/hostq.test -test.timeout 10m
+
+  install:
+    name: Fresh install, ${{ matrix.image }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Read the scripts
+        run: shellcheck --severity=error install.sh scripts/*.sh
+      - name: Start a server
+        run: |
+          docker run --name base "${{ matrix.image }}" bash -c \
+            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus iproute2 procps curl ca-certificates >/dev/null'
+          docker commit base server >/dev/null
+          docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
+            -v "$PWD:/root/hostq:ro" server /sbin/init
+          sleep 5
+          docker exec server systemctl is-system-running --wait || true
+      - name: Install hostQ
+        run: |
+          docker exec -e HOSTQ_ASSUME_YES=true -e HOSTQ_SWAP_MB=0 server bash -c \
+            'cp -r /root/hostq /root/src && cd /root/src && bash install.sh' > install.log 2>&1 \
+            || { tail -n 80 install.log | sed 's/Password: .*/Password: [hidden]/'; exit 1; }
+          grep -aE '===|\[(ok|warn|error)\]' install.log
+      - name: Look at the result
+        run: docker exec server bash /root/hostq/scripts/check-install.sh

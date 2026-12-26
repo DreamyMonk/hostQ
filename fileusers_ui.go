@@ -13,14 +13,14 @@ const fileUserTemplates = `
   <p>Use FileZilla, WinSCP, Cyberduck or another program to copy many files at once.</p>
   <table class="kv"><tbody>
     <tr><td>Type</td><td>SFTP</td></tr>
-    <tr><td>Server</td><td class="mono">{{$f.Host}}</td></tr>
+    <tr><td>Server</td><td class="mono">{{$f.Host}}{{template "copy" (dict "T" $f.Host "N" "server address")}}</td></tr>
     <tr><td>Port</td><td class="mono">{{$f.Port}}</td></tr>
     <tr><td>Folder</td><td>It opens the folder of {{$d}}. The website itself is in <span class="mono">htdocs</span>.</td></tr>
     {{if $f.FTP}}<tr><td>Or FTP</td><td>Port <span class="mono">21</span>, with "explicit FTP over TLS". FTP without encryption is refused.</td></tr>{{end}}</tbody></table></div>
 
 <div class="card" style="padding:0"><div class="pk-box-h">Logins</div>
   <div style="overflow-x:auto"><table><thead><tr><th>Username</th><th>Made</th><th></th></tr></thead><tbody>
-  {{range $f.Users}}<tr><td class="mono">{{.Login}}{{if .Locked}} <span class="badge bad">locked</span>{{end}}</td><td class="muted">{{.Created}}{{if .By}} by {{.By}}{{end}}</td>
+  {{range $f.Users}}<tr><td class="mono">{{.Login}}{{template "copy" (dict "T" .Login "N" "username")}}{{if .Locked}} <span class="badge bad">locked</span>{{end}}</td><td class="muted">{{.Created}}{{if .By}} by {{.By}}{{end}}</td>
     <td class="right-col"><div class="actions" style="justify-content:flex-end">
       {{if not .Locked}}<form method="post" action="/site-tool" data-confirm="Make a new password for {{.Login}}? The old one stops working at once."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="login" value="{{.Login}}"><button class="btn mini" name="action" value="sftp-password">{{icon "key"}} New password</button></form>{{end}}
       <form method="post" action="/site-tool" data-confirm="Delete the login {{.Login}}? The files stay."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="login" value="{{.Login}}"><button class="btn mini danger" name="action" value="sftp-delete">{{icon "trash"}} Delete</button></form></div></td></tr>

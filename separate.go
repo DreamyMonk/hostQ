@@ -223,6 +223,9 @@ func (a *App) separateSite(site Site, on bool) error {
 	if !on && len(a.fileUsers(site.Domain)) > 0 {
 		return errors.New("delete the SFTP logins of this website first")
 	}
+	if !on && hasSiteRedis(site.Domain) {
+		return errors.New("turn off Redis on the page Caching of this website first")
+	}
 	top := filepath.Join(a.cfg.WebRoot, site.Domain)
 	if on {
 		if !strings.HasPrefix(site.Root, top+string(os.PathSeparator)) {
@@ -288,6 +291,7 @@ func (a *App) separateSite(site Site, on bool) error {
 // any more: the next user could get the same number.
 func (a *App) removeSiteUser(domain string) {
 	name := siteUserName(domain)
+	dropSiteRedis(domain)
 	defer dropSystemUser(readerName(domain)) // after the pool that uses it
 	if _, ok := lookupRunner(name); !ok {
 		return

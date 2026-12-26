@@ -22,6 +22,9 @@ func sickServer(t *testing.T) (a *App, units map[string]string, calls *[]string,
 		healing.report.Store(DoctorReport{})
 	})
 	needFolders = nil // Windows has no such rights
+	fpmWas := phpFPMDir
+	phpFPMDir = t.TempDir() // not the PHP of the computer that runs the tests
+	t.Cleanup(func() { phpFPMDir = fpmWas })
 	healing.tried, healing.fixed, healing.silent, healing.db, healing.minutes = map[string][]time.Time{}, map[string][]time.Time{}, time.Time{}, time.Time{}, 0
 	healing.report.Store(DoctorReport{})
 	tuneRoot, tuneWait = t.TempDir(), 0

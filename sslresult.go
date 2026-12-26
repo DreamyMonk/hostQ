@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -195,6 +196,8 @@ func publicIPs() []string {
 			ips = append(ips, n.IP.String())
 		}
 	}
+	// The IPv4 address first: it is the one that people put into their DNS.
+	sort.SliceStable(ips, func(i, j int) bool { return !strings.Contains(ips[i], ":") && strings.Contains(ips[j], ":") })
 	return ips
 }
 

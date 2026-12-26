@@ -1,6 +1,6 @@
 #!/bin/bash
 # hostQ - VPS setup script
-# Target: Ubuntu 22.04/24.04/26.04 LTS or Debian 12, run as root.
+# Target: Ubuntu 22.04/24.04/26.04 LTS or Debian 12/13, run as root.
 #
 # Options (environment variables):
 #   HOSTQ_ASSUME_YES=true    do not ask for confirmation
@@ -74,8 +74,16 @@ fi
 header "Updating system"
 apt-get update -qq
 apt-get upgrade -y -qq
-apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git build-essential openssl cron
+apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git build-essential openssl cron ufw
 log "System updated"
+
+# Since Debian 13, /tmp is in memory. A hosting server needs that memory for the
+# websites, and big uploads or sorting in the database would not fit in it.
+if [[ ! -f /etc/hostq/admin.json && "$(findmnt -no FSTYPE /tmp 2>/dev/null)" == tmpfs ]] \
+   && ! grep -qE '^[^#]+[[:space:]]/tmp[[:space:]]' /etc/fstab \
+   && [[ ! -e /etc/systemd/system/tmp.mount ]] && systemctl mask tmp.mount >/dev/null 2>&1; then
+  log "/tmp will be on the disk instead of in memory after the next restart"
+fi
 
 header "Installing build toolchain"
 if ! command -v go >/dev/null 2>&1; then
@@ -285,7 +293,11 @@ install -m 0750 -o root -g root "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/
 
 cd "$PANEL_DIR"
 go mod download
-go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
+# On the disk: since Debian 13, /tmp is in memory and too small for this.
+BUILD_TMP="$(mktemp -d /var/tmp/hostq-build.XXXXXX)"
+trap 'rm -rf "$BUILD_TMP"' EXIT
+TMPDIR="$BUILD_TMP" go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
+rm -rf "$BUILD_TMP"
 log "Built /usr/local/bin/hostq-panel"
 # `hostq` convenience alias so operators can run recovery commands like
 # `hostq doctor` (detect + restore zero-byte nginx vhosts, validate, reload).
@@ -381,7 +393,11 @@ if [[ "$PANEL_IS_PUBLIC" == true ]]; then
   ufw allow "${PANEL_PUBLIC_PORT}/tcp" comment hostQ >/dev/null 2>&1 || true
 fi
 ufw --force enable >/dev/null 2>&1 || true
-log "Firewall configured"
+if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
+  log "Firewall on: SSH, the websites$([[ "$PANEL_IS_PUBLIC" != true ]] || echo " and the panel") stay open"
+else
+  warn "The firewall could not be turned on. Look at the page Firewall of the panel"
+fi
 
 # A new server gets settings that fit its memory. One that already works keeps
 # its own until somebody asks.

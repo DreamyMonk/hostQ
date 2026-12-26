@@ -108,6 +108,13 @@ func (p TunePlan) budget(now map[string]int) []BudgetRow {
 		{Name: "PHP", Note: fmt.Sprintf("%d worker%s at once, about %d MB each", p.Workers(), plural, p.WorkerMB), LimitMB: p.PHPMB(), Color: "--c-purple", Now: used("php")},
 		{Name: "MariaDB", Note: fmt.Sprintf("%s for data, %d connections", mbText(p.BufferPoolMB), p.MaxConnections), LimitMB: p.DBMB(), Color: "--brand-2", Now: used("db")},
 	}
+	if p.OwnRedisMB > 0 {
+		row := BudgetRow{Name: "Redis of websites", Note: "for those that have their own", LimitMB: p.OwnRedisMB, Color: "--c-salmon"}
+		if p.RedisMB == 0 { // all that runs is theirs
+			row.Now = used("redis")
+		}
+		rows = append(rows, row)
+	}
 	if p.RedisMB > 0 {
 		rows = append(rows, BudgetRow{Name: "Redis", Note: "oldest entries go first when it is full", LimitMB: p.RedisMB, Color: "--c-salmon", Now: used("redis")})
 	}

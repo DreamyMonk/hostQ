@@ -7,14 +7,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
 )
 
+// diskTemp is where hostQ and what it starts keep big files for a moment. Since
+// Debian 13, /tmp is in memory: an upload or WordPress would not fit.
+const diskTemp = "/var/tmp"
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "front" {
 		log.Fatal(frontMain())
+	}
+	if info, err := os.Stat(diskTemp); err == nil && info.IsDir() && os.Getenv("TMPDIR") == "" && runtime.GOOS == "linux" {
+		_ = os.Setenv("TMPDIR", diskTemp)
 	}
 	app := &App{
 		cfg: Config{
@@ -262,6 +270,7 @@ func main() {
 	mux.HandleFunc("/file-edit", app.requireAuth(app.fileEdit))
 	mux.HandleFunc("/api/site-logs", app.requireAuth(app.apiSiteLogs))
 	mux.HandleFunc("/api/job", app.requireAuth(app.apiJob))
+	mux.HandleFunc("/api/activity", app.requireAuth(app.apiActivity))
 	mux.HandleFunc("/api/metrics", app.requireAuth(app.apiMetrics))
 	mux.HandleFunc("/api/dirs", app.requireAuth(app.apiDirs))
 	mux.HandleFunc("/databases", app.requireAuth(app.databases))
@@ -345,6 +354,7 @@ func main() {
 	go app.runMetrics()
 	go app.watchAttacks()
 	go app.keepLocked()
+	go app.watchSiteRedis()
 	go func() {
 		app.refreshSmartPlugins()
 		app.watchSmart()

@@ -5,7 +5,14 @@ package main
 // or server software; the tests check that.
 const siteToolTemplates = `
 {{define "secret"}}<div class="pk-alert ok" role="status" style="align-items:flex-start">{{icon "key"}}<div class="grow"><b>{{.Title}}</b><div>Copy it now. The password is not shown again.</div>
-  <table class="kv newlogin"><tbody>{{if .DB}}<tr><td>Database</td><td class="mono">{{.DB}}</td></tr>{{end}}<tr><td>Username</td><td class="mono">{{.User}}</td></tr><tr><td>Password</td><td class="mono">{{.Pass}}</td></tr></tbody></table></div></div>{{end}}
+  {{template "login-rows" .}}</div></div>{{end}}
+{{define "login-rows"}}<table class="kv newlogin"><tbody>{{with .Host}}<tr><td>Address</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "address")}}</td></tr>{{end}}{{with .DB}}<tr><td>Database</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "database name")}}</td></tr>{{end}}<tr><td>Username</td><td class="mono">{{.User}}{{template "copy" (dict "T" .User "N" "username")}}</td></tr><tr><td>Password</td><td class="mono">{{.Pass}}{{template "copy" (dict "T" .Pass "N" "password")}}</td></tr></tbody></table>{{end}}
+
+{{/* sitemore: what a person needs to connect this website with something else. */}}
+{{define "sitemore"}}{{if or .IP .DBNames}}<table class="kv"><tbody>
+  {{with .IP}}<tr><td>Point the domain to</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "IP address")}}</td></tr>{{end}}
+  {{range .DBNames}}<tr><td>Database</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "database name")}}</td></tr>{{end}}
+</tbody></table>{{end}}{{end}}
 
 {{define "t-cron"}}{{$d := .Site.Domain}}
 <div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-task">{{icon "plus"}} Add task</button>
@@ -29,7 +36,7 @@ const siteToolTemplates = `
     <div class="field"><label for="tk-cmd">Command</label><input class="input mono" id="tk-cmd" name="command" placeholder="php{{.Site.PHPVersion}} htdocs/cron.php" required>
       <span class="muted" style="font-size:13px">Paths start in the folder of this website, so its pages are in htdocs/. Times are in the time zone of the server.</span></div>
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-task">Cancel</button><button class="btn primary" name="action" value="cron-add">Add task</button></div></form></div></div>
-<script>
+<script data-keep>
 function taskWhen(sel){
   document.getElementById('tk-parts').hidden=!!sel.value;
   if(sel.value) sel.value.split(' ').forEach(function(v,i){ document.getElementById('tk'+i).value=v; });
@@ -64,7 +71,7 @@ function taskWhen(sel){
   {{if not .Customer}}<form method="post" action="/site-action" id="ini-text" hidden><input type="hidden" name="domain" value="{{$d}}">
     <div class="field"><label for="ini-raw">One setting=value per line. Lines that start with ; are comments.</label><textarea class="input mono" id="ini-raw" name="ini" rows="14" spellcheck="false">{{.PHPIniRaw}}</textarea></div>
     <button class="btn primary" name="action" value="php-save-full">Save settings</button></form>
-<script>
+<script data-keep>
 function iniMode(m){
   document.getElementById('ini-form').hidden=m==='text'; document.getElementById('ini-text').hidden=m!=='text';
   document.getElementById('ini-a').classList.toggle('active',m!=='text'); document.getElementById('ini-b').classList.toggle('active',m==='text');
@@ -261,7 +268,7 @@ function iniMode(m){
   <form method="post" action="/databases">{{with .Site}}{{if $.Tab}}<input type="hidden" name="site" value="{{$.Site.Domain}}">{{end}}{{end}}<input type="hidden" name="target" id="gr-db">
     <div class="field"><label for="gr-user">Database user</label><select class="input mono" id="gr-user" name="user">{{range .DBLogins}}<option>{{.}}</option>{{end}}</select></div>
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-grant">Cancel</button><button class="btn primary" name="action" value="user-grant">Give access</button></div></form></div></div>
-<script>function openGrant(db){ document.getElementById('gr-name').textContent=db; document.getElementById('gr-db').value=db; openModal('m-grant'); }</script>{{end}}{{end}}
+<script data-keep>function openGrant(db){ document.getElementById('gr-name').textContent=db; document.getElementById('gr-db').value=db; openModal('m-grant'); }</script>{{end}}{{end}}
 
 {{define "t-web"}}{{$d := .Site.Domain}}
 {{if .Customer}}{{$ap := eq .Site.Backend "apache"}}<div class="card"><h3>Web server program</h3>

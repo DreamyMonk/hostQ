@@ -22,6 +22,7 @@ type tuneInput struct {
 	MemMB, CPUs   int
 	PHP           []phpUse
 	Redis, Apache bool
+	OwnRedis      int // websites with their own Redis
 	// PeakConnections is the most database connections seen at once.
 	PeakConnections int
 }
@@ -45,6 +46,7 @@ type TunePlan struct {
 	WorkerMB       int // what one PHP worker is expected to use
 	PHP            []phpShare
 	RedisMB        int
+	OwnRedisMB     int // what websites with their own Redis may use together
 	ApacheMB       int
 	ApacheWorkers  int
 	OnDemand       bool // PHP workers start only when a visitor comes
@@ -86,6 +88,8 @@ func makePlan(in tuneInput) TunePlan {
 	if in.Redis {
 		p.RedisMB = t.redis
 	}
+	// Few of them fill up at the same time.
+	p.OwnRedisMB = in.OwnRedis * siteRedisMB(in.MemMB) / 2
 	if in.Apache {
 		p.ApacheMB, p.ApacheWorkers = t.apacheMB, t.apacheWorkers
 	}
@@ -94,7 +98,7 @@ func makePlan(in tuneInput) TunePlan {
 		uses = []phpUse{{Version: "8.4", Admin: true}}
 	}
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Version < uses[j].Version })
-	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.ApacheMB
+	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.OwnRedisMB - p.ApacheMB
 	for _, u := range uses {
 		s := phpShare{Version: u.Version, Workers: 1, OPcacheMB: t.opcache, Admin: u.Admin}
 		if u.Admin {
@@ -183,9 +187,11 @@ func (p TunePlan) PHPMB() int {
 	return n
 }
 
-func (p TunePlan) DBMB() int    { return p.BufferPoolMB + p.DBOtherMB }
-func (p TunePlan) TotalMB() int { return p.ReserveMB + p.DBMB() + p.PHPMB() + p.RedisMB + p.ApacheMB }
-func (p TunePlan) FreeMB() int  { return p.MemMB - p.TotalMB() }
+func (p TunePlan) DBMB() int { return p.BufferPoolMB + p.DBOtherMB }
+func (p TunePlan) TotalMB() int {
+	return p.ReserveMB + p.DBMB() + p.PHPMB() + p.RedisMB + p.OwnRedisMB + p.ApacheMB
+}
+func (p TunePlan) FreeMB() int { return p.MemMB - p.TotalMB() }
 
 func (p TunePlan) share(version string) (phpShare, bool) {
 	for _, s := range p.PHP {

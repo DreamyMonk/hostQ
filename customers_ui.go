@@ -1,7 +1,7 @@
 package main
 
 // uiTemplates is every page of the panel, parsed together.
-const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates + smartTemplates + guardTemplates + welcomeTemplates + serverDoctorTemplates + alertTemplates
+const uiTemplates = layoutTemplate + monitorTemplates + feedbackTemplates + updateTemplates + customerTemplates + doctorTemplates + supportTemplates + tunerTemplates + siteToolTemplates + cloudflareTemplates + fileUserTemplates + logoTemplates + webpTemplates + smartTemplates + guardTemplates + welcomeTemplates + serverDoctorTemplates + alertTemplates + homeTemplates + siteRedisTemplates
 
 // customerTemplates holds the admin's Customers page and the pages that a
 // customer sees. Customer pages must not name server paths, other websites or
@@ -12,10 +12,10 @@ const customerTemplates = `
 {{if .Error}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
 {{if .NewPass}}<div class="pk-alert ok" role="status">{{icon "check"}}<div class="grow"><b>Login for {{.NewUser}}</b>
   <div>Copy the password now. It is not shown again.</div>
-  <table class="kv newlogin"><tbody><tr><td>Address</td><td class="mono">{{.Host}}</td></tr><tr><td>Username</td><td class="mono">{{.NewUser}}</td></tr><tr><td>Password</td><td class="mono">{{.NewPass}}</td></tr></tbody></table></div></div>{{end}}
+  {{template "login-rows" (dict "Host" .Host "User" .NewUser "Pass" .NewPass)}}</div></div>{{end}}
 <div class="pk-toolbar"><button type="button" class="btn primary" data-click="openModal" data-arg="m-cust">{{icon "plus"}} Add customer</button></div>
 {{if .OpenFolders}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Other accounts of this server use these folders:</b> {{range $i, $f := .OpenFolders}}{{if $i}}, {{end}}{{$f}}{{end}}. hostQ did not close them, so the code of a customer's website may be able to read them.</div></div>{{end}}
-{{if .Redis}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Redis has no password.</b> The code of every website can read and change what other websites keep in it. Stop Redis if your customers should not trust each other.</div><a class="btn" href="/redis">Redis</a></div>{{end}}
+{{if .Redis}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All websites share one Redis.</b> {{template "why" "The code of every website can read and change what other websites keep in the shared Redis. Give websites their own Redis on their page Caching, then stop the shared one."}}</div><a class="btn" href="/redis">Redis</a></div>{{end}}
 {{if .Customers}}<div class="card" style="padding:0;overflow-x:auto"><table>
   <thead><tr><th>Customer</th><th>Websites</th><th>May use</th><th>Limits per website</th><th class="right-col"></th></tr></thead><tbody>
   {{range .Customers}}<tr><td><strong>{{.Username}}</strong><div class="muted" style="font-size:12.5px;white-space:nowrap">since {{.Created}}</div></td>
@@ -42,7 +42,7 @@ const customerTemplates = `
   <form method="post" data-busy="Saving…"><input type="hidden" name="username" id="cs-user">
     {{template "custfields" (dict "P" "cs" "Sites" .Sites)}}
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-csites">Cancel</button><button class="btn primary" name="action" value="sites">Save</button></div></form></div></div>
-<script>
+<script data-keep>
 function editCustomer(b){
   var own=b.dataset.sites.split(' ');
   document.getElementById('cs-name').textContent=b.dataset.user; document.getElementById('cs-user').value=b.dataset.user;
@@ -66,7 +66,7 @@ function editCustomer(b){
 <div class="pulse {{$m.Level}}"><span class="pulse-dot" aria-hidden="true"></span><div class="grow"><b>{{$m.Title}}</b>{{range $m.Lines}}<span>{{.}}</span>{{end}}{{if and $m.Trouble (not .Admin) (not .Tools)}}<span>Ask your hosting provider for help.</span>{{end}}</div>
   {{if .Admin}}{{if not $s.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn primary" name="action" value="enable">{{icon "power"}} Activate</button></form>{{end}}{{end}}
   {{if and $s.Enabled $m.Trouble (or .Admin .Tools)}}<a class="btn primary" href="/site?domain={{$s.Domain}}&tab=doctor">{{icon "doctor"}} Open Site Doctor</a>{{end}}</div>
-{{range $m.Alerts}}<div class="pk-alert {{.Level}}">{{icon "alert"}}<div class="grow"><b>{{.Title}}</b> {{.Text}}</div><a class="btn" href="/site?domain={{$s.Domain}}&tab={{.Tab}}">{{.Label}}</a></div>{{end}}
+<div class="notices">{{range $m.Alerts}}<div class="pk-alert {{.Level}}">{{icon "alert"}}<div class="grow"><b>{{.Title}}</b> {{.Text}}</div><a class="btn" href="/site?domain={{$s.Domain}}&tab={{.Tab}}">{{.Label}}</a></div>{{end}}</div>
 {{if $s.Enabled}}<div class="quick">
   {{if .WP}}<form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="wp-login">{{icon "wordpress"}}<b>Sign in to WordPress</b><small>Opens the admin area, no password</small></button></form>{{end}}
   <form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="purge-cache">{{icon "refresh"}}<b>Clear cache</b><small>Show visitors the latest version</small></button></form>
@@ -122,10 +122,11 @@ function editCustomer(b){
     <a class="btn mini" href="/backups?site={{$d}}&download={{.Name}}">{{icon "download"}} Download</a>
     <form method="post" action="/backups" data-busy="Restoring…" data-hint="Large websites take a few minutes." data-confirm="Put the files of this backup back? Files with the same name are replaced. The database is not changed."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="restore">Restore files</button></form></div>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="muted">No backups yet.</td></tr>{{end}}</tbody></table></div>
 {{else if eq $t "cache"}}
-  <div class="card"><h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3><p>Keeps a ready copy of each page, so visitors who are not signed in get it at once.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
-  <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$d}}">{{if .Site.Cache}}<button class="btn" name="action" value="cache-off">Turn off</button>{{else if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{else}}<button class="btn primary" name="action" value="cache-on">Turn on</button>{{end}} <button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear cache</button></form></div>
+  <div class="card"><div class="sw-head"><h3>Page cache</h3>{{if ne .Site.Backend "apache"}}{{template "switch" (dict "To" "/site-action" "D" $d "N" "Page cache" "On" .Site.Cache "A" "cache-on" "B" "cache-off")}}{{end}}</div><p>Keeps a ready copy of each page, so visitors who are not signed in get it at once.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
+  <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$d}}">{{if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{end}}<button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear cache</button></form></div>
 {{template "smartcard" (dict "Use" .Smart "D" $d)}}
   {{template "webpcard" (dict "Use" .WebP "D" $d "CF" .WebPCF)}}
+  {{template "rediscard" (dict "Use" .Redis "D" $d "Admin" false)}}
 {{else if eq $t "analytics"}}{{template "visitors" .}}
 {{else if eq $t "usage"}}{{template "graphs" (dict "Domain" $d)}}
 {{else if eq $t "logs"}}{{template "sitelogs" .}}{{end}}

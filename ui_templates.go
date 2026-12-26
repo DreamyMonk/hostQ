@@ -33,6 +33,7 @@ var lucideIcons = map[string]string{
 	"plus":       svg(`<path d="M12 5v14M5 12h14"/>`),
 	"trash":      svg(`<polyline points="3 6 5 6 21 6"/><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`),
 	"edit":       svg(`<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4z"/>`),
+	"bell":       svg(`<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>`),
 	"copy":       svg(`<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`),
 	"move":       svg(`<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>`),
 	"download":   svg(`<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><path d="M12 15V3"/>`),
@@ -117,6 +118,10 @@ const layoutTemplate = styleTemplates + `
       <div class="right">
         {{if not .Customer}}<nav class="seg" aria-label="Area">{{template "seg" .}}</nav>{{else if and .SitesLeft (ne .View "c-siteadd")}}<a class="btn primary top-new" href="/sites/add{{with .Nav.Domain}}?site={{.}}{{end}}" title="Add website">{{icon "plus"}}<span>Add website</span></a>{{end}}
         {{if .Updates}}<a class="iconbtn" href="/updates" title="{{.Updates}} hostQ update{{if gt .Updates 1}}s{{end}} available" aria-label="Updates">{{icon "download"}}<span class="n">{{.Updates}}</span></a>{{end}}
+        <details class="menu bell" id="bell">
+          <summary class="iconbtn" title="Recent activity" aria-label="Recent activity">{{icon "bell"}}<span class="dot" hidden></span></summary>
+          <div class="menu-pop"><b>Recent activity</b><div id="bell-list" aria-live="polite"><p class="muted">Loading…</p></div>{{if not .Customer}}<hr><a href="/audit">{{icon "activity"}} Whole activity log</a>{{end}}</div>
+        </details>
         <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
         <details class="menu">
           <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
@@ -345,18 +350,68 @@ function toast(msg, kind){
   if(kind!=='bad') setTimeout(function(){ dismiss(el); }, 6000);
 }
 function dismiss(el){ if(!el) return; el.classList.remove('show'); setTimeout(function(){ if(el.parentNode){ el.parentNode.removeChild(el); } }, 280); }
+var hqBad=/fail|invalid|error|cannot|could not|unable|denied|kept:|unknown|incorrect|do not match|not (found|installed|changed|switched|blocked|on this server|managed)|at least \d|^enter |first\.$/i;
 (function(){
   try{
     var p=new URLSearchParams(location.search);
     var out=p.get('output');
     if(out){
-      var kind=/fail|invalid|error|cannot|could not|unable|denied|kept:|unknown|incorrect|do not match|not (found|installed|changed|switched|blocked|on this server|managed)|at least \d|^enter |first\.$/i.test(out) ? 'bad' : 'ok';
+      var kind=hqBad.test(out)?'bad':'ok';
       toast(out, kind);
       p.delete('output');
       var q=p.toString();
       history.replaceState({}, '', location.pathname + (q?'?'+q:''));
     }
   }catch(e){}
+})();
+// The question "Why?" behind a short notice.
+function toggleWhy(b){ var t=b.nextElementSibling; t.hidden=!t.hidden; b.setAttribute('aria-expanded',!t.hidden); }
+// Copying. Without HTTPS the browser has no clipboard for pages, so the old way helps.
+function hqCopy(text,done){
+  function old(){
+    var t=document.createElement('textarea'); t.value=text; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select();
+    var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+    t.remove(); if(ok) done(); else toast('Your browser did not allow copying. Mark the text and press Ctrl C.','bad');
+  }
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(text).then(done,old); else old();
+}
+function copyText(text,b){
+  hqCopy(text,function(){
+    b.classList.add('done'); b.innerHTML='{{icon "check"}}'; b.focus({preventScroll:true});
+    clearTimeout(b.hqT); b.hqT=setTimeout(function(){ b.classList.remove('done'); b.innerHTML='{{icon "copy"}}'; },1600);
+  });
+}
+// The bell: what happened lately. A dot means that something failed, or that
+// something happened by itself, since the list was open last.
+(function(){
+  var bell=document.getElementById('bell'); if(!bell) return;
+  var dot=bell.querySelector('.dot'), box=document.getElementById('bell-list'), KEY='hostq-bell', ASKED='hostq-bell-asked';
+  function get(s,k){ try{ return s.getItem(k); }catch(e){ return null; } }
+  function ago(t,now){ var s=now-t; if(s<60) return 'just now'; if(s<3600) return Math.floor(s/60)+' min ago'; if(s<86400) return Math.floor(s/3600)+' h ago';
+    return new Date(t*1000).toLocaleDateString('en',{day:'numeric',month:'short'}); }
+  function load(done){
+    fetch('/api/activity',{credentials:'same-origin'}).then(function(r){ if(!r.ok||r.redirected) throw 0; return r.json(); }).then(function(d){
+      var seen=get(localStorage,KEY); if(seen===null){ seen=d.now; remember(KEY,seen); }
+      dot.hidden=!d.list.some(function(e){ return e.news&&e.t>+seen; });
+      try{ sessionStorage.setItem(ASKED,dot.hidden?Date.now():0); }catch(e){}
+      if(done) done(d,+seen);
+    }).catch(function(){ if(done) box.innerHTML='<p class="muted">The list could not be loaded.</p>'; });
+  }
+  bell.addEventListener('toggle',function(){
+    if(!bell.open) return;
+    load(function(d,seen){
+      box.textContent='';
+      if(!d.list.length){ var p=document.createElement('p'); p.className='muted'; p.textContent='Nothing has happened yet.'; box.appendChild(p); }
+      d.list.forEach(function(e){
+        var r=document.createElement('div'); r.className='bell-row'+(e.bad?' bad':'')+(e.news&&e.t>seen?' new':'');
+        var t=document.createElement('div'), b=document.createElement('span'), w=document.createElement('time'); b.textContent=e.text; t.appendChild(b);
+        if(e.about){ var s=document.createElement('small'); s.textContent=e.about; t.appendChild(s); }
+        w.textContent=ago(e.t,d.now); w.title=new Date(e.t*1000).toLocaleString(); r.appendChild(t); r.appendChild(w); box.appendChild(r);
+      });
+      remember(KEY,d.now); dot.hidden=true; try{ sessionStorage.setItem(ASKED,Date.now()); }catch(e){}
+    });
+  });
+  if(Date.now()-(+get(sessionStorage,ASKED)||0)>120000) load();
 })();
 // Ask before anything destructive, inside the page. Resolves to true or false.
 // word is what somebody has to type first, for things that cannot be undone.
@@ -422,7 +477,8 @@ function closeModal(id){
   if(el.hqClosed) el.hqClosed();
 }
 function topModal(){ var l=Array.prototype.filter.call(document.querySelectorAll('.modal-bg.show'),function(m){ return m.id!=='palette'; }); l.sort(function(a,b){ return a.classList.contains('mid')-b.classList.contains('mid'); }); return l[l.length-1]; }
-document.querySelectorAll('.modal-bg').forEach(function(bg){
+function hqPrepare(root){
+root.querySelectorAll('.modal-bg').forEach(function(bg){
   var m=bg.querySelector('.modal'); if(!m.getAttribute('role')) m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true');
   if(bg.classList.contains('persistent')||bg.id==='palette'||bg.id==='hq-confirm') return;
   var h=m.querySelector('h3'); if(h){ h.id=h.id||bg.id+'-t'; m.setAttribute('aria-labelledby',h.id); }
@@ -430,7 +486,7 @@ document.querySelectorAll('.modal-bg').forEach(function(bg){
   x.addEventListener('click',function(){ closeModal(bg.id); }); m.appendChild(x);
 });
 // Sliders: What's new and Security setup. Arrow keys and swiping work too.
-document.querySelectorAll('[data-slides]').forEach(function(box){
+root.querySelectorAll('[data-slides]').forEach(function(box){
   var s=Array.prototype.slice.call(box.querySelectorAll('.slide')), dots=box.querySelector('.sl-dots'), go=box.querySelectorAll('[data-go]');
   var back=box.querySelector('[data-sl="back"]'), next=box.querySelector('[data-sl="next"]'), modal=box.closest('.modal-bg'), at=-1;
   s.forEach(function(x,i){ var d=document.createElement('button'); d.type='button'; d.setAttribute('aria-label',(i+1)+' of '+s.length+': '+x.querySelector('h3').textContent); d.addEventListener('click',function(){ show(i); }); dots.appendChild(d); });
@@ -456,6 +512,8 @@ document.querySelectorAll('[data-slides]').forEach(function(box){
     next.focus({preventScroll:true});
   }
 });
+}
+hqPrepare(document);
 document.addEventListener('mousedown',function(e){
   var c=e.target.classList; if(!c||!c.contains('modal-bg')||c.contains('persistent')) return;
   if(e.target.id==='palette') closePalette(); else closeModal(e.target.id);
@@ -495,7 +553,7 @@ document.addEventListener('keydown',function(e){
 </div>{{end}}
 
 {{define "sitefacts"}}<table class="kv"><tbody>
-  <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a></td></tr>
+  <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a>{{template "copy" (dict "T" .Root "N" "folder")}}</td></tr>
   <tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{.PHPVersion}}</a></td></tr>
   <tr><td>Web server</td><td>{{if eq .Backend "apache"}}Nginx and Apache{{else}}Nginx{{end}}</td></tr>
 </tbody></table>{{end}}
@@ -532,61 +590,13 @@ document.addEventListener('keydown',function(e){
   <a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a>
 </div>{{end}}
 
-{{define "noswap"}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>This server has no swap.</b> Without it, a busy moment or an update can run out of memory and stop a service. hostQ can set aside 2 GB of disk for it.</div>
-  <form method="post" action="/monitoring" data-busy="Adding swap…"><button class="btn" name="action" value="swap">{{icon "plus"}} Add 2 GB swap</button></form></div>{{end}}
-
-{{define "dashboard"}}
-<div class="page-head"><div><h1>{{.Stats.Hostname}}</h1><p>Running for {{.Stats.Uptime}}</p></div>
-  <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a></div></div>
-{{if .News}}{{template "news" .}}{{end}}
-{{with .Stack}}{{if gt .Bad 0}}
-<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>Nginx or PHP needs {{.Bad}} security fix{{if ne .Bad 1}}es{{end}}.</b> Attacks against these versions are public, so update soon.</div><a class="btn primary" href="/security-updates">Review and update</a></div>
-{{else if gt .Warn 0}}
-<div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>{{.Warn}} security recommendation{{if ne .Warn 1}}s{{end}}</b> for Nginx and PHP.</div><a class="btn" href="/security-updates">Review</a></div>
-{{end}}{{end}}
-{{if .SetupNew}}<div class="pk-alert">{{icon "shield"}}<div class="grow"><b>Protect this server.</b> Security setup goes through it step by step and shows what is already done.</div><a class="btn" href="/security-setup">Start</a></div>
-{{else if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> With a hostname and a free certificate the browser stops warning, and you can close the setup port.</div><a class="btn" href="/account">Set it up</a></div>{{end}}
-{{if .Crashes}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>A part of hostQ crashed.</b> The panel and your websites kept running. A report helps to fix it, and nothing is sent unless you do it.</div><a class="btn" href="/support">Look at the report</a></div>{{end}}
-{{range .Trouble}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Title}}.</b> {{.Text}}</div><a class="btn primary" href="/server-doctor">Open Server Doctor</a></div>{{end}}
-{{if .Repaired}}<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>The server repaired itself.</b> {{(index .Repaired 0).What}}{{if gt (len .Repaired) 1}} and {{add (len .Repaired) -1}} more{{end}} in the last 24 hours.</div><a class="btn" href="/server-doctor">See what happened</a></div>{{end}}
-{{if .NoSwap}}{{template "noswap"}}{{end}}
-{{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> hostQ can divide the memory between PHP, the database and the rest, so that they all fit.</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
-
-<div class="vitals">
-  <div class="vital"><span>Memory</span><b>{{.Stats.MemPercent}}%</b><span>{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</span><div class="meter"><i {{if gt .Stats.MemPercent 89}}class="high" {{end}}style="width:{{.Stats.MemPercent}}%"></i></div></div>
-  <div class="vital"><span>Disk</span><b>{{.Stats.DiskPercent}}%</b><span>{{.Stats.DiskUsed}} of {{.Stats.DiskTotal}}</span><div class="meter"><i {{if gt .Stats.DiskPercent 89}}class="high" {{end}}style="width:{{.Stats.DiskPercent}}%"></i></div></div>
-  <div class="vital"><span>Load</span><b>{{.Stats.LoadAvg}}</b><span>{{.Stats.CPUCount}} processor core{{if ne .Stats.CPUCount 1}}s{{end}}</span></div>
-  <div class="vital"><span>Websites</span><b>{{len .Sites}}</b><a href="/monitoring">See server graphs</a></div>
-</div>
-
-<div class="cols">
-<div style="min-width:0">
-  {{if .Sites}}{{template "sitelist" .Sites}}{{else}}{{template "nosites"}}{{end}}
-</div>
-<aside style="min-width:0">
-  <div class="pk-box">
-    <div class="pk-box-h">Services <a href="/services">Manage</a></div>
-    <div class="pk-box-b" style="padding-top:6px;padding-bottom:6px">
-      {{$n := 0}}{{range .Services}}{{if and .Installed .Service}}{{$n = 1}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span>{{if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</div>{{end}}{{end}}
-      {{if eq $n 0}}<p class="muted" style="margin:8px 0">Nothing is installed yet. <a href="/services">Choose services</a></p>{{end}}
-    </div>
-  </div>
-  <div class="pk-box">
-    <div class="pk-box-h">Nginx and PHP security <a href="/security-updates">Details</a></div>
-    <div class="pk-box-b" style="padding-top:6px;padding-bottom:6px">
-      {{with .Stack}}{{range .Items}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span><span class="v">{{.Installed}}</span><span class="badge {{.Level}}">{{.Status}}</span></div>{{end}}
-      {{else}}<p class="muted" style="margin:8px 0">Checking the installed versions…</p>{{end}}
-    </div>
-  </div>
-</aside>
-</div>
-{{end}}
-
 {{define "sites"}}
 <div class="page-head"><div><h1>Websites &amp; Domains</h1></div></div>
 {{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
-{{if .OldConfigs}}<form class="pk-alert warn" method="post" action="/sites"><input type="hidden" name="action" value="refresh-all">{{icon "alert"}}<span style="flex:1 1 320px">{{.OldConfigs}} website{{if gt .OldConfigs 1}}s{{end}} still use{{if eq .OldConfigs 1}}s{{end}} the settings of an older hostQ. The current ones block programs in the folders for uploads, slow down password guessing, block hidden files such as .env, never get your login to this panel, allow larger uploads, answer on IPv6 and no longer offer phpMyAdmin to every visitor.</span><button class="btn">{{icon "refresh"}} Refresh all websites</button></form>{{end}}
-{{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<span style="flex:1 1 320px">{{.Shared}} website{{if gt .Shared 1}}s share{{else}} uses{{end}} the common user of this server. If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast.</span><button class="btn">Separate them</button></form>{{end}}
+<div class="notices">
+{{if .OldConfigs}}<form class="pk-alert warn" method="post" action="/sites"><input type="hidden" name="action" value="refresh-all">{{icon "alert"}}<div class="grow"><b>{{.OldConfigs}} website{{if gt .OldConfigs 1}}s{{end}} use{{if eq .OldConfigs 1}}s{{end}} settings of an older hostQ.</b> {{template "why" "The current settings block programs in the folders for uploads, slow down password guessing, block hidden files such as .env, never get your login to this panel, allow larger uploads, answer on IPv6 and no longer offer phpMyAdmin to every visitor."}}</div><button class="btn">Refresh all websites</button></form>{{end}}
+{{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<div class="grow"><b>{{.Shared}} website{{if gt .Shared 1}}s share one user{{else}} uses the common user{{end}} of this server.</b> {{template "why" "If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast."}}</div><button class="btn">Separate them</button></form>{{end}}
+</div>
 <div class="pk-toolbar">
   <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
   {{if gt (len .Sites) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".site-item" aria-describedby="nohit"></div>{{end}}
@@ -616,7 +626,7 @@ document.addEventListener('keydown',function(e){
 {{template "sitepulse" (dict "Site" .Site "Health" .Health "Summary" .Summary "Admin" true "WP" .WPOnSite "Use" .Use)}}
 {{template "sitestart" .}}
 <div class="halves">
-    <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b" style="padding-top:6px;padding-bottom:6px">{{template "sitefacts" .Site}}</div></div>
+    <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b tight">{{template "sitefacts" .Site}}{{template "sitemore" .}}</div></div>
     <div class="pk-box"><div class="pk-box-h">Manage</div><div class="pk-box-b">
       {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">{{icon "wordpress"}}</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/site?domain={{.Domain}}&tab=wordpress">Manage</a></div>{{end}}
       {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">{{icon "laravel"}}</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
@@ -637,14 +647,10 @@ document.addEventListener('keydown',function(e){
 
 {{if eq .Tab "cache"}}
   <div class="card">
-    <h3>Page cache {{if .Site.Cache}}<span class="badge ok">{{icon "check"}} on</span>{{else}}<span class="badge">off</span>{{end}}</h3>
+    <div class="sw-head"><h3>Page cache</h3>{{if ne .Site.Backend "apache"}}{{template "switch" (dict "To" "/site-action" "D" .Site.Domain "N" "Page cache" "On" .Site.Cache "A" "cache-on" "B" "cache-off")}}{{end}}</div>
     <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
     <div class="actions" style="margin-top:12px">
-      <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-        {{if .Site.Cache}}<button class="btn" name="action" value="cache-off">{{icon "x"}} Turn off</button>
-        {{else if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>
-        {{else}}<button class="btn primary" name="action" value="cache-on">{{icon "check"}} Turn on</button>{{end}}
-      </form>
+      {{if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{end}}
       <form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{.Site.Domain}}"><input type="hidden" name="back" value="cache">
         <button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear this website's cache</button></form>
       <form method="post" action="/site-nginx" data-confirm="Clear the stored pages of every website on this server?"><input type="hidden" name="domain" value="{{.Site.Domain}}">
@@ -653,12 +659,7 @@ document.addEventListener('keydown',function(e){
   </div>
   {{template "smartcard" (dict "Use" .Smart "D" .Site.Domain)}}
   {{template "webpcard" (dict "Use" .WebP "D" .Site.Domain "CF" .WebPCF)}}
-  <div class="card">
-    <h3>Object cache (Redis) {{if .RedisStats.Active}}<span class="badge ok">{{icon "check"}} running</span>{{else}}<span class="badge">off</span>{{end}}</h3>
-    <p class="muted">Remembers database results. WordPress uses it through the <span class="mono">redis-cache</span> plugin. All websites on this server share it.</p>
-    {{if .RedisStats.Active}}<p>{{.RedisStats.UsedMemory}} used, {{.RedisStats.TotalKeys}} entries, hit rate {{.RedisStats.HitRate}}.</p>{{end}}
-    <a class="btn" href="/redis">{{icon "settings"}} {{if .RedisStats.Active}}Manage Redis{{else}}Start Redis{{end}}</a>
-  </div>
+  {{template "rediscard" (dict "Use" .Redis "D" .Site.Domain "Admin" true)}}
 {{end}}
 
 {{if eq .Tab "logs"}}{{template "sitelogs" .}}{{end}}
@@ -753,10 +754,10 @@ location / {
 
 {{if eq .Tab "database"}}
   {{if .Created}}<div class="card credentials">{{icon "key"}}
-    <div><strong>Database ready</strong> <span class="mono pill">{{.Created}}</span> · user <span class="mono pill">{{.User}}</span> · password <span class="mono pill">{{.Password}}</span><div class="muted" style="font-weight:500;margin-top:4px">Save this password — it is shown only once.</div></div>
+    <div><strong>Database ready</strong>{{template "login-rows" (dict "DB" .Created "User" .User "Pass" .Password)}}<div class="muted">Save this password. It is shown only once.</div></div>
   </div>{{end}}
   {{if .DBUser}}<div class="card credentials">{{icon "key"}}
-    <div><strong>User ready</strong> <span class="mono pill">{{.DBUser}}</span> · password <span class="mono pill">{{.DBPass}}</span>{{if .DBName}} · on <span class="mono pill">{{.DBName}}</span>{{end}}<div class="muted" style="font-weight:500;margin-top:4px">Shown only once.</div></div>
+    <div><strong>User ready</strong>{{template "login-rows" (dict "DB" .DBName "User" .DBUser "Pass" .DBPass)}}<div class="muted">Save this password. It is shown only once.</div></div>
   </div>{{end}}
 
   <div class="toolbar">
@@ -770,7 +771,7 @@ location / {
   {{range .Databases}}
   <div class="card db-card">
     <div class="db-head">
-      <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span></div>
+      <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span>{{template "copy" (dict "T" .Name "N" "database name")}}</div>
       <div class="actions">
         <a class="btn mini" href="/pma-login?domain={{$.Site.Domain}}&db={{.Name}}&user={{.Name}}" target="_blank">{{icon "terminal"}} Open in phpMyAdmin</a>
         <button class="btn mini" data-click="openAddUser" data-arg="{{.Name}}">{{icon "plus"}} Add user</button>
@@ -877,7 +878,7 @@ location / {
     </form>
   </div></div>
 
-  <script>
+  <script data-keep>
   function openAddUser(db){ document.getElementById('mu-db').textContent=db; document.getElementById('mu-target').value=db; openModal('m-adduser'); }
   function openResetUser(u){ document.getElementById('ru-user-label').textContent=u; document.getElementById('ru-user').value=u; openModal('m-resetuser'); }
   </script>
@@ -1611,10 +1612,10 @@ location / {
 <div class="page-head"><div><h1>Databases</h1></div><div class="actions"><a class="btn" href="/phpmyadmin/" target="_blank" rel="noopener">{{icon "external"}} phpMyAdmin</a></div></div>
 
 {{if .Created}}<div class="card credentials">{{icon "key"}}
-  <div><strong>Database ready</strong> <span class="mono pill">{{.Created}}</span> · user <span class="mono pill">{{.User}}</span> · password <span class="mono pill">{{.Password}}</span><div class="muted" style="font-weight:500;margin-top:4px">Save this password — it is shown only once.</div></div>
+  <div><strong>Database ready</strong>{{template "login-rows" (dict "DB" .Created "User" .User "Pass" .Password)}}<div class="muted">Save this password. It is shown only once.</div></div>
 </div>{{end}}
 {{if .DBUser}}<div class="card credentials">{{icon "key"}}
-  <div><strong>User ready</strong> <span class="mono pill">{{.DBUser}}</span> · password <span class="mono pill">{{.DBPass}}</span>{{if .DBName}} · on <span class="mono pill">{{.DBName}}</span>{{end}}<div class="muted" style="font-weight:500;margin-top:4px">Shown only once.</div></div>
+  <div><strong>User ready</strong>{{template "login-rows" (dict "DB" .DBName "User" .DBUser "Pass" .DBPass)}}<div class="muted">Save this password. It is shown only once.</div></div>
 </div>{{end}}
 
 <div class="pk-toolbar">
@@ -1625,7 +1626,7 @@ location / {
 {{range .Databases}}
 <div class="card db-card">
   <div class="db-head">
-    <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span></div>
+    <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span>{{template "copy" (dict "T" .Name "N" "database name")}}</div>
     <div class="actions">
       <a class="btn mini" href="/pma-login?user={{.Name}}&db={{.Name}}" target="_blank">{{icon "terminal"}} Open in phpMyAdmin</a>
       <button class="btn mini" data-click="dbsOpenAddUser" data-arg="{{.Name}}">{{icon "plus"}} Add user</button>
@@ -1709,7 +1710,7 @@ location / {
   </form>
 </div></div>
 
-<script>
+<script data-keep>
 function dbsOpenAddUser(db){ document.getElementById('dbs-mu-db').textContent=db; document.getElementById('dbs-mu-target').value=db; openModal('m-dbs-adduser'); }
 function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textContent=u; document.getElementById('dbs-ru-user').value=u; openModal('m-dbs-resetuser'); }
 </script>
@@ -2012,25 +2013,6 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 {{else if .State.Installed}}
 <div class="card"><p class="muted">fail2ban is installed but no jails are reporting yet — start the daemon or check <span class="mono">/etc/fail2ban/jail.local</span>.</p></div>
 {{end}}
-{{end}}
-
-{{define "audit"}}
-<div class="page-head">
-  <div><h1>Activity Log</h1><p>The last 200 things done in this panel, newest first.</p></div>
-</div>
-<div class="card" style="padding:0">
-  <table>
-    <thead><tr><th>Timestamp</th><th>Action</th><th>Status</th><th>Target</th></tr></thead>
-    <tbody>
-      {{range .Entries}}<tr>
-        <td class="mono">{{.Timestamp}}</td>
-        <td><span class="badge">{{.Action}}</span></td>
-        <td>{{if eq .Status "success"}}<span class="badge ok">{{icon "check"}} {{.Status}}</span>{{else}}<span class="badge bad">{{icon "alert"}} {{.Status}}</span>{{end}}</td>
-        <td class="mono muted">{{.Target}}</td>
-      </tr>{{else}}<tr><td colspan="4" class="muted">No audit entries yet.</td></tr>{{end}}
-    </tbody>
-  </table>
-</div>
 {{end}}
 
 {{define "siteadd"}}
@@ -2364,11 +2346,11 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 
 {{define "redis"}}
 <div class="page-head">
-  <div><h1>Redis Cache</h1><p>Keeps database results in memory, so WordPress and other apps answer faster.</p></div>
+  <div><h1>Redis Cache</h1><p>The Redis that all websites share. A website can also have its own, on its page Caching.</p></div>
   {{if .Stats.Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}
 </div>
 {{if .Stats.Active}}
-  <div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All websites share it.</b> The code of every website can read and change what the others keep in Redis. Stop it if your websites belong to people who should not trust each other.</div></div>
+  <div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All websites share this one.</b> {{template "why" "The code of every website can read and change what the others keep in it. Give a website its own Redis on its page Caching instead, then stop this one."}}</div></div>
   <div class="grid">
     <div class="stat"><div class="label">{{icon "cpu"}} Used memory</div><div class="val">{{.Stats.UsedMemory}}</div><div class="sub">Peak {{.Stats.PeakMemory}}</div></div>
     <div class="stat"><div class="label">{{icon "box"}} Keys</div><div class="val">{{.Stats.TotalKeys}}</div><div class="sub">db0</div></div>
@@ -2396,11 +2378,12 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   <div class="card empty">
     <div class="empty-ic">{{icon "activity"}}</div>
     <div>
-      <h3 style="margin:0 0 4px;color:var(--ink)">Redis is not running</h3>
-      <p class="muted" style="margin:0 0 10px">{{if .Stats.Installed}}It is installed, but stopped.{{else}}It is not installed yet. The button installs it.{{end}} Start it whenever you need a fast in-memory cache.</p>
-      <form method="post" action="/redis"><button class="btn primary" name="action" value="start">{{icon "play"}} {{if .Stats.Installed}}Start{{else}}Install and start{{end}} Redis</button></form>
+      <h3 style="margin:0 0 4px;color:var(--ink)">The shared Redis is not running</h3>
+      <p class="muted" style="margin:0 0 10px">Most servers do not need it. It is safer to give each website that needs Redis its own, on its page Caching.</p>
+      <form method="post" action="/redis"><button class="btn" name="action" value="start">{{icon "play"}} {{if .Stats.Installed}}Start{{else}}Install and start{{end}} Redis</button></form>
     </div>
   </div>
 {{end}}
+{{if .Own}}<div class="pk-box"><div class="pk-box-h">Websites with their own Redis</div><table><tbody>{{range .Own}}<tr><td><a href="/site?domain={{.}}&tab=cache">{{.}}</a></td></tr>{{end}}</tbody></table></div>{{end}}
 {{end}}
 `

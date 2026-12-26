@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
-	"strings"
+	"regexp"
 )
 
 // The browser runs only the scripts that carry the secret number of the page
@@ -15,9 +15,12 @@ import (
 // changes with every start of the panel, so no text can contain it.
 var pageMark = "mark" + randomToken()
 
+// data-keep marks a script that only defines functions, see replacePage in panel.js.
+var scriptTagRe = regexp.MustCompile(`<script( data-keep)?>`)
+
 func parsePages() (*template.Template, error) {
 	buildAssets()
-	return template.New("hostq").Funcs(templateFuncs()).Parse(strings.ReplaceAll(pageTemplates, "<script>", `<script nonce="`+pageMark+`">`))
+	return template.New("hostq").Funcs(templateFuncs()).Parse(scriptTagRe.ReplaceAllString(pageTemplates, `<script nonce="`+pageMark+`"$1>`))
 }
 
 const contentRules = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src "

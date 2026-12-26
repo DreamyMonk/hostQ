@@ -53,6 +53,8 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 		tab, work = "cache", a.smartTool
 	case strings.HasPrefix(action, "pic-"):
 		tab, work = "cache", a.webpTool
+	case strings.HasPrefix(action, "redis-"):
+		tab, work = "cache", a.redisTool
 	case strings.HasPrefix(action, "cf-"):
 		tab, work = "cloudflare", a.cfTool
 	case strings.HasPrefix(action, "web-"):
