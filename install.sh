@@ -180,12 +180,19 @@ fi
 # WP-CLI is installed only if it matches the checksum its makers publish.
 WP_CLI_URL="https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
 WP_CLI_TMP="$(mktemp)"
-curl -fsSL --retry 2 -o "$WP_CLI_TMP" "$WP_CLI_URL"
-WP_CLI_SUM="$(curl -fsSL --retry 2 "${WP_CLI_URL}.sha512" | awk '{print $1}' | head -n1 || true)"
-if [[ "$WP_CLI_SUM" =~ ^[0-9a-f]{128}$ ]] && echo "${WP_CLI_SUM}  ${WP_CLI_TMP}" | sha512sum -c --status; then
-  install -m 0755 "$WP_CLI_TMP" /usr/local/bin/wp
-else
-  warn "WP-CLI was not installed, because its checksum does not match. WordPress tools will not work until you run the installer again."
+WP_CLI_OK=false
+for try in 1 2 3 4 5; do # GitHub sometimes refuses one of the two for a moment
+  [[ "$try" == 1 ]] || sleep $((try * 3))
+  curl -fsSL --retry 2 -m 300 -o "$WP_CLI_TMP" "$WP_CLI_URL" || continue
+  WP_CLI_SUM="$(curl -fsSL --retry 2 -m 60 "${WP_CLI_URL}.sha512" | awk '{print $1}' | head -n1 || true)"
+  if [[ "$WP_CLI_SUM" =~ ^[0-9a-f]{128}$ ]] && echo "${WP_CLI_SUM}  ${WP_CLI_TMP}" | sha512sum -c --status; then
+    install -m 0755 "$WP_CLI_TMP" /usr/local/bin/wp
+    WP_CLI_OK=true
+    break
+  fi
+done
+if [[ "$WP_CLI_OK" != true ]]; then
+  warn "WP-CLI was not installed, because it could not be downloaded and checked. WordPress tools will not work until you run the installer again."
 fi
 rm -f "$WP_CLI_TMP"
 
