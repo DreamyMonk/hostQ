@@ -153,7 +153,21 @@ plugins that come with it, both off. The front page had the same size on all fou
 
 ## 7. Repeat it
 
-Run this from another server, with `bench.test` pointing to the tested one:
+**On your own server, with any panel:** this measures one website on the server it runs
+on, takes about two minutes and prints a table that you can post. It changes nothing,
+sends nothing anywhere, and has no names or addresses in the result. Read it first, it is
+[one short file](../scripts/bench.sh).
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/DreamyMonk/hostQ/main/scripts/bench.sh
+sudo bash bench.sh example.com
+```
+
+Its visitors run on the same server, so compare its numbers only with others of the same
+script. It says little about stored pages, for which the test below is better. We have run
+it on hostQ only so far.
+
+**As in this report:** run this from another server, with `bench.test` pointing to the tested one:
 
 ```bash
 wrk -t1 -c50 -d8s --timeout 30s --latency -H 'Accept-Encoding: gzip' https://bench.test/
