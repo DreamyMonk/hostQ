@@ -61,6 +61,24 @@ type twoStepState struct {
 	used    int64 // the last counter that signed somebody in: a code works once
 	pending string
 	until   time.Time
+	misses  loginCount
+}
+
+const wrongCodesMax = 20 // in an hour, from all addresses together
+
+func (t *twoStepState) tooMany(now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.misses.n >= wrongCodesMax && now.Sub(t.misses.since) < time.Hour
+}
+
+func (t *twoStepState) wrong(now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now.Sub(t.misses.since) >= time.Hour {
+		t.misses = loginCount{since: now}
+	}
+	t.misses.n++
 }
 
 var twoStep twoStepState
@@ -174,10 +192,16 @@ func (a *App) twoStepAction(w http.ResponseWriter, r *http.Request) (msg string)
 
 const stepCookieName = "hostq_step"
 
+// stepProof is signed with the key of the sessions. Its second part is no date,
+// so that verifySession never takes it for one.
+func (a *App) stepProof(until string) string {
+	return a.sign("step:only the password was right:" + until + ":" + a.adminTag())
+}
+
 // stepCookie proves, for five minutes, that the password was right.
 func (a *App) stepCookie(now time.Time) *http.Cookie {
 	until := strconv.FormatInt(now.Add(5*time.Minute).Unix(), 10)
-	return &http.Cookie{Name: stepCookieName, Value: until + "." + a.sign("step:"+until+":"+a.adminTag()), Path: "/login",
+	return &http.Cookie{Name: stepCookieName, Value: until + "." + a.stepProof(until), Path: "/login",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 300}
 }
 
@@ -189,7 +213,7 @@ func (a *App) passwordWasRight(r *http.Request, now time.Time) bool {
 	parts := strings.SplitN(c.Value, ".", 2)
 	until, err := strconv.ParseInt(parts[0], 10, 64)
 	return err == nil && len(parts) == 2 && now.Unix() < until &&
-		subtle.ConstantTimeCompare([]byte(a.sign("step:"+parts[0]+":"+a.adminTag())), []byte(parts[1])) == 1
+		subtle.ConstantTimeCompare([]byte(a.stepProof(parts[0])), []byte(parts[1])) == 1
 }
 
 // Sessions are signed, not stored, so the panel keeps a list of those that were

@@ -113,6 +113,9 @@ func ruleRegexp(t ruleToken) error {
 			return ruleError(t.line, "a group in brackets cannot be repeated with %c", t.text[i])
 		}
 	}
+	if expressionCost(t.text) > costMax {
+		return ruleError(t.line, "%s could keep the web server busy for too long. Begin it with ^ and use * and + less often", t.text)
+	}
 	return nil
 }
 
@@ -312,6 +315,10 @@ func (p *ruleParser) directive(where string, name ruleToken, args []ruleToken, o
 			default:
 				if err := ownPath(t); err != nil {
 					return err
+				}
+				// In front of the last one, a ? is a letter of the file's name.
+				if !last && strings.ContainsAny(t.text, "?$") {
+					return ruleError(t.line, "%s can only be the last one, because it has a ? or a variable", t.text)
 				}
 			}
 			line += " " + ruleQuote(t.text)

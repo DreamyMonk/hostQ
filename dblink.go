@@ -44,6 +44,9 @@ func (a *App) writeAttachedDBs(domain string, set map[string]bool) error {
 		list = append(list, n)
 	}
 	sort.Strings(list)
+	if err := a.noSiteAt(domain + ".dbs"); err != nil {
+		return err
+	}
 	path := a.siteDBLinksPath(domain)
 	if len(list) == 0 {
 		_ = os.Remove(path)

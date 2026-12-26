@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -61,6 +62,9 @@ func (a *App) ownRulesPath(domain string) string {
 
 func (a *App) saveWebRules(domain string, r WebRules) error {
 	built, err := buildNginxRules(r.Rules)
+	if err == nil {
+		err = a.noSiteAt(domain + ".web")
+	}
 	if err != nil {
 		return err
 	}
@@ -83,6 +87,26 @@ func (a *App) saveWebRules(domain string, r WebRules) error {
 		return nil
 	}
 	return writeFileAtomic(a.webRulesPath(domain), data, 0600)
+}
+
+// recheckRules runs once at the start. Rules that an older release accepted and
+// this one refuses stop working; the text stays on the page of the website.
+func (a *App) recheckRules() {
+	for _, m := range a.listSiteMeta() {
+		path := a.ownRulesPath(m.Domain)
+		if !fileExists(path) {
+			continue
+		}
+		text := a.loadWebRules(m.Domain).Rules
+		if _, err := buildNginxRules(text); err == nil {
+			continue
+		} else if e := writeFileAtomic(path, []byte("# Switched off by hostQ: "+strings.ReplaceAll(err.Error(), "\n", " ")+"\n"), 0600); e == nil {
+			a.audit("site.rules", "failure", m.Domain+": the Nginx rules are no longer allowed and were switched off: "+err.Error())
+			if e = testAndReloadNginx(); e != nil {
+				log.Printf("rules of %s: %v", m.Domain, e)
+			}
+		}
+	}
 }
 
 func checkRedirect(from, to string) error {

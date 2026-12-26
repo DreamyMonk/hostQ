@@ -816,7 +816,10 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 	if !phpVersionRe.MatchString(phpVersion) {
 		phpVersion = defaultPHPVersion()
 	}
-	m, _ := a.loadSiteMeta(domain)
+	m, err := a.knownMeta(domain)
+	if err != nil {
+		return err
+	}
 	m.Domain, m.Root, m.Cache, m.PHPVersion = domain, root, cache, phpVersion
 	return a.applySite(m, a.hasCert(domain), false)
 }

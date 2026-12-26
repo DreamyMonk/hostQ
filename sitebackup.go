@@ -187,8 +187,14 @@ func addZipDirectory(zw *zip.Writer, root, prefix string) error {
 	return addZipFolder(zw, dir, prefix)
 }
 
+// maxDepth is far more than any website needs. Every level costs an open folder.
+const maxDepth = 200
+
 func addZipFolder(zw *zip.Writer, dir *safeDir, prefix string) error {
 	defer dir.Close()
+	if strings.Count(prefix, "/") > maxDepth {
+		return fmt.Errorf("a folder has more than %d others inside each other", maxDepth)
+	}
 	names, err := dir.Readdirnames(-1)
 	if err != nil {
 		return err
@@ -279,7 +285,8 @@ func addZipEntry(zw *zip.Writer, dir *safeDir, name, zipName string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(w, src)
+	// Not more than was there at the start: a file can grow for ever.
+	_, err = io.Copy(w, io.LimitReader(src, info.Size()))
 	return err
 }
 

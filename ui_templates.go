@@ -2368,6 +2368,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
   {{if .Stats.Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}
 </div>
 {{if .Stats.Active}}
+  <div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All websites share it.</b> The code of every website can read and change what the others keep in Redis. Stop it if your websites belong to people who should not trust each other.</div></div>
   <div class="grid">
     <div class="stat"><div class="label">{{icon "cpu"}} Used memory</div><div class="val">{{.Stats.UsedMemory}}</div><div class="sub">Peak {{.Stats.PeakMemory}}</div></div>
     <div class="stat"><div class="label">{{icon "box"}} Keys</div><div class="val">{{.Stats.TotalKeys}}</div><div class="sub">db0</div></div>

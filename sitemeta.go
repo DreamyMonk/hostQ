@@ -91,10 +91,30 @@ func (a *App) loadSiteMeta(domain string) (SiteMeta, bool) {
 		return SiteMeta{}, false
 	}
 	var m SiteMeta
-	if json.Unmarshal(data, &m) != nil || m.Domain == "" {
+	if json.Unmarshal(data, &m) != nil || !strings.EqualFold(m.Domain, domain) {
 		return SiteMeta{}, false
 	}
 	return m, true
+}
+
+// knownMeta is loadSiteMeta for changing a website. A record that is there but
+// cannot be used is an error: without it the website would lose its own user and
+// its protections.
+func (a *App) knownMeta(domain string) (SiteMeta, error) {
+	m, ok := a.loadSiteMeta(domain)
+	if p := a.siteMetaPath(domain); !ok && p != "" && fileExists(p) {
+		return m, fmt.Errorf("the settings of %s in %s are damaged. Nothing was changed", domain, p)
+	}
+	return m, nil
+}
+
+// noSiteAt keeps the settings of one website from replacing the record of
+// another that an older release let somebody add under that name.
+func (a *App) noSiteAt(name string) error {
+	if _, ok := a.loadSiteMeta(name); ok {
+		return fmt.Errorf("the website %s is in the way: its name is that of a settings file. Remove it first", name)
+	}
+	return nil
 }
 
 // removeSiteMeta deletes a site's record (called on site deletion).

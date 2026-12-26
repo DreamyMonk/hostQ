@@ -81,8 +81,8 @@ add_repo() {
     say "could not download the MariaDB signing key"
     rm -rf "$tmp"; return 1
   fi
-  fpr="$(GNUPGHOME="$tmp" gpg --batch --show-keys --with-colons "$tmp/key" 2>/dev/null | awk -F: '$1=="fpr"{print $10; exit}')"
-  if [[ "$fpr" != "$KEY_FPR" ]]; then
+  fpr="$(GNUPGHOME="$tmp" gpg --batch --show-keys --with-colons "$tmp/key" 2>/dev/null | awk -F: '$1=="pub"{n++} $1=="fpr"&&!f{f=$10} END{print n":"f}')"
+  if [[ "$fpr" != "1:$KEY_FPR" ]]; then
     say "MariaDB signing key fingerprint does not match; not using this repository"
     rm -rf "$tmp"; return 1
   fi

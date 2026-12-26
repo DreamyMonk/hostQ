@@ -43,7 +43,7 @@ func (a *App) security(w http.ResponseWriter, r *http.Request) {
 		abs := r.FormValue("abs")
 		if !a.canMutateWebPath(abs) {
 			output = "Refusing to delete: path is not mutable"
-		} else if err := os.Remove(abs); err != nil {
+		} else if err := removeAsOwner(abs); err != nil {
 			output = "Delete failed: " + err.Error()
 			a.audit("security.delete", "failure", abs)
 		} else {
@@ -53,6 +53,16 @@ func (a *App) security(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.Redirect(w, r, "/site?domain="+site.Domain+"&tab=security&output="+template.URLQueryEscaper(output), http.StatusSeeOther)
+}
+
+// removeAsOwner deletes a file with the rights of its website, which could swap a
+// folder for a link between the scan and the click.
+func removeAsOwner(abs string) error {
+	var err error
+	if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
+		return e
+	}
+	return err
 }
 
 // removeFinding drops a single finding from the on-disk scan report so the next

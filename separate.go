@@ -49,6 +49,30 @@ func phpSocket(phpVersion, user string) string {
 	return "/run/php/php" + phpVersion + "-fpm.sock"
 }
 
+const phpRunFolder = `# hostQ: the packages give this folder to www-data. A website with that user could
+# then put its own socket in the place of another one's.
+d /run/php 0755 root root - -
+`
+
+// closePHPFolder gives the folder of PHP's sockets to root, now and after a
+// restart of the server. PHP makes its sockets there as root.
+func closePHPFolder() {
+	if os.Geteuid() != 0 || !fileExists("/run/php") {
+		return
+	}
+	const path = "/etc/tmpfiles.d/00-hostq-php.conf"
+	if old, _ := os.ReadFile(path); string(old) != phpRunFolder {
+		_ = os.MkdirAll(filepath.Dir(path), 0755)
+		if err := writeFileAtomic(path, []byte(phpRunFolder), 0644); err != nil {
+			log.Printf("the folder of PHP's sockets: %v", err)
+			return
+		}
+	}
+	if err := os.Lchown("/run/php", 0, 0); err != nil {
+		log.Printf("the folder of PHP's sockets: %v", err)
+	}
+}
+
 func poolPath(phpVersion, domain string) string {
 	return filepath.Join("/etc/php", phpVersion, "fpm/pool.d", "hostq-"+domain+".conf")
 }
@@ -305,14 +329,22 @@ func (a *App) cronUser(job CronJob) string {
 }
 
 // realPath resolves the links in a path that a website could have changed, and
-// refuses one that then leaves the web root.
+// refuses one that then leaves the website: the panel works there with root
+// rights, and the next folder belongs to somebody else.
 func (a *App) realPath(path string) (string, error) {
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return "", err
 	}
-	if a.inWebRoot(path) && !a.staysInWebRoot(real) {
-		return "", errors.New("a link in the website leads out of its folder")
+	if a.inWebRoot(path) {
+		// The top folder itself can be a link of the operator, to another disk.
+		top, err := filepath.EvalSymlinks(topFolder(a.cfg.WebRoot, path))
+		if err != nil {
+			return "", err
+		}
+		if !a.staysInWebRoot(real) || real != top && !strings.HasPrefix(real, top+string(os.PathSeparator)) {
+			return "", errors.New("a link in the website leads out of its folder")
+		}
 	}
 	return real, nil
 }
@@ -385,9 +417,6 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 	real, err := a.realPath(base)
 	if err != nil {
 		return err
-	}
-	if top, err := filepath.EvalSymlinks(siteTop(base)); runnerName(base) != "" && (err != nil || real != top && !strings.HasPrefix(real, top+string(os.PathSeparator))) {
-		return errors.New("this link leads out of the website")
 	}
 	if err := giveToSite(real); err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -165,6 +166,68 @@ func webHome(name string) string {
 		chownToRunner(dir, name)
 	}
 	return dir
+}
+
+const (
+	outputMax   = 4 << 20         // kept of what a program says; the rest is dropped
+	outputGrace = 5 * time.Second // for programs that outlive the one we started
+)
+
+// headBuffer keeps the beginning of what is written to it.
+type headBuffer struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+func (b *headBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if room := outputMax - len(b.data); room >= len(p) {
+		b.data = append(b.data, p...)
+	} else if room > 0 {
+		b.data = append(b.data, p[:room]...)
+	}
+	return len(p), nil
+}
+
+func (b *headBuffer) Bytes() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]byte(nil), b.data...)
+}
+
+// siteOutput runs a program of webCommand and returns what it said. Unlike
+// CombinedOutput it cannot fill the memory, and it does not wait for a program
+// that the website left behind and that keeps the output open.
+func siteOutput(cmd *exec.Cmd, withErrors bool) ([]byte, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stdout = w
+	if withErrors {
+		cmd.Stderr = w
+	}
+	err = cmd.Start()
+	w.Close()
+	if err != nil {
+		r.Close()
+		return nil, err
+	}
+	out, read := &headBuffer{}, make(chan struct{})
+	go func() {
+		_, _ = io.Copy(out, r)
+		close(read)
+	}()
+	err = cmd.Wait()
+	timer := time.NewTimer(outputGrace)
+	defer timer.Stop()
+	select {
+	case <-read:
+	case <-timer.C:
+	}
+	r.Close()
+	return out.Bytes(), err
 }
 
 // webCommand prepares a program that runs a website's own code. It runs as the

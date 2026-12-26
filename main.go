@@ -332,6 +332,8 @@ func main() {
 	app.seedConfBackups()
 	app.nginxStartupHeal()
 	app.refreshPanelVhost()
+	app.recheckRules()
+	closePHPFolder()
 	app.refreshDefaultAnswer()
 	ensureRealIP()
 	ensureStaticZip()

@@ -156,7 +156,7 @@ var tryExtensions = func(ver, dir string, names []string) error {
 		return errNoWebUser
 	}
 	cmd.Env = append(cmd.Env, "PHP_INI_SCAN_DIR="+filepath.Join(phpEtcDir, ver, "fpm", "conf.d"))
-	out, err := cmd.CombinedOutput()
+	out, err := siteOutput(cmd, true)
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.Contains(line, "Warning") || strings.Contains(line, "Fatal") {
 			return errors.New("PHP refused it: " + tail(strings.TrimSpace(line), 200))

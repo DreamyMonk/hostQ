@@ -137,7 +137,7 @@ func (a *App) scanSite(site Site) ScanReport {
 		return report
 	}
 	root := site.Root
-	if real, err := filepath.EvalSymlinks(root); err == nil && a.staysInWebRoot(root) {
+	if real, err := a.realPath(root); err == nil {
 		root = real // Walk does not follow a link, not even the first one
 	}
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {

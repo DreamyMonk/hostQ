@@ -109,7 +109,7 @@ func wpSecret(path, option, secret string, args ...string) (string, error) {
 		}
 		cmd.Stdin = strings.NewReader(secret + "\n")
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := siteOutput(cmd, true)
 	text := strings.TrimSpace(string(out))
 	if secret != "" {
 		text = strings.ReplaceAll(text, secret, "[hidden]")
@@ -138,7 +138,7 @@ func wpValue(path string, args ...string) string {
 	if !ok {
 		return ""
 	}
-	out, _ := cmd.Output()
+	out, _ := siteOutput(cmd, false)
 	return strings.TrimSpace(cleanWPOutput(string(out)))
 }
 

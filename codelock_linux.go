@@ -5,11 +5,13 @@ package main
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -100,6 +102,10 @@ func (l *codeLock) walk(dir *safeDir, rel string, open bool) {
 		name := filepath.Join(rel, e.Name())
 		switch {
 		case e.IsDir():
+			if strings.Count(name, "/") >= maxDepth {
+				l.note(fmt.Errorf("a folder has more than %d others inside each other", maxDepth))
+				continue
+			}
 			sub, err := dir.Child(e.Name())
 			if err != nil {
 				l.note(errors.Unwrap(err))

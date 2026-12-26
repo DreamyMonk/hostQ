@@ -344,7 +344,7 @@ type needFolder struct {
 var needFolders = []needFolder{
 	{path: "/tmp", owner: "root:root", mode: 01777, always: true},
 	{path: "/var/tmp", owner: "root:root", mode: 01777, always: true},
-	{path: "/run/php", owner: "www-data:www-data", mode: 0755},
+	{path: "/run/php", owner: "root:root", mode: 0755},
 	{path: "/var/log/nginx", owner: "root:adm", mode: 0755},
 	{path: "/var/cache/nginx", owner: "root:root", mode: 0755},
 	{path: "/var/cache/nginx/hostq-fastcgi", owner: "www-data:www-data", mode: 0755},

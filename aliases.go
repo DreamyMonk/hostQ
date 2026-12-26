@@ -46,6 +46,9 @@ func (a *App) saveAliases(domain string, list []string) error {
 		out = append(out, n)
 	}
 	sort.Strings(out)
+	if err := a.noSiteAt(domain + ".aliases"); err != nil {
+		return err
+	}
 	path := a.siteAliasesPath(domain)
 	if len(out) == 0 {
 		_ = os.Remove(path)

@@ -22,6 +22,7 @@ type loginLimiter struct {
 
 type loginCount struct {
 	n     int
+	told  bool // its first refusal is in the activity log
 	since time.Time
 }
 
@@ -79,6 +80,21 @@ func (l *loginLimiter) turn(patience time.Duration) (done func(), ok bool) {
 	return free, true
 }
 
+// firstRefusal is true once for each address that has to wait. One line for every
+// try would push everything else out of the activity log.
+func (l *loginLimiter) firstRefusal(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	key := loginKey(ip)
+	c := l.seen[key]
+	if c.told {
+		return false
+	}
+	c.told = true
+	l.seen[key] = c
+	return true
+}
+
 func (l *loginLimiter) succeeded(ip string) {
 	l.mu.Lock()
 	delete(l.seen, loginKey(ip))
@@ -106,7 +122,11 @@ func fromProxy(r *http.Request) bool {
 }
 
 func isHTTPS(r *http.Request) bool {
-	return r.TLS != nil || fromProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+	// Nginx always speaks HTTPS with the panel and says what the visitor uses.
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" && fromProxy(r) {
+		return strings.EqualFold(proto, "https")
+	}
+	return r.TLS != nil
 }
 
 // clientIP returns the visitor's address: what Nginx saw when the request came

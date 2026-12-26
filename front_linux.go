@@ -105,7 +105,7 @@ func (a *App) serveSplit(h http.Handler) error {
 	if err != nil {
 		return err
 	}
-	cert := &panelCert{dir: a.cfg.DataDir}
+	cert := &panelCert{dir: a.cfg.DataDir, made: a.refreshPanelVhost}
 	if _, err := cert.get(nil); err != nil {
 		return fmt.Errorf("cannot make the panel's certificate: %w", err)
 	}

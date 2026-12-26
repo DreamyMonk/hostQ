@@ -120,7 +120,7 @@ func asWebShell(dir, stdin, script string, args ...string) (string, error) {
 		return "", errNoWebUser
 	}
 	cmd.Stdin = strings.NewReader(stdin)
-	out, err := cmd.CombinedOutput()
+	out, err := siteOutput(cmd, true)
 	if err != nil {
 		return "", commandError(out, err)
 	}

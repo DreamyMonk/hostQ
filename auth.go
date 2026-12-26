@@ -277,7 +277,9 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 	count, ip := loginFrom(r)
 	if wait := logins.try(count, time.Now()); wait > 0 {
-		a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(loginTries)+" tries: "+ip)
+		if logins.firstRefusal(count) {
+			a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(loginTries)+" tries: "+ip)
+		}
 		w.WriteHeader(http.StatusTooManyRequests)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": fmt.Sprintf("Too many tries. Wait %d minutes, then try again.", int(wait.Minutes())+1), "Username": username, "Host": r.Host})
 		return
@@ -324,7 +326,13 @@ func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *A
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "That took too long. Type your password again.", "Host": r.Host})
 		return
 	}
+	// Only somebody with the password comes this far, from any number of addresses.
+	if twoStep.tooMany(now) {
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Too many wrong codes. Somebody knows the password. Wait an hour, or run sudo hostq 2fa-off on the server and change the password.", "Host": r.Host})
+		return
+	}
 	if !twoStep.accept(account.TOTPSecret, code, now) {
+		twoStep.wrong(now)
 		a.audit("auth.login", "failure", "wrong code for "+account.Username+" from "+ip)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Error": "Wrong code. Wait for a new one, then type it.", "Host": r.Host})
 		return

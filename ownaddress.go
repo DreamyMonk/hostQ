@@ -128,5 +128,6 @@ func (a *App) keepSession() string {
 	if err != nil {
 		port = "8090"
 	}
-	return "    if ($cookie_hostq_session) { return 302 https://$host:" + port + "/; }\n"
+	// Not $cookie_hostq_session: that is only the first one of several.
+	return "    if ($http_cookie ~ \"hostq_session=[^;][^;]\") { return 302 https://$host:" + port + "/; }\n"
 }

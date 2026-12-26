@@ -154,7 +154,7 @@ func (a *App) makeWebP(m SiteMeta, limit time.Duration) (WebPUse, error) {
 	if !ok {
 		return WebPUse{}, errNoWebUser
 	}
-	out, err := cmd.Output()
+	out, err := siteOutput(cmd, false)
 	u, perr := parseWebP(strings.TrimSpace(string(out)))
 	if perr != nil && err != nil {
 		perr = fmt.Errorf("%w: %v", perr, err)

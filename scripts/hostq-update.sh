@@ -146,6 +146,7 @@ main() {
       exit 1
     fi
     echo "Resolved latest tag: $TAG"
+    RESOLVED=true
   fi
 
   if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)?$ ]]; then
@@ -161,6 +162,11 @@ main() {
   test -d "$PANEL_DIR" || early_exit "$PANEL_DIR is missing. Run install.sh again."
 
   FROM="$(sed -n 's/^var panelVersion = "\(v[0-9.]*\)"$/\1/p' "$PANEL_DIR/version.go" 2>/dev/null | head -n1 || true)"
+
+  # Older releases have old holes. Going back needs the tag on the command line.
+  if [[ "${RESOLVED:-false}" == true && -n "$FROM" && "$FROM" != "$TAG" && "$(printf '%s\n%s\n' "$FROM" "$TAG" | sort -V | tail -n1)" == "$FROM" ]]; then
+    early_exit "GitHub names $TAG as the latest release, but $FROM is installed and newer. Nothing was changed."
+  fi
 
   echo "hostQ updater"
   echo "Repository: $REPO"

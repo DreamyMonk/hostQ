@@ -124,7 +124,7 @@ func TestWebsitesNeverGetThePanelsSession(t *testing.T) {
 	a := siteTestApp(t)
 	a.cfg.Addr = "0.0.0.0:9123"
 	addTestSite(t, a, SiteMeta{Domain: "shop.com"})
-	const rule = "if ($cookie_hostq_session) { return 302 https://$host:9123/; }"
+	const rule = "if ($http_cookie ~ \"hostq_session=[^;][^;]\") { return 302 https://$host:9123/; }"
 	for _, ssl := range []bool{true, false} {
 		conf := a.renderSite(SiteMeta{Domain: "shop.com", Root: "/var/www/shop.com", PHPVersion: "8.3"}, ssl, ssl)
 		if at := strings.Index(conf, rule); at < 0 || at > strings.Index(conf, "location") {

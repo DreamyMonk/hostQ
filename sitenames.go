@@ -32,9 +32,24 @@ func (a *App) nameOwner(name, except string) string {
 	return ""
 }
 
+// settingsOf returns the website whose settings files the record of a website with
+// this name would replace: example.com.web.json holds the web rules of
+// example.com. It is "" for ordinary names.
+func settingsOf(domain string) string {
+	for _, end := range []string{".web", ".aliases", ".dbs", ".prev"} {
+		if name := strings.TrimSuffix(strings.ToLower(domain), end); name != strings.ToLower(domain) && domainRe.MatchString(name) {
+			return name
+		}
+	}
+	return ""
+}
+
 // checkNewSite refuses names that are in use. Adding a website again used to
 // reset it, and with Laravel it deleted its files.
 func (a *App) checkNewSite(domain string) error {
+	if owner := settingsOf(domain); owner != "" {
+		return fmt.Errorf("%s cannot be used: hostQ keeps settings of %s under this name", domain, owner)
+	}
 	a.cache.invalidate("sites")
 	for _, name := range []string{domain, "www." + domain} {
 		if owner := a.nameOwner(name, ""); owner != "" {

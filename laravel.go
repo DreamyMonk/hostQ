@@ -209,7 +209,7 @@ func runAsSite(dir, name string, args ...string) (string, error) {
 	if !ok {
 		return "", errNoWebUser
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := siteOutput(cmd, true)
 	return string(out), err
 }
 

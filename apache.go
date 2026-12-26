@@ -196,6 +196,9 @@ func renderApacheVhost(domain, serverAlias, root, socket string) string {
         RemoteIPInternalProxy 127.0.0.1
     </IfModule>
 
+    # Nginx refuses these too, but other websites can ask Apache directly.
+    RedirectMatch 404 "/\.(?!well-known(?:/|$))"
+
     <Directory %s>
         Options -Indexes +FollowSymLinks
         AllowOverride All

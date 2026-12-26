@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -71,7 +73,12 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
     client_max_body_size 512m;
 
     location / {
-        proxy_pass http://127.0.0.1:%s;
+        # Checked, because the port is free for a moment while the panel starts
+        # again: a website could take it and get the passwords.
+        proxy_pass https://127.0.0.1:%s;
+        proxy_ssl_verify on;
+        proxy_ssl_name localhost;
+        proxy_ssl_trusted_certificate %s; # %s
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -82,7 +89,7 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
         proxy_send_timeout 600s;
         proxy_buffering off;
     }
-`, port, proxyHeader, a.proxyProof())
+`, port, filepath.Join(a.cfg.DataDir, panelCertFile), a.panelPrint(), proxyHeader, a.proxyProof())
 
 	var content string
 	if hasSSL {
@@ -114,11 +121,25 @@ server {
 	return content
 }
 
+// panelPrint is the fingerprint of the certificate on the panel's own port. Nginx
+// has to load it again when it changes.
+func (a *App) panelPrint() string {
+	data, err := os.ReadFile(filepath.Join(a.cfg.DataDir, panelCertFile))
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 // applyPanelVhost publishes the panel's own address. A version that Nginx
 // refuses is taken back: left in place, it would block every website's changes.
 func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	if !domainRe.MatchString(hostname) {
 		return fmt.Errorf("invalid hostname")
+	}
+	if _, err := (&panelCert{dir: a.cfg.DataDir}).get(nil); err != nil {
+		return err
 	}
 	old, readErr := os.ReadFile(panelVhostPath)
 	linked := pathTaken(panelVhostLink)
@@ -147,11 +168,11 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 
 // refreshPanelVhost rewrites the panel's vhost of older releases: before v0.20.0
 // it gave phpMyAdmin the session cookie, and before v0.23.0 it had no proof for
-// checkProxy.
+// checkProxy and Nginx did not check that it talks to the panel.
 func (a *App) refreshPanelVhost() {
 	s := a.loadPanelHostState()
 	conf, err := os.ReadFile(panelVhostPath)
-	if err != nil || s.Hostname == "" || strings.Contains(string(conf), a.proxyProof()) && !strings.Contains(string(conf), "hostq-pma.conf") {
+	if err != nil || s.Hostname == "" || strings.Contains(string(conf), a.proxyProof()) && a.panelPrint() != "" && strings.Contains(string(conf), a.panelPrint()) && !strings.Contains(string(conf), "hostq-pma.conf") {
 		return
 	}
 	a.withConfigLock(func() { err = a.applyPanelVhost(s.Hostname, a.certExists(s.Hostname)) })

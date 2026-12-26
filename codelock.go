@@ -188,14 +188,15 @@ func firstError(list ...error) error {
 }
 
 // wpAutoUpdate does what WordPress does by itself twice a day, with the owner's
-// settings. Plugins are loaded, because some decide what may be updated.
+// settings. Plugins are loaded, because some decide what may be updated. The list
+// of updates is fetched again: the website could have changed the stored one.
 func wpAutoUpdate(wp string) (string, error) {
-	cmd, cancel, ok := webCommand(15*time.Minute, wp, "wp", "--path="+wp, "--skip-themes", "--no-color", "eval", "wp_maybe_auto_update();")
+	cmd, cancel, ok := webCommand(15*time.Minute, wp, "wp", "--path="+wp, "--skip-themes", "--no-color", "eval", "foreach (array('core', 'plugins', 'themes') as $t) { delete_site_transient('update_' . $t); } wp_maybe_auto_update();")
 	defer cancel()
 	if !ok {
 		return "", errNoWebUser
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := siteOutput(cmd, true)
 	return strings.TrimSpace(string(out)), err
 }
 

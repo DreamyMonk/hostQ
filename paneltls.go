@@ -43,6 +43,7 @@ type panelCert struct {
 	dir  string
 	mu   sync.Mutex
 	cert *tls.Certificate
+	made func() // called after a new one was saved
 }
 
 // get returns the certificate, and makes a new one when there is none, when it
@@ -81,6 +82,8 @@ func (p *panelCert) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	if err != nil {
 		// It still works, but browsers will ask again after a restart.
 		log.Printf("the panel's certificate could not be saved: %v", err)
+	} else if p.made != nil {
+		go p.made()
 	}
 	p.cert = &c
 	return p.cert, nil
