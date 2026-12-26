@@ -1,10 +1,9 @@
 package main
 
 import (
-	"sync"
-	"fmt"
 	"bufio"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -51,7 +51,8 @@ type SiteAnalytics struct {
 }
 
 // nginx combined-format line:
-//   1.2.3.4 - user [27/May/2026:10:46:21 +0000] "GET /path HTTP/2.0" 200 1234 "ref" "ua"
+//
+//	1.2.3.4 - user [27/May/2026:10:46:21 +0000] "GET /path HTTP/2.0" 200 1234 "ref" "ua"
 var nginxLineRe = regexp.MustCompile(`^(\S+) \S+ \S+ \[([^\]]+)\] "[^"]*" (\d{3}) (\d+|-)`)
 
 const nginxTimeLayout = "02/Jan/2006:15:04:05 -0700"

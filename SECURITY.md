@@ -41,8 +41,9 @@ Fixes go into the newest release only. There is no bug bounty.
   if your websites belong to different people.
 - phpMyAdmin has its own Linux user too. Only the panel can reach it, for people
   who are signed in. Websites cannot, and Nginx does not serve it.
-- Redis has no password. If you start it, every website can read and change what
-  the others keep in it.
+- Redis can be turned on for one website, under **Caching**. That one runs as the user
+  of the website, and the others cannot open it. The shared Redis has no password: if you
+  start it, every website can read and change what the others keep in it.
 - PHP files among the uploads do not run, password guessing on WordPress is slowed
   down, and new websites cannot start programs on the server. **Lock code** also stops
   a WordPress website from changing its own code. None of this protects the database

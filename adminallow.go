@@ -23,9 +23,9 @@ type AdminAllowlist struct {
 }
 
 type AdminAllowlistEntry struct {
-	CIDR    string `json:"cidr"`
-	Note    string `json:"note,omitempty"`
-	Added   string `json:"added"`
+	CIDR  string `json:"cidr"`
+	Note  string `json:"note,omitempty"`
+	Added string `json:"added"`
 }
 
 const adminAllowlistFile = "admin-allowlist.json"

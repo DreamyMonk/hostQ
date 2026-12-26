@@ -369,6 +369,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 17 * * * * root /usr/local/bin/hostq-panel run-backups >/var/log/hostq-backups.log 2>&1
 EOF
 chmod 0600 /etc/cron.d/hostq-backups
+systemctl enable --now cron >/dev/null 2>&1 || warn "cron does not run, so backups and scheduled tasks will not start: systemctl status cron"
 log "Automatic backup runner installed"
 
 systemctl disable --now hostq >/dev/null 2>&1 || true

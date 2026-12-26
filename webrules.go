@@ -24,14 +24,14 @@ type WebRedirect struct {
 }
 
 type WebRules struct {
-	Redirects []WebRedirect `json:"redirects,omitempty"`
-	Blocked   []string      `json:"blocked,omitempty"` // addresses of visitors
-	Headers   bool          `json:"headers,omitempty"`
-	HSTS      bool          `json:"hsts,omitempty"`
-	Hotlink   bool          `json:"hotlink,omitempty"`
-	NoXMLRPC  bool          `json:"no_xmlrpc,omitempty"`
-	UploadPHP  bool `json:"upload_php,omitempty"`  // programs in the folder for uploads work
-	FreeLogins bool `json:"free_logins,omitempty"` // no limit for logins
+	Redirects  []WebRedirect `json:"redirects,omitempty"`
+	Blocked    []string      `json:"blocked,omitempty"` // addresses of visitors
+	Headers    bool          `json:"headers,omitempty"`
+	HSTS       bool          `json:"hsts,omitempty"`
+	Hotlink    bool          `json:"hotlink,omitempty"`
+	NoXMLRPC   bool          `json:"no_xmlrpc,omitempty"`
+	UploadPHP  bool          `json:"upload_php,omitempty"`  // programs in the folder for uploads work
+	FreeLogins bool          `json:"free_logins,omitempty"` // no limit for logins
 	// Rules is the customer's own text; see nginxrules.go.
 	Rules string `json:"rules,omitempty"`
 }

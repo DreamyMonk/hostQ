@@ -232,10 +232,11 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 
 // verifyNginxServing confirms Nginx is still up and actually serving this vhost
 // after a reload. It checks, with brief retries (a graceful reload is async):
-//   1. the nginx unit is active,
-//   2. port 80 is listening (and 443 if the site has a TLS cert), and
-//   3. an HTTP request to 127.0.0.1 with this site's Host header gets a
-//      response — proving Nginx routes the vhost, not just that a port is open.
+//  1. the nginx unit is active,
+//  2. port 80 is listening (and 443 if the site has a TLS cert), and
+//  3. an HTTP request to 127.0.0.1 with this site's Host header gets a
+//     response — proving Nginx routes the vhost, not just that a port is open.
+//
 // Any HTTP status counts as "serving"; only a connection-level failure (refused,
 // reset) means the site went dark and triggers rollback. A page that is merely
 // slow counts as serving: Nginx took the connection. A 5xx from a down app backend is deliberately NOT treated as a failure — that

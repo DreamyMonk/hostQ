@@ -167,7 +167,9 @@ func (a *App) wpLoginURL(site Site, want string) (string, error) {
 	if _, err := asWebShell(root, php, `rm -f -- hostq-login-*.php; rmdir -- wp-content/uploads/hostq-login-* 2>/dev/null; umask `+mask+`; set -C; cat > "$1"`, name); err != nil {
 		return "", err
 	}
-	time.AfterFunc(2*wpLoginTime, func() { _, _ = asWebShell(root, "", `rm -f -- "$1"; rmdir -- "wp-content/uploads/${1%.php}" 2>/dev/null; :`, name) })
+	time.AfterFunc(2*wpLoginTime, func() {
+		_, _ = asWebShell(root, "", `rm -f -- "$1"; rmdir -- "wp-content/uploads/${1%.php}" 2>/dev/null; :`, name)
+	})
 	return strings.TrimRight(u.String(), "/") + "/" + name, nil
 }
 

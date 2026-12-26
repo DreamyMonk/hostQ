@@ -143,7 +143,7 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 
 	// Wire DB creds + app URL into .env (created from .env.example by Composer).
 	if err := setLaravelEnv(filepath.Join(p.ProjectDir, ".env"), map[string]string{
-		"APP_URL":       "http://" + p.Domain,
+		"APP_URL": "http://" + p.Domain,
 		// Composer leaves the settings of a developer, whose error pages show the
 		// code and settings of the website to every visitor.
 		"APP_ENV":       "production",

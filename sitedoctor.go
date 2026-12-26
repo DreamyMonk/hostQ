@@ -30,7 +30,7 @@ type DoctorCheck struct {
 	Text   string
 	Detail string // the technical part
 	Fixes  []DoctorFix
-	Server bool // about the server, not this website
+	Server bool   // about the server, not this website
 	Tell   string // a stable name, if it is worth an alert
 }
 
