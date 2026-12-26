@@ -98,8 +98,9 @@ func (b filterBlock) What() string { return filterKinds[b.Kind] }
 func (b filterBlock) Show() string { return strings.TrimSuffix(b.Addr, "/32") }
 
 type filterState struct {
-	Blocks []filterBlock        `json:"blocks,omitempty"` // also those that ended within a week
-	Admins map[string]time.Time `json:"admins,omitempty"` // where administrators signed in from
+	Blocks []filterBlock         `json:"blocks,omitempty"` // also those that ended within a week
+	Admins map[string]time.Time  `json:"admins,omitempty"` // where administrators signed in from
+	Waves  map[string]filterWave `json:"waves,omitempty"`  // websites whose visitors are checked
 }
 
 type filterTry struct {
@@ -131,7 +132,7 @@ func (a *App) saveFilter(s filterState) error {
 }
 
 // filterConf adds the addresses that are blocked now.
-func filterConf(s filterState, now time.Time) string {
+func (a *App) filterConf(s filterState, now time.Time) string {
 	list := []string{}
 	for _, b := range s.Blocks {
 		if _, err := netip.ParsePrefix(b.Addr); err == nil && now.Before(b.Until) {
@@ -139,12 +140,12 @@ func filterConf(s filterState, now time.Time) string {
 		}
 	}
 	sort.Strings(list)
-	return filterRules + strings.Join(list, "") + "}\n"
+	return filterRules + strings.Join(list, "") + "}\n" + a.waveConf(s, now)
 }
 
 // ensureFilter runs at the start, before any website may use the names in it.
 func (a *App) ensureFilter() {
-	if err := ensureNginxPart(filterPath, filterConf(a.loadFilter(), time.Now())); err != nil {
+	if err := ensureNginxPart(filterPath, a.filterConf(a.loadFilter(), time.Now())); err != nil {
 		log.Printf("attack filter: %v", err)
 	}
 }
@@ -291,7 +292,7 @@ func (a *App) applyFilter(s filterState, now time.Time) error {
 	if !fileExists(filterPath) {
 		return nil
 	}
-	return ensureNginxPart(filterPath, filterConf(s, now))
+	return ensureNginxPart(filterPath, a.filterConf(s, now))
 }
 
 // ---- Watching -------------------------------------------------------------------
@@ -431,7 +432,7 @@ func (a *App) filterLook(now time.Time) error {
 		if changed {
 			err = a.applyFilter(s, now)
 		} else if fileExists(filterPath) { // some may have ended
-			err = ensureNginxPart(filterPath, filterConf(s, now))
+			err = ensureNginxPart(filterPath, a.filterConf(s, now))
 		}
 	})
 	return err
@@ -462,18 +463,28 @@ func attackProblems() map[string]problem {
 
 type FilterView struct {
 	On, Ready bool
+	Wave      filterWave // visitors are checked
+	Fits      bool
 	Blocks    []filterBlock
 	Hits      []filterHit
 }
 
 func (h filterHit) Means() string { return filterKinds[h.Kind] }
 
-func (a *App) filterView(domain string, web WebRules) FilterView {
+func (a *App) filterView(site Site, web WebRules) FilterView {
+	domain := site.Domain
 	v, now := FilterView{On: web.Filter, Ready: fileExists(filterPath)}, time.Now()
 	if !v.On {
 		return v
 	}
-	for _, b := range a.loadFilter().Blocks {
+	s := a.loadFilter()
+	if w := s.Waves[domain]; now.Before(w.Until) {
+		w.Until = w.Until.Local()
+		v.Wave = w
+	}
+	own, _ := os.ReadFile(a.ownRulesPath(domain))
+	v.Fits = waveFits(web, site.Backend, a.loadExtraNginx(domain)+string(own))
+	for _, b := range s.Blocks {
 		if b.Site == domain && now.Before(b.Until) && len(v.Blocks) < 50 {
 			b.Until = b.Until.Local()
 			v.Blocks = append(v.Blocks, b)
@@ -509,7 +520,11 @@ const filterTemplates = `
   {{if or $f.On $f.Ready}}<form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
   {{if $f.On}}<button class="btn" name="action" value="web-filter-off">Turn off</button>{{else}}<button class="btn primary" name="action" value="web-filter-on">{{icon "shield"}} Turn on</button>{{end}}</form>
   {{else}}<p class="muted">The web server here does not support it yet.</p>{{end}}
-  {{if $f.On}}<hr class="sep"><p><b>Blocked now</b></p>
+  {{if $f.On}}{{if $f.Fits}}<hr class="sep"><p><b>Very many visitors at once</b> <span class="badge{{if $f.Wave.Token}} warn{{end}}">{{if $f.Wave.Token}}visitors are checked{{else}}watching{{end}}</span></p>
+  <p class="muted">When the website can no longer keep up, new visitors see a check for about a second. Simple attack programs do not pass it. Stored pages stay open to everybody. It ends by itself after ten calm minutes.</p>
+  <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}">
+  {{if $f.Wave.Token}}<p>On since {{$f.Wave.Since.Local.Format "15:04"}}, at least until {{$f.Wave.Until.Format "15:04"}}.</p><button class="btn" name="action" value="web-wave-off">Stop checking</button>{{else}}<button class="btn" name="action" value="web-wave-on" data-confirm="Check every new visitor of {{$d}} for one hour?">Check visitors now</button>{{end}}</form>{{end}}
+  <hr class="sep"><p><b>Blocked now</b></p>
   {{if $f.Blocks}}<div style="overflow-x:auto"><table><thead><tr><th>Address</th><th>Why</th><th>Until</th><th></th></tr></thead><tbody>
   {{range $f.Blocks}}<tr><td class="mono">{{.Show}}</td><td>{{.What}}</td><td>{{.Until.Format "2 Jan, 15:04"}}</td><td class="right-col"><form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="addr" value="{{.Addr}}"><button class="btn mini" name="action" value="web-unblock">Unblock</button></form></td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="muted">Nobody.</p>{{end}}

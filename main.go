@@ -355,6 +355,7 @@ func main() {
 	go app.runMetrics()
 	go app.watchAttacks()
 	go app.watchFilter()
+	go app.watchWaves()
 	go app.keepLocked()
 	go app.watchSiteRedis()
 	go func() {

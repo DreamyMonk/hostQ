@@ -119,13 +119,13 @@ func TestAttackFilterBlocks(t *testing.T) {
 	if b := on["8.8.4.4/32"]; b.Until.Sub(now) != filterFirst || b.Site != "one.com" {
 		t.Fatalf("blocked %v", on)
 	}
-	conf := filterConf(a.loadFilter(), now)
+	conf := a.filterConf(a.loadFilter(), now)
 	if !strings.Contains(conf, "default 0;\n    2001:4860:1:2::/64 1;\n    8.8.4.4/32 1;\n}\n") {
-		t.Error("Nginx does not hear of it", conf[len(conf)-200:])
+		t.Error("Nginx does not hear of it", conf)
 	}
 	// It ends by itself, and the second time is longer.
 	now = now.Add(2 * time.Hour)
-	if on = look(); len(on) != 0 || strings.Contains(filterConf(a.loadFilter(), now), "8.8.4.4") {
+	if on = look(); len(on) != 0 || strings.Contains(a.filterConf(a.loadFilter(), now), "8.8.4.4") {
 		t.Errorf("still blocked %v", on)
 	}
 	tries("8.8.4.4", 10)
@@ -171,12 +171,12 @@ func TestAttackFilterSparesTheAdministrator(t *testing.T) {
 }
 
 func TestAttackFilterLines(t *testing.T) {
-	_, _ = filterTest(t)
+	a, _ := filterTest(t)
 	on := WebRules{Filter: true}
 	if filterLines(on, "") != "" {
 		t.Error("names a map that does not exist")
 	}
-	put(t, filterPath, filterConf(filterState{}, time.Now()))
+	put(t, filterPath, a.filterConf(filterState{}, time.Now()))
 	if filterLines(WebRules{}, "") != "" {
 		t.Error("on without being asked")
 	}

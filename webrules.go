@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Web server settings of one website that are safe in anybody's hands. Free
@@ -274,6 +275,10 @@ func (a *App) webTool(r *http.Request, site Site, customer bool, action string) 
 			res.msg, err = strings.TrimSuffix(r.FormValue("addr"), "/32")+" is no longer blocked.", a.unblock(site, r.FormValue("addr"))
 			return
 		}
+		if action == "web-wave-on" || action == "web-wave-off" {
+			res.msg, err = a.setWave(now, action == "web-wave-on", time.Now())
+			return
+		}
 		old := a.loadWebRules(site.Domain)
 		next := old
 		if res.msg, err = changeWebRules(&next, r, action); err != nil {
@@ -378,7 +383,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 func (a *App) webTab(r *http.Request, site Site, data map[string]any) {
 	data["Web"], data["ApacheOK"] = a.loadWebRules(site.Domain), apacheInstalled()
 	data["Guard"] = a.guardUse(site)
-	data["Filter"] = a.filterView(site.Domain, a.loadWebRules(site.Domain))
+	data["Filter"] = a.filterView(site, a.loadWebRules(site.Domain))
 	if c, ok := customerOf(r); ok {
 		data["MaySwitch"] = c.Apache
 	}

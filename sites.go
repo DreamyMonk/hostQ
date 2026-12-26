@@ -1046,6 +1046,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	accessLog += dotRule
 	web := a.loadWebRules(domain)
 	accessLog += guardRules(m, web, extra+own) + filterLines(web, extra+own)
+	php := "unix:" + phpSocket(phpVersion, m.User)
+	if waveFits(web, backend, extra+own) {
+		accessLog += waveLines(phpSocket(phpVersion, m.User)) + waveLimit(extra+own)
+		php = "$hostq_php"
+	}
 	if m.User != "" {
 		// Nginx can read every website. A link that this website makes to a file
 		// of another one must therefore not work.
@@ -1103,11 +1108,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
     index index.php index.html;
 %s    location ~ \.php$ {
 %s        include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:%s;
+        fastcgi_pass %s;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;%s%s
     }
-%s%s`, accessLog, root, defaultLocationSlash, links, phpSocket(phpVersion, m.User), cacheBlock, phpValueBlock, extraInclude, static)
+%s%s`, accessLog, root, defaultLocationSlash, links, php, cacheBlock, phpValueBlock, extraInclude, static)
 
 	// Apache backend: hand the whole site to the loopback Apache vhost so its
 	// .htaccess rules apply. Nginx proxies everything, keeping TLS and the
