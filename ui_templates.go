@@ -125,7 +125,7 @@ const layoutTemplate = styleTemplates + `
         <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
         <details class="menu">
           <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
-          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Change password</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
+          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Password &amp; login</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
         </details>
       </div>
     </header>
@@ -183,7 +183,7 @@ const layoutTemplate = styleTemplates + `
 </div>
 <div id="palette-data" hidden>
 {{if .Nav.Domain}}{{range .Nav.Groups}}{{range .Items}}<a data-cat="{{$.Nav.Domain}}" href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}{{end}}
-{{if .Customer}}  <a data-cat="Pages" data-icon="key" href="/account">Change password</a>
+{{if .Customer}}  <a data-cat="Pages" data-icon="key" href="/account">Password &amp; Login</a>
 {{else}}  <a data-cat="Pages" data-icon="layout" href="/">Home</a>
   <a data-cat="Pages" data-icon="globe" href="/sites">Websites &amp; Domains</a>
   <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
@@ -1826,6 +1826,23 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
 </div>
 {{end}}
 
+{{define "twostep"}}<div class="card" id="two-step">
+  <h2>Two-step login</h2>
+  {{if .StepKey}}
+    <p class="muted" style="margin-top:4px">Add this key to an authenticator app such as Aegis, Google Authenticator or 1Password. On your phone you can also <a href="{{.StepLink}}">open it in the app</a>.</p>
+    <p class="mono" style="font-size:16px;overflow-wrap:anywhere"><b>{{.StepKey}}</b></p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-code">Code that the app shows</label><input class="input mono" id="ts-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      <button class="btn primary" name="action" value="2fa-confirm" style="align-self:flex-end">Turn on</button></div></form>
+  {{else}}{{$on := .StepOn}}
+    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, {{if .Customer}}your hosting provider can turn it off{{else}}run <span class="mono">sudo hostq 2fa-off</span> on the server{{end}}.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-pass">Your password</label><input class="input" id="ts-pass" type="password" name="current" autocomplete="current-password" required></div>
+      {{if $on}}<button class="btn danger" name="action" value="2fa-off" style="align-self:flex-end" data-confirm="Turn off two-step login?">Turn off</button>{{else}}<button class="btn primary" name="action" value="2fa-start" style="align-self:flex-end">Set up</button>{{end}}</div></form>
+  {{end}}
+</div>
+{{end}}
+
 {{define "account"}}
 <div class="page-head">
   <div><h1>Account &amp; Access</h1><p>Your password, the panel's own address, and who may reach it.</p></div>
@@ -1842,21 +1859,7 @@ function dbsOpenResetUser(u){ document.getElementById('dbs-ru-user-label').textC
     </form>
 </div></div>
 
-<div class="card" id="two-step">
-  <h2>Two-step login</h2>
-  {{if .StepKey}}
-    <p class="muted" style="margin-top:4px">Add this key to an authenticator app such as Aegis, Google Authenticator or 1Password. On your phone you can also <a href="{{.StepLink}}">open it in the app</a>.</p>
-    <p class="mono" style="font-size:16px;overflow-wrap:anywhere"><b>{{.StepKey}}</b></p>
-    <form method="post" action="/account"><div class="row">
-      <div class="field"><label for="ts-code">Code that the app shows</label><input class="input mono" id="ts-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
-      <button class="btn primary" name="action" value="2fa-confirm" style="align-self:flex-end">Turn on</button></div></form>
-  {{else}}{{$on := and .Account .Account.TOTPSecret}}
-    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, run <span class="mono">sudo hostq 2fa-off</span> on the server.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
-    <form method="post" action="/account"><div class="row">
-      <div class="field"><label for="ts-pass">Your password</label><input class="input" id="ts-pass" type="password" name="current" autocomplete="current-password" required></div>
-      {{if $on}}<button class="btn danger" name="action" value="2fa-off" style="align-self:flex-end" data-confirm="Turn off two-step login?">Turn off</button>{{else}}<button class="btn primary" name="action" value="2fa-start" style="align-self:flex-end">Set up</button>{{end}}</div></form>
-  {{end}}
-</div>
+{{template "twostep" .}}
 
 <div class="card" id="panel-address">
   <h2>Panel address</h2>

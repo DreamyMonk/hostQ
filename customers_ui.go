@@ -25,6 +25,7 @@ const customerTemplates = `
     <td class="right-col"><div class="actions" style="justify-content:flex-end">
       <button type="button" class="btn mini" data-user="{{.Username}}" data-sites="{{range .Sites}}{{.}} {{end}}" data-disk="{{.DiskGB}}" data-traffic="{{if .TrafficGB}}{{.TrafficGB}}{{end}}" data-max="{{if .MaxSites}}{{.MaxSites}}{{end}}" data-tools="{{if .Tools}}1{{end}}" data-apache="{{if .Apache}}1{{end}}" data-click="editCustomer" data-self>{{icon "sliders"}} Edit</button>
       <form method="post" data-confirm="Make a new password for {{.Username}}? The old one stops working and they are signed out."><input type="hidden" name="username" value="{{.Username}}"><button class="btn mini" name="action" value="password">{{icon "key"}} New password</button></form>
+      {{if .TOTPSecret}}<form method="post" data-confirm="Turn off two-step login for {{.Username}}? Do this only when they lost their phone and you are sure it is them. The password alone is enough then."><input type="hidden" name="username" value="{{.Username}}"><button class="btn mini" name="action" value="2fa-off">{{icon "shield"}} Lost phone</button></form>{{end}}
       <form method="post" data-confirm="Remove the login {{.Username}}? The websites are kept."><input type="hidden" name="username" value="{{.Username}}"><button class="btn mini danger" name="action" value="delete" aria-label="Remove {{.Username}}">{{icon "trash"}}</button></form>
     </div></td></tr>{{end}}
   </tbody></table></div>
@@ -86,8 +87,9 @@ function editCustomer(b){
 {{end}}
 
 {{define "c-account"}}
-<div class="page-head"><div><h1>Password</h1><p>You are signed in as {{.Customer}}. After the change you sign in again.</p></div></div>
-<div class="card" style="max-width:520px"><form method="post" action="/account">
+<div class="page-head"><div><h1>Password &amp; Login</h1><p>You are signed in as {{.Customer}}.</p></div></div>
+{{template "twostep" .}}
+<div class="card"><h2>Password</h2><p class="muted" style="margin-top:4px">After the change you sign in again.</p><form method="post" action="/account" style="max-width:480px">
   <div class="field"><label for="cp-now">Current password</label><input class="input" id="cp-now" type="password" name="current" autocomplete="current-password" required></div>
   <div class="field"><label for="cp-new">New password ({{.Min}} characters or more)</label><input class="input" id="cp-new" type="password" name="new" minlength="{{.Min}}" maxlength="72" autocomplete="new-password" required></div>
   <button class="btn primary">Change password</button></form></div>

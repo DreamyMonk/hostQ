@@ -50,6 +50,20 @@ jobs:
           go test -c -o /tmp/hostq.test .
           setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp /tmp/hostq.test -test.timeout 10m
 
+  holes:
+    name: Known holes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check hostQ and the Go version that builds it
+        run: |
+          mkdir /tmp/go-build && PATH="$(bash scripts/hostq-go.sh /tmp/go-build):$PATH" && go version
+          export GOTOOLCHAIN=local GOFLAGS=-buildvcs=false
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 .
+
   install:
     name: Fresh install, ${{ matrix.image }}
     runs-on: ubuntu-24.04

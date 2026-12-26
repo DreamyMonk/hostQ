@@ -53,7 +53,7 @@ Fixes go into the newest release only. There is no bug bounty.
 
 - Passwords are stored as bcrypt hashes. The installer makes the first one.
 - Two-step login with an authenticator app is available for the administrator.
-  Customers have a password only.
+  Customers can turn it on for themselves, under **Password & Login**.
 - Sessions are signed cookies that end after a day, when you sign out, or when
   the password changes.
 - After 10 wrong tries, an address waits 15 minutes. Many tries from many addresses
@@ -79,7 +79,7 @@ It contacts other servers only for something you asked for:
 | When | Whom |
 |---|---|
 | You check for updates, or turned on "Tell me about new versions" | GitHub, for the list of releases |
-| You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer |
+| You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer, and for hostQ itself GitHub and Google, who make Go |
 | You request a certificate, and when it renews | Let's Encrypt |
 | You set up a backup destination | That storage service |
 | You connect a website to Cloudflare | Cloudflare, for that website |

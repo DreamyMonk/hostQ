@@ -216,6 +216,13 @@ main() {
   (
     cd "$WORK/src"
     export TMPDIR="$WORK/tmp"
+    # Releases before v0.24.0 do not have this script.
+    if [[ -f scripts/hostq-go.sh ]] && NEW_GO="$(bash scripts/hostq-go.sh "$WORK/tmp")"; then
+      export PATH="$NEW_GO:$PATH" GOTOOLCHAIN=local
+      unset GOROOT
+    else
+      echo "Building with the Go of this system, which may be older."
+    fi
     go mod download
     # Visitors go first, and on a small server one package at a time saves memory.
     PARALLEL=()

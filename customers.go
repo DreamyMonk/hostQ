@@ -29,6 +29,7 @@ import (
 type Customer struct {
 	Username     string   `json:"username"`
 	PasswordHash string   `json:"passwordHash"`
+	TOTPSecret   string   `json:"totpSecret,omitempty"` // two-step login, see twostep.go
 	Sites        []string `json:"sites"`
 	Created      string   `json:"created"`
 	// Tools: files, databases, WordPress, PHP and scheduled tasks.
@@ -152,10 +153,14 @@ func (a *App) forgetCustomerSite(domain string) {
 	}
 }
 
-// customerTag ties a session to the current password: changing the password
-// signs the customer out everywhere.
+// customerTag ties a session to the current password and second step: changing
+// one signs the customer out everywhere.
 func (a *App) customerTag(c Customer) string {
-	return customerSessionTag + a.sign("customer:" + c.Username + ":" + c.PasswordHash)[:32]
+	hash := c.PasswordHash
+	if c.TOTPSecret != "" {
+		hash += ":" + c.TOTPSecret
+	}
+	return customerSessionTag + a.sign("customer:" + c.Username + ":" + hash)[:32]
 }
 
 // sessionCustomer reads a session that verifySession has already accepted.
@@ -194,6 +199,8 @@ func (a *App) customers(w http.ResponseWriter, r *http.Request) {
 			msg := "Saved for " + name + "."
 			if action == "delete" {
 				msg = name + " can no longer sign in. The websites are kept."
+			} else if action == "2fa-off" {
+				msg = "Two-step login is off for " + name + ". The password is enough now, until " + name + " sets it up again."
 			} else if c, ok := a.findCustomer(name); ok && c.Tools {
 				if failed := a.prepareTools(c.Sites); len(failed) > 0 {
 					w.Header().Set(resultHeader, "failed")
@@ -277,6 +284,8 @@ func (a *App) customerAction(action, name string, r *http.Request) (password str
 			return "", err
 		}
 		return password, a.editCustomer(name, func(c *Customer) error { c.PasswordHash = hash; return nil })
+	case "2fa-off": // the way back in for a customer who lost the phone
+		return "", a.editCustomer(name, func(c *Customer) error { c.TOTPSecret = ""; return nil })
 	case "delete":
 		return "", a.updateCustomers(func(list []Customer) ([]Customer, error) {
 			for i, c := range list {
@@ -433,7 +442,9 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 		}
 		a.renderCustomer(w, c, "c-home", map[string]any{"Title": "Welcome", "Output": output})
 	case "/account":
-		a.renderCustomer(w, c, "c-account", map[string]any{"Title": "Password", "Output": output, "Back": back, "Min": customerMinPass})
+		data := map[string]any{"Title": "Password & Login", "Output": output, "Back": back, "Min": customerMinPass, "StepOn": c.TOTPSecret != ""}
+		stepSetup(data, twoStepOf(c.Username), c.Username, r.Host)
+		a.renderCustomer(w, c, "c-account", data)
 	case "/site":
 		site, ok := a.customerSite(c, r.URL.Query().Get("domain"))
 		if !ok {
@@ -520,6 +531,10 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 	action := r.FormValue("action")
 	if r.URL.Path == "/account" {
+		if strings.HasPrefix(action, "2fa-") {
+			a.customerTwoStep(w, r, c)
+			return
+		}
 		a.customerPassword(w, r, c)
 		return
 	}

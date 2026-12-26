@@ -6,7 +6,7 @@ the main points of this page on your server and shows which ones are left.
 ## Supported Base OS
 
 - Ubuntu 22.04, 24.04 or 26.04 LTS
-- Debian 12
+- Debian 12 or 13
 - 1 GB RAM / 1 vCPU minimum for small sites
 
 ## Network
@@ -27,7 +27,7 @@ the main points of this page on your server and shows which ones are left.
 - **Releases before v0.15.0 signed cookies with a public default key, which let anyone forge an admin login.** Update any older server right away.
 - Change the generated password after first login. Changing it signs out every other session.
 - After 10 wrong passwords, an address has to wait 15 minutes. Failed logins are in the activity log with their address. If you put a proxy of your own in front of the panel, everybody who comes through it shares these 10 tries: hostQ believes only its own Nginx about who a visitor is.
-- Turn on **Two-step login** on Account & Access. If the phone is lost, `sudo hostq 2fa-off` turns it off. Customers have a password only.
+- Turn on **Two-step login** on Account & Access. If the phone is lost, `sudo hostq 2fa-off` turns it off. Customers turn it on themselves, and you can turn it off on **Customers** when one lost the phone.
 - Limit who can open the admin panel with **Account > Admin IP allowlist** where you can. It covers every administrator page.
 - The panel accepts forms only from its own pages. A website on the same domain or server cannot send one in your name.
 - Signing out ends that session on the server too. To end every session, change the password.

@@ -152,7 +152,7 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 func customerNav() []NavGroup {
 	return []NavGroup{{"Account", []NavItem{
 		{Key: "c-home", Name: "Start", Icon: "home", Href: "/"},
-		{Key: "c-account", Name: "Password", Icon: "key", Href: "/account"},
+		{Key: "c-account", Name: "Password & Login", Icon: "key", Href: "/account"},
 	}}}
 }
 

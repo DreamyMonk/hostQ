@@ -52,6 +52,8 @@ var activityWords = map[string]string{
 	"cloudflare.attack-end":   "Under Attack mode ended",
 	"cron.create":             "New scheduled task",
 	"cron.delete":             "Scheduled task deleted",
+	"customer.2fa-off":        "Two-step login of a customer turned off",
+	"customer.own-2fa":        "Two-step login of a customer",
 	"customer.own-password":   "New customer password",
 	"customer.site-create":    "New website by a customer",
 	"customer.site-removed":   "Website taken from a customer",

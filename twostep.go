@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,7 +24,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Two-step login for the administrator: six digits from an authenticator app
+// Two-step login for the administrator and for customers: six digits from an authenticator app
 // (RFC 6238, the standard 30 seconds and SHA-1), and sessions that really end
 // when somebody signs out.
 
@@ -81,7 +82,25 @@ func (t *twoStepState) wrong(now time.Time) {
 	t.misses.n++
 }
 
-var twoStep twoStepState
+var twoStep twoStepState // of the administrator
+
+var customerSteps = struct {
+	mu sync.Mutex
+	of map[string]*twoStepState
+}{of: map[string]*twoStepState{}}
+
+// twoStepOf is the state of a customer, or of the administrator for "".
+func twoStepOf(customer string) *twoStepState {
+	if customer == "" {
+		return &twoStep
+	}
+	customerSteps.mu.Lock()
+	defer customerSteps.mu.Unlock()
+	if customerSteps.of[customer] == nil {
+		customerSteps.of[customer] = &twoStepState{}
+	}
+	return customerSteps.of[customer]
+}
 
 func (t *twoStepState) accept(secret, code string, now time.Time) bool {
 	t.mu.Lock()
@@ -151,69 +170,141 @@ func (a *App) twoStepOff() error {
 	return a.saveAccount(acc)
 }
 
-func (a *App) twoStepAction(w http.ResponseWriter, r *http.Request) (msg string) {
+// stepSetup gives a page the key that waits for its first code, if there is one.
+func stepSetup(data map[string]any, state *twoStepState, username, host string) {
+	if key := state.waiting(time.Now()); key != "" {
+		data["StepKey"], data["StepLink"] = groupKey(key), template.URL(totpLink(username, host, key)) // otpauth: opens the app on a phone
+	}
+}
+
+func (a *App) twoStepAction(w http.ResponseWriter, r *http.Request) string {
 	acc, err := a.readAccount()
 	if err != nil {
-		return "Cannot load account"
+		return "Failed: the account cannot be read."
 	}
-	action := r.FormValue("action")
-	if action != "2fa-confirm" && bcrypt.CompareHashAndPassword([]byte(acc.PasswordHash), []byte(r.FormValue("current"))) != nil {
-		a.audit("account.2fa", "failure", "wrong password")
-		return "Failed: the password is wrong."
+	msg, done := changeTwoStep(r, &twoStep, acc.PasswordHash, func(secret string) error {
+		acc.TOTPSecret = secret
+		return a.saveAccount(acc)
+	})
+	if done {
+		a.stayIn(w, r, a.sessionCookie(acc.Username))
+	}
+	a.auditTwoStep("account.2fa", r.FormValue("action"), msg)
+	return msg
+}
+
+// customerTwoStep does the same for a customer.
+func (a *App) customerTwoStep(w http.ResponseWriter, r *http.Request, c Customer) {
+	msg, done := changeTwoStep(r, twoStepOf(c.Username), c.PasswordHash, func(secret string) error {
+		return a.editCustomer(c.Username, func(cc *Customer) error {
+			cc.TOTPSecret, c = secret, *cc
+			c.TOTPSecret = secret
+			return nil
+		})
+	})
+	if done {
+		a.stayIn(w, r, a.signedSession(c.Username, a.customerTag(c)))
+	}
+	a.auditTwoStep("customer.own-2fa", c.Username+", "+r.FormValue("action"), msg)
+	if strings.HasPrefix(msg, "Failed") {
+		w.Header().Set(resultHeader, "failed")
+	}
+	http.Redirect(w, r, "/account?output="+queryEscape(msg), http.StatusSeeOther)
+}
+
+func (a *App) auditTwoStep(code, about, msg string) {
+	status := "success"
+	if strings.HasPrefix(msg, "Failed") {
+		status = "failure"
+	}
+	a.audit(code, status, about)
+}
+
+// stayIn gives this browser a new session after the change that ended the others.
+func (a *App) stayIn(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
+	c.Secure = isHTTPS(r)
+	http.SetCookie(w, c)
+}
+
+// changeTwoStep starts, confirms or ends two-step login. Done means that it was
+// saved, so older sessions have ended.
+func changeTwoStep(r *http.Request, twoStep *twoStepState, hash string, save func(secret string) error) (msg string, done bool) {
+	action, secret := r.FormValue("action"), ""
+	if action != "2fa-confirm" && bcrypt.CompareHashAndPassword([]byte(hash), []byte(r.FormValue("current"))) != nil {
+		return "Failed: the password is wrong.", false
 	}
 	switch action {
 	case "2fa-start":
 		twoStep.begin(time.Now())
-		return "Add the key to your app, then type the code it shows."
+		return "Add the key to your app, then type the code it shows.", false
 	case "2fa-off":
-		acc.TOTPSecret = ""
 		msg = "Two-step login is off."
-	default:
+	case "2fa-confirm":
 		key := twoStep.waiting(time.Now())
 		if key == "" {
-			return "Failed: that took longer than ten minutes. Start again."
+			return "Failed: that took longer than ten minutes. Start again.", false
 		}
 		if !twoStep.accept(key, r.FormValue("code"), time.Now()) {
-			return "Failed: that code is wrong. Type the newest one, and check that the clocks of your phone and this server are right."
+			return "Failed: that code is wrong. Type the newest one, and check that the clocks of your phone and this server are right.", false
 		}
-		acc.TOTPSecret = key
-		msg = "Two-step login is on. Every other browser is signed out."
+		secret, msg = key, "Two-step login is on. Every other browser is signed out."
+	default:
+		return "Failed: unknown action.", false
 	}
-	if err := a.saveAccount(acc); err != nil {
-		return "Failed: " + err.Error()
+	if err := save(secret); err != nil {
+		return "Failed: " + err.Error(), false
 	}
 	twoStep.clear()
-	c := a.sessionCookie(acc.Username)
-	c.Secure = isHTTPS(r)
-	http.SetCookie(w, c)
-	a.audit("account.2fa", "success", action)
-	return msg
+	return msg, true
 }
 
 const stepCookieName = "hostq_step"
 
 // stepProof is signed with the key of the sessions. Its second part is no date,
-// so that verifySession never takes it for one.
-func (a *App) stepProof(until string) string {
-	return a.sign("step:only the password was right:" + until + ":" + a.adminTag())
+// so that verifySession never takes it for one. The tag names the account.
+func (a *App) stepProof(until, tag string) string {
+	return a.sign("step:only the password was right:" + until + ":" + tag)
 }
 
-// stepCookie proves, for five minutes, that the password was right.
-func (a *App) stepCookie(now time.Time) *http.Cookie {
+// stepCookie proves, for five minutes, that the password of a customer was
+// right, or that of the administrator for "".
+func (a *App) stepCookie(now time.Time, customer, tag string) *http.Cookie {
 	until := strconv.FormatInt(now.Add(5*time.Minute).Unix(), 10)
-	return &http.Cookie{Name: stepCookieName, Value: until + "." + a.stepProof(until), Path: "/login",
+	return &http.Cookie{Name: stepCookieName, Value: until + "." + a.stepProof(until, tag) + "." + customer, Path: "/login",
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 300}
 }
 
-func (a *App) passwordWasRight(r *http.Request, now time.Time) bool {
+// stepLogin is a sign-in between the password and the code.
+type stepLogin struct {
+	customer string // empty for the administrator
+	who      string // for the activity log
+	secret   string
+	session  *http.Cookie
+}
+
+// passwordWasRight reads the cookie of the first step.
+func (a *App) passwordWasRight(r *http.Request, account *Account, now time.Time) (stepLogin, bool) {
 	c, err := r.Cookie(stepCookieName)
 	if err != nil {
-		return false
+		return stepLogin{}, false
 	}
-	parts := strings.SplitN(c.Value, ".", 2)
+	parts := strings.SplitN(c.Value, ".", 3)
 	until, err := strconv.ParseInt(parts[0], 10, 64)
-	return err == nil && len(parts) == 2 && now.Unix() < until &&
-		subtle.ConstantTimeCompare([]byte(a.stepProof(parts[0])), []byte(parts[1])) == 1
+	if err != nil || len(parts) != 3 || now.Unix() >= until {
+		return stepLogin{}, false
+	}
+	s, tag := stepLogin{who: account.Username, secret: account.TOTPSecret}, a.adminTag()
+	if parts[2] == "" {
+		s.session = a.sessionCookie(account.Username)
+	} else {
+		cust, ok := a.findCustomer(parts[2])
+		if !ok {
+			return stepLogin{}, false
+		}
+		tag = a.customerTag(cust)
+		s = stepLogin{cust.Username, cust.Username + " (customer)", cust.TOTPSecret, a.signedSession(cust.Username, tag)}
+	}
+	return s, s.secret != "" && subtle.ConstantTimeCompare([]byte(a.stepProof(parts[0], tag)), []byte(parts[1])) == 1
 }
 
 // Sessions are signed, not stored, so the panel keeps a list of those that were

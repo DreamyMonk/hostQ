@@ -14,11 +14,11 @@ import (
 
 func TestTheRightPasswordAloneIsNoSession(t *testing.T) {
 	a := updateTestApp(t)
-	step := a.stepCookie(time.Now())
-	parts := strings.SplitN(step.Value, ".", 2)
+	step := a.stepCookie(time.Now(), "", a.adminTag())
+	parts := strings.Split(step.Value, ".")
 	r := httptest.NewRequest("GET", "/", nil)
 	r.AddCookie(step)
-	if !a.passwordWasRight(r, time.Now()) {
+	if _, ok := a.passwordWasRight(r, &Account{Username: "admin", TOTPSecret: "A"}, time.Now()); !ok {
 		t.Fatal("the cookie does not work for its own purpose")
 	}
 	for _, payload := range []string{"step:" + parts[0] + ":" + a.adminTag(), "step:only the password was right:" + parts[0] + ":" + a.adminTag()} {

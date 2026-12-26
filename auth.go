@@ -291,28 +291,31 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	if code := r.FormValue("code"); account.TOTPSecret != "" && r.PostForm.Has("code") {
+	if code := r.FormValue("code"); r.PostForm.Has("code") {
 		a.loginSecondStep(w, r, account, code, ip)
 		return
 	}
 	// Exactly one password check in every case, so that the time taken does not
 	// tell which names exist.
 	hash, session, who := account.PasswordHash, (*http.Cookie)(nil), username
+	secret, customer, tag := "", "", ""
 	if username == account.Username {
 		session, who = a.sessionCookie(username), username+" from "+ip
+		secret, tag = account.TOTPSecret, a.adminTag()
 	} else if c, ok := a.findCustomer(strings.ToLower(strings.TrimSpace(username))); ok {
-		hash, session, who = c.PasswordHash, a.signedSession(c.Username, a.customerTag(c)), c.Username+" (customer)"
+		secret, customer, tag = c.TOTPSecret, c.Username, a.customerTag(c)
+		hash, session, who = c.PasswordHash, a.signedSession(c.Username, tag), c.Username+" (customer)"
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || session == nil {
 		a.audit("auth.login", "failure", username+" from "+ip)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Wrong username or password.", "Username": username, "Host": r.Host})
 		return
 	}
-	if username == account.Username && account.TOTPSecret != "" {
-		step := a.stepCookie(time.Now())
+	if secret != "" {
+		step := a.stepCookie(time.Now(), customer, tag)
 		step.Secure = isHTTPS(r)
 		http.SetCookie(w, step)
-		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Host": r.Host})
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Host": r.Host, "Customer": customer})
 		return
 	}
 	a.finishLogin(w, r, session, who)
@@ -322,23 +325,33 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 // is limited together with the passwords.
 func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *Account, code, ip string) {
 	now := time.Now()
-	if !a.passwordWasRight(r, now) {
+	s, ok := a.passwordWasRight(r, account, now)
+	if !ok {
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "That took too long. Type your password again.", "Host": r.Host})
 		return
 	}
 	// Only somebody with the password comes this far, from any number of addresses.
-	if twoStep.tooMany(now) {
-		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Too many wrong codes. Somebody knows the password. Wait an hour, or run sudo hostq 2fa-off on the server and change the password.", "Host": r.Host})
+	state := twoStepOf(s.customer)
+	if state.tooMany(now) {
+		help := "Wait an hour, or run sudo hostq 2fa-off on the server and change the password."
+		if s.customer != "" {
+			help = "Wait an hour, then change the password, or ask your hosting provider."
+		}
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Too many wrong codes. Somebody knows the password. " + help, "Host": r.Host})
 		return
 	}
-	if !twoStep.accept(account.TOTPSecret, code, now) {
-		twoStep.wrong(now)
-		a.audit("auth.login", "failure", "wrong code for "+account.Username+" from "+ip)
-		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Error": "Wrong code. Wait for a new one, then type it.", "Host": r.Host})
+	if !state.accept(s.secret, code, now) {
+		state.wrong(now)
+		a.audit("auth.login", "failure", "wrong code for "+s.who+" from "+ip)
+		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Error": "Wrong code. Wait for a new one, then type it.", "Host": r.Host, "Customer": s.customer})
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: stepCookieName, Path: "/login", MaxAge: -1})
-	a.finishLogin(w, r, a.sessionCookie(account.Username), account.Username+" from "+ip)
+	who := s.who
+	if s.customer == "" {
+		who += " from " + ip
+	}
+	a.finishLogin(w, r, s.session, who)
 }
 
 func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, session *http.Cookie, who string) {

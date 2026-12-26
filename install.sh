@@ -292,13 +292,21 @@ grep -q '^HOSTQ_ADDR=' "$PANEL_DIR/.env.local" \
 install -m 0750 -o root -g root "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/bin/hostq-update
 
 cd "$PANEL_DIR"
-go mod download
 # On the disk: since Debian 13, /tmp is in memory and too small for this.
 BUILD_TMP="$(mktemp -d /var/tmp/hostq-build.XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
-TMPDIR="$BUILD_TMP" go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
+(
+  if NEW_GO="$(bash scripts/hostq-go.sh "$BUILD_TMP")"; then
+    export PATH="$NEW_GO:$PATH" GOTOOLCHAIN=local
+    unset GOROOT
+  else
+    warn "Building with the Go of this system, which may be older"
+  fi
+  go mod download
+  TMPDIR="$BUILD_TMP" go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
+  log "Built /usr/local/bin/hostq-panel with $(go env GOVERSION)"
+)
 rm -rf "$BUILD_TMP"
-log "Built /usr/local/bin/hostq-panel"
 # `hostq` convenience alias so operators can run recovery commands like
 # `hostq doctor` (detect + restore zero-byte nginx vhosts, validate, reload).
 ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq

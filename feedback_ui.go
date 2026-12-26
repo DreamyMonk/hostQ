@@ -18,7 +18,7 @@ const feedbackTemplates = `
       {{if .Error}}<div class="pk-alert bad" role="alert">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
       <div class="field"><label for="lg-code">Six digits from your authenticator app</label><input class="input mono" id="lg-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
       <button class="btn primary" type="submit">Sign in</button>
-      <details><summary>Lost your phone?</summary><p>Run this on the server over SSH. It turns two-step login off.</p><code class="mono">sudo hostq 2fa-off</code></details>
+      <details><summary>Lost your phone?</summary>{{if .Customer}}<p>Ask your hosting provider. They can turn two-step login off for you.</p>{{else}}<p>Run this on the server over SSH. It turns two-step login off.</p><code class="mono">sudo hostq 2fa-off</code>{{end}}</details>
       <p><a href="/login">Use another account</a></p>
     </form>{{else}}<form method="post" action="/login" class="lg-form" id="lg-form">
       <h1>Sign in</h1>{{template "lghost" .}}

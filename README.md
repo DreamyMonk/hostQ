@@ -320,7 +320,7 @@ hostQ makes the password and shows it once. They sign in on the same page as you
 | See status, visitors, usage and logs | Manage files, only inside their own websites | See other websites or the server |
 | Install HTTPS, turn page caching on or off, clear the cache | Manage the databases of their websites | Work with root rights |
 | Make a backup | Install and manage WordPress; install Laravel on an empty website | Delete backups, or restore a database |
-| Change their own password | Choose the PHP version, settings and extensions that you offer, and add scheduled tasks | Suspend or delete a website |
+| Change their own password, and use two-step login | Choose the PHP version, settings and extensions that you offer, and add scheduled tasks | Suspend or delete a website |
 | | Add domain names and extend the HTTPS certificate | Use the unchecked Nginx or PHP boxes |
 | | Set redirects, security headers, blocked visitors and checked Nginx rules | |
 | | Run Site Doctor and the malware scan | |
@@ -629,7 +629,7 @@ go test ./...
 GOOS=linux go build .
 ```
 
-GitHub runs these for every change, and installs hostQ on fresh systems
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. GitHub runs these for every change, and installs hostQ on fresh systems
 (`.github/workflows/test.yml`).
 
 The panel is one flat Go package, with files grouped by feature:
@@ -653,7 +653,7 @@ The panel is one flat Go package, with files grouped by feature:
 | Swap | `swap.go` |
 | Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
 | What's new, Security setup | `welcome.go`, `welcome_ui.go` |
-| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh`, `scripts/check-install.sh` (checks a fresh install) |
+| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-go.sh` (the Go version that builds hostQ), `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh`, `scripts/check-install.sh` (checks a fresh install) |
 | Demo | `scripts/demo/` (records the pages of a running panel as plain files) |
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).

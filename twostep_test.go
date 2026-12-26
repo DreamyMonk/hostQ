@@ -103,6 +103,91 @@ func TestTwoStepLogin(t *testing.T) {
 	}
 }
 
+func TestTwoStepLoginOfACustomer(t *testing.T) {
+	a, c := customerTestApp(t)
+	put(t, filepath.Join(a.cfg.DataDir, "admin.json"), `{"username":"admin","passwordHash":"x"}`)
+	defer logins.succeeded("192.0.2.1")
+	admin := a.adminTag()
+	key := func() string { cc, _ := a.findCustomer(c.Username); return cc.TOTPSecret }
+	try := func(form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		logins.succeeded("192.0.2.1")
+		w := httptest.NewRecorder()
+		a.login(w, post("/login", form, cookies...))
+		return w
+	}
+	right := url.Values{"username": {c.Username}, "password": {"first-password"}}
+	if w := try(right); cookieNamed(w, "hostq_session") == nil {
+		t.Fatal("without a second step the password is enough")
+	}
+
+	// Setting it up needs the password, and a code from the app.
+	old := a.signedSession(c.Username, a.customerTag(c))
+	ask(a, old, "POST", "/account", url.Values{"action": {"2fa-start"}, "current": {"wrong"}})
+	if twoStepOf(c.Username).waiting(time.Now()) != "" {
+		t.Error("a key without the password")
+	}
+	ask(a, old, "POST", "/account", url.Values{"action": {"2fa-start"}, "current": {"first-password"}})
+	waiting := twoStepOf(c.Username).waiting(time.Now())
+	if page, _ := ask(a, old, "GET", "/account", nil); waiting == "" || !strings.Contains(page.Body.String(), groupKey(waiting)) {
+		t.Fatal("the page does not show the new key")
+	}
+	if twoStep.waiting(time.Now()) == waiting || key() != "" {
+		t.Error("the key belongs to the customer, and counts only after a code")
+	}
+	ask(a, old, "POST", "/account", url.Values{"action": {"2fa-confirm"}, "code": {"000"}})
+	if key() != "" {
+		t.Error("a wrong code turned it on")
+	}
+	w, _ := ask(a, old, "POST", "/account", url.Values{"action": {"2fa-confirm"}, "code": {totpCode(waiting, time.Now().Unix()/totpStep)}})
+	if key() != waiting {
+		t.Fatalf("it was not saved: %s", w.Header().Get("Location"))
+	}
+	open := func(cookie *http.Cookie) bool { w, _ := ask(a, cookie, "GET", "/account", nil); return w.Code == 200 }
+	if mine := cookieNamed(w, "hostq_session"); open(old) || mine == nil || !open(mine) {
+		t.Error("this browser stays signed in, and every other one is signed out")
+	}
+
+	// Now the password leads to the code, and only to that of this customer.
+	first := try(right)
+	step := cookieNamed(first, stepCookieName)
+	if cookieNamed(first, "hostq_session") != nil || step == nil || strings.Contains(first.Body.String(), "sudo hostq") {
+		t.Fatal("the password alone must lead to the second step")
+	}
+	twoStepOf(c.Username).used = 0
+	good := url.Values{"code": {totpCode(key(), time.Now().Unix()/totpStep)}}
+	for name, value := range map[string]string{
+		"another customer":  step.Value + "x",
+		"the administrator": strings.TrimSuffix(step.Value, c.Username),
+		"nothing":           "",
+	} {
+		if w := try(good, &http.Cookie{Name: stepCookieName, Value: value}); cookieNamed(w, "hostq_session") != nil {
+			t.Error("the first step was accepted for " + name)
+		}
+	}
+	w = try(good, step)
+	session := cookieNamed(w, "hostq_session")
+	if session == nil || !open(session) {
+		t.Fatal("password and code did not sign in")
+	}
+	if _, isAdmin := ask(a, session, "GET", "/", nil); isAdmin || a.adminTag() != admin {
+		t.Error("a customer became the administrator")
+	}
+	if w := try(good, step); cookieNamed(w, "hostq_session") != nil {
+		t.Error("a code worked twice")
+	}
+
+	// The administrator lets a customer back in who lost the phone.
+	if _, err := a.customerAction("2fa-off", c.Username, post("/customers", nil)); err != nil || key() != "" {
+		t.Errorf("not turned off: %v", err)
+	}
+	if w := try(good, step); cookieNamed(w, "hostq_session") != nil {
+		t.Error("an old first step still works")
+	}
+	if w := try(right); cookieNamed(w, "hostq_session") == nil || open(session) {
+		t.Error("afterwards the password is enough, and older sessions have ended")
+	}
+}
+
 func TestSignOutEndsTheSession(t *testing.T) {
 	a := updateTestApp(t)
 	put(t, filepath.Join(a.cfg.DataDir, "admin.json"), `{"username":"admin","passwordHash":"x"}`)

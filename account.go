@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -247,13 +246,7 @@ func (a *App) account(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, _ := a.readAccount()
 	_, port, _ := net.SplitHostPort(a.cfg.Addr)
-	key, link := twoStep.waiting(time.Now()), ""
-	if key != "" && acc != nil {
-		link = totpLink(acc.Username, r.Host, key)
-	}
-	a.render(w, "account", map[string]any{
-		"StepKey":   groupKey(key),
-		"StepLink":  template.URL(link), // otpauth: opens the app on a phone
+	data := map[string]any{
 		"Port":      port,
 		"Title":     "Account & Access",
 		"Account":   acc,
@@ -261,7 +254,12 @@ func (a *App) account(w http.ResponseWriter, r *http.Request) {
 		"PanelHost": a.loadPanelHostState(),
 		"Allowlist": a.loadAdminAllowlist(),
 		"ClientIP":  clientIP(r),
-	})
+		"StepOn":    acc != nil && acc.TOTPSecret != "",
+	}
+	if acc != nil {
+		stepSetup(data, &twoStep, acc.Username, r.Host)
+	}
+	a.render(w, "account", data)
 }
 
 func (a *App) accountAction(w http.ResponseWriter, r *http.Request) {
