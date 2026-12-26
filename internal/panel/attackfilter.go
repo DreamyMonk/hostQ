@@ -512,24 +512,3 @@ func (a *App) unblock(site Site, addr string) error {
 	}
 	return a.applyFilter(left, time.Now())
 }
-
-const filterTemplates = `
-{{define "filtercard"}}{{$f := .Filter}}{{$d := .Site.Domain}}<div class="card"><h3>Attack filter <span class="badge{{if $f.On}} ok{{end}}">{{if $f.On}}{{icon "check"}} on{{else}}off{{end}}</span></h3>
-  <p>Refuses addresses that only attackers open, slows down visitors who open far too many pages, and blocks those who keep trying: for one hour, or for a day if they go on. It does not make the website slower.</p>
-  <p class="muted">It is a basic protection. It does not see what is sent in forms and does not replace updates of WordPress and plugins. Your own address and those of Google and Bing are never blocked.</p>
-  {{if or $f.On $f.Ready}}<form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
-  {{if $f.On}}<button class="btn" name="action" value="web-filter-off">Turn off</button>{{else}}<button class="btn primary" name="action" value="web-filter-on">{{icon "shield"}} Turn on</button>{{end}}</form>
-  {{else}}<p class="muted">The web server here does not support it yet.</p>{{end}}
-  {{if $f.On}}{{if $f.Fits}}<hr class="sep"><p><b>Very many visitors at once</b> <span class="badge{{if $f.Wave.Token}} warn{{end}}">{{if $f.Wave.Token}}visitors are checked{{else}}watching{{end}}</span></p>
-  <p class="muted">When the website can no longer keep up, new visitors see a check for about a second. Simple attack programs do not pass it. Stored pages stay open to everybody. It ends by itself after ten calm minutes.</p>
-  <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}">
-  {{if $f.Wave.Token}}<p>On since {{$f.Wave.Since.Local.Format "15:04"}}, at least until {{$f.Wave.Until.Format "15:04"}}.</p><button class="btn" name="action" value="web-wave-off">Stop checking</button>{{else}}<button class="btn" name="action" value="web-wave-on" data-confirm="Check every new visitor of {{$d}} for one hour?">Check visitors now</button>{{end}}</form>{{end}}
-  <hr class="sep"><p><b>Blocked now</b></p>
-  {{if $f.Blocks}}<div style="overflow-x:auto"><table><thead><tr><th>Address</th><th>Why</th><th>Until</th><th></th></tr></thead><tbody>
-  {{range $f.Blocks}}<tr><td class="mono">{{.Show}}</td><td>{{.What}}</td><td>{{.Until.Format "2 Jan, 15:04"}}</td><td class="right-col"><form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="addr" value="{{.Addr}}"><button class="btn mini" name="action" value="web-unblock">Unblock</button></form></td></tr>{{end}}</tbody></table></div>
-  {{else}}<p class="muted">Nobody.</p>{{end}}
-  <p><b>Refused last</b></p>
-  {{if $f.Hits}}<div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Address</th><th>What it was</th><th>Request</th></tr></thead><tbody>
-  {{range $f.Hits}}<tr><td>{{.When}}</td><td class="mono">{{.IP}}</td><td>{{.Means}}</td><td class="mono" style="overflow-wrap:anywhere">{{.What}}</td></tr>{{end}}</tbody></table></div>
-  {{else}}<p class="muted">Nothing yet.</p>{{end}}{{end}}</div>{{end}}
-`

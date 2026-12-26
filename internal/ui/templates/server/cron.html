@@ -1,0 +1,37 @@
+{{define "cron"}}
+<div class="page-head"><div><h1>Scheduled Tasks</h1><p>Commands the server runs by itself at set times.</p></div></div>
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-cron">{{icon "plus"}} Add task</button></div>
+<div class="modal-bg" id="m-cron"><div class="modal"><h3>Add task</h3><p class="muted">It starts at the next matching time.</p>
+  <form method="post">
+    <div class="row">
+      <div class="field"><label>Job name</label><input class="input" name="name" placeholder="daily clean cache"></div>
+      <div class="field"><label>User</label><select class="input" name="user"><option>root</option><option>www-data</option></select></div>
+    </div>
+    <div class="row">
+      <div class="field" style="min-width:74px"><label>Minute</label><input class="input mono" name="minute" placeholder="*"></div>
+      <div class="field" style="min-width:74px"><label>Hour</label><input class="input mono" name="hour" placeholder="*"></div>
+      <div class="field" style="min-width:74px"><label>Day</label><input class="input mono" name="day" placeholder="*"></div>
+      <div class="field" style="min-width:74px"><label>Month</label><input class="input mono" name="month" placeholder="*"></div>
+      <div class="field" style="min-width:74px"><label>Weekday</label><input class="input mono" name="weekday" placeholder="*"></div>
+    </div>
+    <div class="field"><label>Command</label><input class="input mono" name="command" placeholder="/usr/bin/php /var/www/site/htdocs/cron.php"></div>
+    <p class="muted" style="margin:0">Use <span class="mono">*</span> for every, a number, or <span class="mono">*/15</span> for every 15. For example, minute <span class="mono">0</span> and hour <span class="mono">3</span> runs daily at 03:00.</p>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-cron">Cancel</button><button class="btn primary" name="action" value="create">Add task</button></div>
+  </form>
+</div></div>
+<div class="card" style="padding:0">
+  <table>
+    <thead><tr><th>Name</th><th>Schedule</th><th>User</th><th>Command</th><th>Source</th><th class="right-col"></th></tr></thead>
+    <tbody>
+      {{range .Jobs}}<tr>
+        <td>{{.Name}}</td>
+        <td class="mono">{{.Schedule}}</td>
+        <td>{{.User}}</td>
+        <td class="mono muted">{{.Command}}</td>
+        <td>{{if eq .Source "managed"}}<span class="badge info">managed</span>{{else}}<span class="badge">{{.Source}}</span>{{end}}</td>
+        <td class="right-col">{{if eq .Source "managed"}}<form method="post" data-confirm="Delete this task? It will not run again."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="delete">{{icon "trash"}}</button></form>{{end}}</td>
+      </tr>{{else}}<tr><td colspan="6" class="muted">No scheduled tasks yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

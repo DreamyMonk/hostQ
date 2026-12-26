@@ -1,0 +1,65 @@
+{{/* The malware scan. */}}
+{{define "t-scan"}}
+  <div class="toolbar">
+    <div class="muted">{{if .Scan}}Last scan {{.Scan.When}} · {{.Scan.Scanned}} files · {{.Scan.Took}}{{else}}No scans yet. Run one to inspect this site for malware patterns.{{end}}</div>
+    <form method="post" action="/security" style="display:inline">
+      <input type="hidden" name="domain" value="{{.Site.Domain}}">
+      <button class="btn primary" name="action" value="scan">{{icon "shield"}} Run security scan</button>
+    </form>
+  </div>
+  {{if .Scan}}
+    <div class="grid">
+      <div class="stat"><div class="label">{{icon "alert"}} Critical</div><div class="val"><span class="bad">{{.Scan.Critical}}</span></div><div class="sub">RCE / known webshell</div></div>
+      <div class="stat"><div class="label">{{icon "alert"}} High</div><div class="val">{{.Scan.High}}</div><div class="sub">very suspicious patterns</div></div>
+      <div class="stat"><div class="label">{{icon "info"}} Medium</div><div class="val">{{.Scan.Medium}}</div><div class="sub">worth a look</div></div>
+      <div class="stat"><div class="label">{{icon "check"}} Scanned</div><div class="val">{{.Scan.Scanned}}</div><div class="sub">files in {{.Scan.Took}}</div></div>
+    </div>
+    {{if .Scan.Findings}}
+    <div class="card" style="padding:0">
+      <table>
+        <thead><tr><th>Severity</th><th>File</th><th>Rule</th><th>Match</th><th>Modified</th><th class="right-col">Actions</th></tr></thead>
+        <tbody>
+          {{range .Scan.Findings}}<tr>
+            <td>
+              {{if eq .Severity "critical"}}<span class="badge bad">{{icon "alert"}} critical</span>
+              {{else if eq .Severity "high"}}<span class="badge bad">{{icon "alert"}} high</span>
+              {{else if eq .Severity "medium"}}<span class="badge warn">{{icon "info"}} medium</span>
+              {{else}}<span class="badge">{{.Severity}}</span>{{end}}
+            </td>
+            <td class="mono" style="max-width:280px;overflow:hidden;text-overflow:ellipsis">{{.Path}}</td>
+            <td><span class="badge">{{.Rule}}</span><div class="muted" style="margin-top:3px;font-size:11.5px">{{.Detail}}</div></td>
+            <td class="mono muted" style="font-size:11.5px;max-width:340px;word-break:break-all">{{if .Match}}{{.Match}}{{else}}—{{end}}</td>
+            <td class="muted">{{.Modified}}</td>
+            <td class="right-col"><div class="actions" style="justify-content:flex-end">
+              <form method="post" action="/security" style="display:inline" data-confirm="{{if $.Customer}}Take {{.Path}} out of the website? It is kept aside, and your hosting provider can put it back.{{else}}Quarantine this file? It will be moved to /var/backups/hostq/quarantine/{{$.Site.Domain}}/...{{end}}">
+                <input type="hidden" name="domain" value="{{$.Site.Domain}}">
+                <input type="hidden" {{if $.Customer}}name="rel" value="{{.Path}}"{{else}}name="abs" value="{{.AbsPath}}"{{end}}>
+                <button class="btn mini" name="action" value="quarantine">{{icon "archive"}} Quarantine</button>
+              </form>
+              <form method="post" action="/security" style="display:inline" data-confirm="Permanently delete this file?">
+                <input type="hidden" name="domain" value="{{$.Site.Domain}}">
+                <input type="hidden" {{if $.Customer}}name="rel" value="{{.Path}}"{{else}}name="abs" value="{{.AbsPath}}"{{end}}>
+                <button class="btn mini danger" name="action" value="delete">{{icon "trash"}}</button>
+              </form>
+            </div></td>
+          </tr>{{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+      <div class="card empty">
+        <div class="empty-ic">{{icon "check"}}</div>
+        <div><h3 style="margin:0 0 4px;color:var(--ink)">Clean</h3><p class="muted" style="margin:0">No suspicious patterns found in {{.Scan.Scanned}} scanned files. Run again any time after a deploy or plugin install.</p></div>
+      </div>
+    {{end}}
+  {{else}}
+    <div class="card empty">
+      <div class="empty-ic">{{icon "shield"}}</div>
+      <div>
+        <h3 style="margin:0 0 4px;color:var(--ink)">No scans yet</h3>
+        <p class="muted" style="margin:0">The scanner walks every PHP / HTML / JS / .htaccess file{{if .Customer}} of this website{{else}} under <span class="mono">{{.Site.Root}}</span>{{end}} and checks them against a curated set of malware patterns (known webshells, eval-decode, RCE callbacks, hidden iframes, PHP in uploads, etc.).</p>
+        <p class="muted" style="margin:6px 0 0">Findings can be <strong>quarantined</strong> ({{if .Customer}}taken out of the website and kept aside{{else}}moved to <span class="mono">/var/backups/hostq/quarantine/{{.Site.Domain}}/&lt;timestamp&gt;/</span>{{end}}) or deleted from this page.</p>
+      </div>
+    </div>
+  {{end}}
+{{end}}

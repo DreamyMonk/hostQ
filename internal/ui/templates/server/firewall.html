@@ -1,0 +1,118 @@
+{{define "firewall"}}
+<div class="page-head">
+  <div><h1>Firewall</h1><p>Choose which ports are open, and see who fail2ban has blocked for repeated attacks.</p></div>
+  <div class="actions">
+    {{if .State.Installed}}
+      {{if .State.Running}}
+        <form method="post" action="/firewall" style="display:inline"><button class="btn" name="action" value="reload">{{icon "refresh"}} Reload config</button></form>
+        <form method="post" action="/firewall" style="display:inline" data-confirm="Stop fail2ban? Banned IPs will be released until it restarts."><button class="btn danger" name="action" value="stop">{{icon "x"}} Stop</button></form>
+      {{else}}
+        <form method="post" action="/firewall" style="display:inline"><button class="btn primary" name="action" value="start">{{icon "check"}} Start fail2ban</button></form>
+      {{end}}
+    {{else}}
+      <form method="post" action="/firewall" style="display:inline"><button class="btn primary" name="action" value="install">{{icon "download"}} Install fail2ban</button></form>
+    {{end}}
+  </div>
+</div>
+
+{{template "ufwcard" .UFW}}
+
+<div class="card">
+  <h2>{{icon "shield"}} Fail2ban</h2>
+  <div class="row" style="gap:12px;margin-top:4px">
+    <div>Fail2ban: {{if .State.Installed}}<span class="badge ok">{{icon "check"}} installed</span>{{else}}<span class="badge bad">not installed</span>{{end}}</div>
+    <div>Service: {{if .State.Running}}<span class="badge ok">{{icon "check"}} active</span>{{else}}<span class="badge">inactive</span>{{end}}</div>
+    <div>Jails: <span class="badge">{{len .State.Jails}}</span></div>
+  </div>
+  {{if not .State.Installed}}<p class="muted" style="margin-top:8px">Fail2ban blocks an address after repeated failed logins. Install it to protect SSH straight away.</p>{{end}}
+</div>
+
+{{if .State.Jails}}
+{{range .State.Jails}}
+<div class="card">
+  <h2>{{icon "shield"}} {{.Name}}</h2>
+  <div class="row" style="gap:14px;margin-top:4px">
+    <div>Currently banned: <span class="badge {{if gt .Currently 0}}bad{{else}}ok{{end}}">{{.Currently}}</span></div>
+    <div>Total banned: <span class="badge">{{.Total}}</span></div>
+  </div>
+  {{if .Error}}<p class="muted" style="margin-top:8px">Error: {{.Error}}</p>{{end}}
+  {{if .BannedIPs}}
+  <table style="margin-top:12px">
+    <thead><tr><th>IP</th><th></th></tr></thead>
+    <tbody>
+      {{$jail := .Name}}
+      {{range .BannedIPs}}<tr>
+        <td class="mono">{{.}}</td>
+        <td style="text-align:right">
+          <form method="post" action="/firewall" style="display:inline" data-confirm="Unban {{.}} from {{$jail}}?">
+            <input type="hidden" name="jail" value="{{$jail}}">
+            <input type="hidden" name="ip" value="{{.}}">
+            <button class="btn" name="action" value="unban">{{icon "check"}} Unban</button>
+          </form>
+        </td>
+      </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted" style="margin-top:8px">No active bans on this jail.</p>
+  {{end}}
+</div>
+{{end}}
+{{else if .State.Installed}}
+<div class="card"><p class="muted">fail2ban is installed but no jails are reporting yet — start the daemon or check <span class="mono">/etc/fail2ban/jail.local</span>.</p></div>
+{{end}}
+{{end}}
+
+{{define "ufwcard"}}
+<div class="card">
+  <div class="toolbar" style="margin:0 0 6px">
+    <h2 style="margin:0">Open ports {{if .Installed}}{{if .Active}}<span class="badge ok">{{icon "check"}} firewall on</span>{{else}}<span class="badge bad">{{icon "alert"}} firewall off</span>{{end}}{{end}}</h2>
+    {{if not .Installed}}
+      <form method="post" action="/firewall"><button class="btn primary" name="action" value="ufw-install">{{icon "download"}} Install firewall</button></form>
+    {{else if .Active}}
+      <form method="post" action="/firewall" data-confirm="Turn the firewall off? Every port that a service listens on becomes reachable from the internet."><button class="btn danger" name="action" value="ufw-disable">{{icon "x"}} Turn off</button></form>
+    {{else}}
+      <form method="post" action="/firewall"><button class="btn primary" name="action" value="ufw-enable">{{icon "check"}} Turn on</button></form>
+    {{end}}
+  </div>
+  {{if .Error}}<p class="bad">{{.Error}}</p>{{end}}
+  {{if .Installed}}
+  <p class="muted" style="margin-top:0">Incoming traffic is blocked unless a rule below allows it. hostQ will not remove the last rule for SSH, your websites or the panel port you are using. Your hosting provider may have its own firewall as well.</p>
+  <div style="overflow-x:auto">
+  <table>
+    <thead><tr><th>Port</th><th>Rule</th><th>From</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+      {{range .Rules}}<tr>
+        <td class="mono">{{.Target}}</td>
+        <td>{{if or (eq .Action "allow") (eq .Action "limit")}}<span class="badge ok">{{icon "check"}} {{if eq .Action "limit"}}open, rate limited{{else}}open{{end}}</span>{{else}}<span class="badge bad">{{icon "x"}} blocked</span>{{end}}</td>
+        <td class="mono">{{.From}}</td>
+        <td class="muted">{{.Comment}}</td>
+        <td style="text-align:right"><form method="post" action="/firewall" style="display:inline" data-confirm="Remove the rule for {{.Target}} from {{.From}}?"><input type="hidden" name="rule" value="{{.Raw}}"><button class="btn mini" name="action" value="ufw-delete" aria-label="Remove rule for {{.Target}}">{{icon "trash"}} Remove</button></form></td>
+      </tr>{{else}}<tr><td colspan="5" class="muted">No rules yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  <div class="actions" style="margin-top:16px"><button type="button" class="btn primary" data-click="openModal" data-arg="m-port">{{icon "plus"}} Open a port</button><button type="button" class="btn" data-click="openModal" data-arg="m-block">{{icon "x"}} Block an address</button></div>
+  <div class="modal-bg" id="m-port"><div class="modal"><h3>Open a port</h3><p class="muted">Lets traffic from the internet reach a service on this server.</p>
+    <form method="post" action="/firewall">
+      <div class="row">
+        <div class="field"><label for="fw-port">Port or range</label><input class="input" id="fw-port" name="port" placeholder="3306 or 6000-6010" required></div>
+        <div class="field"><label for="fw-proto">Protocol</label><select class="input" id="fw-proto" name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="fw-from">Only from this IP (optional)</label><input class="input" id="fw-from" name="from" placeholder="Anyone"></div>
+        <div class="field"><label for="fw-note">Note (optional)</label><input class="input" id="fw-note" name="comment" maxlength="60"></div>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-port">Cancel</button><button class="btn primary" name="action" value="ufw-open">Open port</button></div>
+    </form>
+  </div></div>
+  <div class="modal-bg" id="m-block"><div class="modal"><h3>Block an address</h3><p class="muted">Stops an address from reaching this server at all.</p>
+    <form method="post" action="/firewall">
+      <div class="field"><label for="fw-ip">IP address or range</label><input class="input" id="fw-ip" name="ip" placeholder="203.0.113.7 or 203.0.113.0/24" required></div>
+      <p class="muted" style="margin-top:8px">Blocks every port for that address. This does not stop visitors who come through Cloudflare. Block those on the Web server page of the website.</p>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-block">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
+    </form>
+  </div></div>
+  {{else}}<p class="muted" style="margin:0">The ufw firewall is not installed on this server.</p>{{end}}
+</div>
+{{end}}

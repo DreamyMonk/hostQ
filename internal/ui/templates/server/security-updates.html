@@ -1,0 +1,73 @@
+{{define "secupdates"}}
+<div class="page-head">
+  <div><h1>Security Updates</h1><p>Nginx, PHP and OpenSSL on this server, checked against security advisories published through {{.Report.Advisory}}. hostQ upgrades nothing by itself. <a href="/updates">What is updated where</a></p></div>
+  <div class="actions">
+    <form method="post"><button class="btn" name="action" value="recheck">{{icon "refresh"}} Re-check</button></form>
+    {{if .Report.Supported}}
+    <form method="post" data-confirm="Apply hardening only? Writes server_tokens off and a PHP-FPM hardening ini, keeps each only if the config test passes, then reloads Nginx and restarts PHP-FPM."><button class="btn" name="action" value="harden" {{if .Running}}disabled{{end}}>{{icon "shield"}} Harden only</button></form>
+    <form method="post" data-confirm="Upgrade the installed Nginx, PHP and OpenSSL packages from apt now? Your config files are kept. Nginx reloads and PHP-FPM restarts, so open connections may reconnect."><button class="btn primary" name="action" value="apply" {{if .Running}}disabled{{end}}>{{icon "download"}} Apply security updates</button></form>
+    {{end}}
+  </div>
+</div>
+
+{{if .Running}}<div class="pk-alert info">{{icon "refresh"}}<div class="grow"><b>Updating…</b> started {{.Started.Format "15:04:05"}}. This page refreshes every 5 seconds until it finishes.</div></div>
+<script>setTimeout(function(){ location.reload(); }, 5000);</script>{{end}}
+{{if .JobErr}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The last update failed:</b> {{.JobErr}}</div></div>{{end}}
+
+{{if not .Report.Supported}}
+<div class="pk-box"><div class="empty">
+  <span class="eic">{{icon "shield"}}</span>
+  <h3>Not available on this host</h3>
+  <p>The security check reads installed packages with dpkg/apt, so it runs on Ubuntu or Debian servers. This machine has neither.</p>
+</div></div>
+{{else}}
+{{if gt .Report.Bad 0}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Report.Bad}} critical issue{{if ne .Report.Bad 1}}s{{end}}.</b> Apply security updates to install the fixed Nginx / PHP packages.</div></div>
+{{else if gt .Report.Warn 0}}<div class="pk-alert warn">{{icon "info"}}<div class="grow"><b>No critical issues.</b> {{.Report.Warn}} recommendation{{if ne .Report.Warn 1}}s{{end}} below.</div></div>
+{{else}}<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>Up to date.</b> Every component has the fixes published through {{.Report.Advisory}}.</div></div>{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Installed software <span class="muted" style="font-size:12px;font-weight:400">checked {{.Report.Checked.Format "Jan 02 15:04"}}</span></div>
+  <table>
+    <thead><tr><th>Component</th><th>Running</th><th>Package</th><th>First fixed release</th><th>Status</th><th>Details</th></tr></thead>
+    <tbody>{{range .Report.Items}}<tr>
+      <td><b>{{.Name}}</b>{{if .Sites}}<div class="muted" style="font-size:11.5px">{{.Sites}} website{{if ne .Sites 1}}s{{end}}</div>{{end}}</td>
+      <td class="mono">{{.Installed}}</td>
+      <td class="mono muted">{{.Package}}{{if .Candidate}}<div style="color:var(--ok)">→ {{.Candidate}}</div>{{end}}</td>
+      <td class="mono">{{.MinSafe}}</td>
+      <td><span class="badge {{.Level}}">{{.Status}}</span></td>
+      <td class="muted" style="font-size:12px;max-width:440px">{{.Note}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+</div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Hardening</div>
+  <table>
+    <tbody>{{range .Report.Hardening}}<tr><td><b>{{.Name}}</b></td><td><span class="badge {{.Level}}">{{.Status}}</span></td><td class="muted" style="font-size:12px">{{.Note}}</td></tr>{{else}}<tr><td class="muted">Nothing to harden on this host.</td></tr>{{end}}</tbody>
+  </table>
+</div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Risky Nginx directives</div>
+  {{if .Report.Findings}}
+  <table>
+    <thead><tr><th>Where</th><th>Risk</th><th>Advisories</th><th>What to do</th></tr></thead>
+    <tbody>{{range .Report.Findings}}<tr>
+      <td class="mono" style="font-size:11.5px">{{.File}}:{{.Line}}<div class="muted">{{.Text}}</div></td>
+      <td><span class="badge {{.Level}}">{{if eq .Level "bad"}}high{{else}}medium{{end}}</span> {{.Risk}}</td>
+      <td class="mono" style="font-size:11.5px">{{.CVEs}}</td>
+      <td class="muted" style="font-size:12px">{{.Advice}}</td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="pk-box-b muted">None found. hostQ-generated vhosts don't enable HTTP/3, mp4, SSI, WebDAV, early data or underscore headers.</div>{{end}}
+</div>
+{{end}}
+
+{{if .Log}}
+<details class="wz-card"{{if .Running}} open{{end}}>
+  <summary class="wz-head"><h2>Last update log</h2>{{if not .Finished.IsZero}}<span class="muted" style="font-size:12px">finished {{.Finished.Format "Jan 02 15:04"}}</span>{{end}}<span class="sp"></span><span class="chev">{{icon "chevronUp"}}</span></summary>
+  <pre class="pk-log">{{.Log}}</pre>
+</details>
+{{end}}
+<p class="muted" style="font-size:12px">From a shell: <span class="mono">hostq security</span> (check) · <span class="mono">sudo hostq security-update</span> (upgrade + harden) · <span class="mono">sudo hostq harden</span> (hardening only).</p>
+{{end}}

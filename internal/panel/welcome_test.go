@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
 func TestNewsIsShownOnce(t *testing.T) {
@@ -141,7 +143,7 @@ func TestSecuritySteps(t *testing.T) {
 
 func TestSlidesHavePictures(t *testing.T) {
 	for _, s := range newsSlides {
-		if toolIcons[s.Icon] == "" && brandIcons[s.Icon] == "" {
+		if !ui.HasToolIcon(s.Icon) {
 			t.Errorf("%s: no picture %q", s.Title, s.Icon)
 		}
 	}

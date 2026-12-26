@@ -1,0 +1,43 @@
+{{/* Getting a certificate, and what to do when it fails. */}}
+{{define "sslresult"}}
+<div class="pk-alert {{if .OK}}ok{{else}}bad{{end}} ssl-result" role="{{if .OK}}status{{else}}alert{{end}}">{{if .OK}}{{icon "check"}}{{else}}{{icon "alert"}}{{end}}
+  <div class="grow">
+    <b>{{.Title}}{{if .Domain}} for {{.Domain}}{{end}}</b> <span class="when">{{.Ago}}</span>
+    <div>{{.Reason}}</div>
+    {{if .Steps}}<ol>{{range .Steps}}<li>{{.}}</li>{{end}}</ol>{{end}}
+    {{if .Log}}<details><summary>Technical details</summary><pre class="pk-log">{{.Log}}</pre></details>{{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "sslpanel"}}
+{{if .Result}}{{template "sslresult" .Result}}{{end}}
+<div class="card">
+  <h3>{{icon "shield"}} Install a free certificate</h3>
+  <form method="post" action="/ssl" data-busy="Installing SSL…" data-hint="Let's Encrypt is checking the domain. This usually takes less than a minute.">
+    {{if .From}}<input type="hidden" name="from" value="{{.From}}">{{end}}
+    <div class="row">
+      <div class="field"><label for="ssl-domain">Domain</label><input class="input" id="ssl-domain" name="domain" value="{{.Domain}}" placeholder="example.com" autocapitalize="none" spellcheck="false" required {{if .From}}readonly{{end}}></div>
+      <div class="field"><label for="ssl-email">Email for expiry warnings{{if not .NeedEmail}} (optional){{end}}</label><input class="input" id="ssl-email" name="email" type="email" placeholder="you@example.com" {{if .NeedEmail}}required{{end}}></div>
+    </div>
+    <div class="actions"><button class="btn primary" name="action" value="issue">{{icon "shield"}} Install SSL</button></div>
+    <p class="muted" style="margin:10px 0 0">The domain must already point to this server, and port 80 must be open. If you use Cloudflare, set the DNS record to grey cloud (DNS only) until the certificate is installed.</p>
+  </form>
+</div>
+<div class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>Certificate</th><th>Expires</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {{$from := .From}}{{range .Certificates}}<tr>
+        <td class="mono"><strong>{{.Domain}}</strong></td>
+        <td>{{.Expiry}} <span class="muted">({{.Days}} days)</span></td>
+        <td>{{if eq .Status "valid"}}<span class="badge ok">{{icon "check"}} valid</span>{{else if eq .Status "expiring"}}<span class="badge warn">{{icon "alert"}} expiring</span>{{else}}<span class="badge bad">{{icon "alert"}} critical</span>{{end}}</td>
+        <td style="text-align:right;white-space:nowrap">
+          <form method="post" action="/ssl" style="display:inline" data-busy="Renewing…"><input type="hidden" name="domain" value="{{.Domain}}">{{if $from}}<input type="hidden" name="from" value="{{$from}}">{{end}}<button class="btn mini" name="action" value="renew">{{icon "refresh"}} Renew</button></form>
+          <form method="post" action="/ssl" style="display:inline" data-busy="Deleting…" data-confirm="Delete the certificate for {{.Domain}}? Visitors using https will see an error until you install a new one."><input type="hidden" name="domain" value="{{.Domain}}">{{if $from}}<input type="hidden" name="from" value="{{$from}}">{{end}}<button class="btn mini danger" name="action" value="delete">{{icon "trash"}} Delete</button></form>
+        </td>
+      </tr>{{else}}<tr><td class="muted" colspan="4">No certificates yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

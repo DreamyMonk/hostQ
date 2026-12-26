@@ -1,0 +1,36 @@
+{{define "services"}}
+<div class="page-head"><div><h1>Services</h1><p>Install, start and stop the software on this server.</p></div></div>
+<div class="pk-toolbar">
+  <div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a service" aria-label="Find a service" data-find="#svc tr"></div>
+</div>
+<div class="card" style="padding:0">
+  <table>
+    <thead><tr><th>Service</th><th>Status</th><th>Version</th><th></th></tr></thead>
+    <tbody id="svc">
+      {{range .Services}}<tr>
+        <td><div class="svc"><span class="svc-ic">{{icon (svcicon .ID)}}</span><div>
+          <strong>{{.Name}}</strong>
+          <div class="muted" style="font-size:13px;max-width:62ch">{{.Description}}</div></div></div>
+        </td>
+        <td>{{if not .Installed}}<span class="state">Not installed</span>{{else if not .Service}}<span class="state on">Installed</span>{{else if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</td>
+        <td class="mono muted">{{if .Version}}{{.Version}}{{else}}—{{end}}</td>
+        <td class="right-col"><div class="actions" style="justify-content:flex-end">
+          {{if .Installed}}
+            {{if .Service}}
+              {{if .Active}}
+                <form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="restart">{{icon "refresh"}} Restart</button></form>
+                <form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="stop">{{icon "stop"}} Stop</button></form>
+              {{else}}
+                <form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini primary" name="action" value="start">{{icon "play"}} Start</button></form>
+              {{end}}
+            {{end}}
+            {{if .Apt}}<form method="post" style="display:inline" data-confirm="Uninstall {{.Name}}? Configuration files will be purged."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="uninstall">{{icon "trash"}} Uninstall</button></form>{{end}}
+          {{else}}
+            {{if .Apt}}<form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="install">{{icon "download"}} Install</button></form>{{else}}<span class="muted">built-in</span>{{end}}
+          {{end}}
+        </div></td>
+      </tr>{{else}}<tr><td colspan="4" class="muted">No managed components declared.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

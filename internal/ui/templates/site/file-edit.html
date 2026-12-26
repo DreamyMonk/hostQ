@@ -1,0 +1,94 @@
+{{define "fileedit"}}
+<div class="page-head">
+  <div>
+    <h1>{{.Name}}</h1>
+    <p class="muted mono">{{.Path}}</p>
+  </div>
+  <a class="btn" href="/files?path={{.Parent}}">{{icon "chevronUp"}} Back to files</a>
+</div>
+<form method="post" action="/file-edit" id="editForm">
+  <input type="hidden" name="path" value="{{.Path}}">
+  <div class="edit-toolbar">
+    <button class="btn primary" type="submit">{{icon "check"}} Save</button>
+    <a class="btn" href="/files?path={{.Parent}}" id="editDiscardBtn">{{icon "x"}} Discard</a>
+    <span class="grow"></span>
+    <span class="meta">size <strong>{{.Size}}</strong> · mode <strong class="mono">{{.Mode}}</strong> · modified <strong>{{.ModTime}}</strong></span>
+    <label class="meta" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+      <input type="checkbox" id="editWrap" checked> wrap
+    </label>
+  </div>
+  <div class="edit-wrapper">
+    <pre class="edit-gutter" id="editGutter">1</pre>
+    <textarea class="edit-area" name="content" id="editArea" spellcheck="false" autocomplete="off" autocapitalize="off">{{.Content}}</textarea>
+  </div>
+</form>
+<script>
+(function(){
+  var area = document.getElementById('editArea');
+  var gutter = document.getElementById('editGutter');
+  var wrap = document.getElementById('editWrap');
+  var form = document.getElementById('editForm');
+  var discard = document.getElementById('editDiscardBtn');
+  var orig = area.value;
+  var dirty = false;
+
+  function renderGutter(){
+    var lines = area.value.split('\n').length;
+    var out = '';
+    for(var i=1; i<=lines; i++){ out += i + '\n'; }
+    gutter.textContent = out;
+  }
+  function syncScroll(){ gutter.scrollTop = area.scrollTop; }
+  function applyWrap(){
+    if(wrap.checked){ area.classList.remove('nowrap'); area.setAttribute('wrap','soft'); }
+    else { area.classList.add('nowrap'); area.setAttribute('wrap','off'); }
+  }
+
+  area.addEventListener('input', function(){ dirty = (area.value !== orig); renderGutter(); });
+  area.addEventListener('scroll', syncScroll);
+  area.addEventListener('keydown', function(e){
+    if(e.key === 'Tab'){
+      e.preventDefault();
+      var s = area.selectionStart, en = area.selectionEnd;
+      var before = area.value.substring(0, s);
+      var after = area.value.substring(en);
+      if(e.shiftKey){
+        // Outdent: if the cursor's line starts with 2 spaces or a tab, remove them.
+        var lineStart = before.lastIndexOf('\n') + 1;
+        var head = area.value.substring(lineStart, lineStart+2);
+        if(head === '  '){
+          area.value = area.value.substring(0, lineStart) + area.value.substring(lineStart+2);
+          area.selectionStart = area.selectionEnd = Math.max(lineStart, s-2);
+        } else if(head.charAt(0) === '\t'){
+          area.value = area.value.substring(0, lineStart) + area.value.substring(lineStart+1);
+          area.selectionStart = area.selectionEnd = Math.max(lineStart, s-1);
+        }
+      } else {
+        area.value = before + '  ' + after;
+        area.selectionStart = area.selectionEnd = s + 2;
+      }
+      dirty = (area.value !== orig);
+      renderGutter();
+    } else if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
+      e.preventDefault();
+      form.submit();
+    }
+  });
+
+  wrap.addEventListener('change', applyWrap);
+  form.addEventListener('submit', function(){ dirty = false; });
+  discard.addEventListener('click', function(e){
+    if(!dirty) return;
+    e.preventDefault();
+    hqConfirm('Leave without saving? Your changes to this file will be lost.','Discard changes',true).then(function(ok){ if(ok){ dirty=false; location.href=discard.href; } });
+  });
+  window.addEventListener('beforeunload', function(e){
+    if(dirty){ e.preventDefault(); e.returnValue = ''; }
+  });
+
+  renderGutter();
+  applyWrap();
+  area.focus();
+})();
+</script>
+{{end}}

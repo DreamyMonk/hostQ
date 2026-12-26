@@ -1,0 +1,42 @@
+{{define "redis"}}
+<div class="page-head">
+  <div><h1>Redis Cache</h1><p>The Redis that all websites share. A website can also have its own, on its page Caching.</p></div>
+  {{if .Stats.Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}
+</div>
+{{if .Stats.Active}}
+  <div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All websites share this one.</b> {{template "why" "The code of every website can read and change what the others keep in it. Give a website its own Redis on its page Caching instead, then stop this one."}}</div></div>
+  <div class="grid">
+    <div class="stat"><div class="label">{{icon "cpu"}} Used memory</div><div class="val">{{.Stats.UsedMemory}}</div><div class="sub">Peak {{.Stats.PeakMemory}}</div></div>
+    <div class="stat"><div class="label">{{icon "box"}} Keys</div><div class="val">{{.Stats.TotalKeys}}</div><div class="sub">db0</div></div>
+    <div class="stat"><div class="label">{{icon "users"}} Clients</div><div class="val">{{.Stats.Clients}}</div><div class="sub">connected</div></div>
+    <div class="stat"><div class="label">{{icon "activity"}} Ops / sec</div><div class="val">{{.Stats.OpsPerSec}}</div><div class="sub">instantaneous</div></div>
+    <div class="stat"><div class="label">{{icon "check"}} Hit rate</div><div class="val">{{.Stats.HitRate}}</div><div class="sub">since boot</div></div>
+    <div class="stat"><div class="label">{{icon "clock"}} Uptime</div><div class="val">{{.Stats.UptimeDays}}d</div><div class="sub">v{{.Stats.Version}}</div></div>
+  </div>
+  <div class="card">
+    <h3>Actions</h3>
+    <div class="actions">
+      <form method="post" action="/redis" data-confirm="Flush ALL Redis keys? This empties every cached object.">
+        <button class="btn danger" name="action" value="flush">{{icon "trash"}} Flush all keys</button>
+      </form>
+      <form method="post" action="/redis">
+        <button class="btn" name="action" value="restart">{{icon "refresh"}} Restart Redis</button>
+      </form>
+      <form method="post" action="/redis">
+        <button class="btn" name="action" value="stop">{{icon "stop"}} Stop</button>
+      </form>
+    </div>
+    <p class="muted" style="margin-top:10px">To plug Redis into a WordPress site, install the <span class="mono">redis-cache</span> plugin (or <span class="mono">wp-redis</span>) and enable object cache from its settings. The Redis socket is at <span class="mono">127.0.0.1:6379</span>.</p>
+  </div>
+{{else}}
+  <div class="card empty">
+    <div class="empty-ic">{{icon "activity"}}</div>
+    <div>
+      <h3 style="margin:0 0 4px;color:var(--ink)">The shared Redis is not running</h3>
+      <p class="muted" style="margin:0 0 10px">Most servers do not need it. It is safer to give each website that needs Redis its own, on its page Caching.</p>
+      <form method="post" action="/redis"><button class="btn" name="action" value="start">{{icon "play"}} {{if .Stats.Installed}}Start{{else}}Install and start{{end}} Redis</button></form>
+    </div>
+  </div>
+{{end}}
+{{if .Own}}<div class="pk-box"><div class="pk-box-h">Websites with their own Redis</div><table><tbody>{{range .Own}}<tr><td><a href="/site?domain={{.}}&tab=cache">{{.}}</a></td></tr>{{end}}</tbody></table></div>{{end}}
+{{end}}

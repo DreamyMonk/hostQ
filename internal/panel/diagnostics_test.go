@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
 func TestDiagnosticsHideEverythingPrivate(t *testing.T) {
@@ -50,7 +52,7 @@ func TestEveryPageHasContent(t *testing.T) {
 		if special[m[1]] {
 			continue
 		}
-		if a.tpl.Lookup(m[1]) == nil || !strings.Contains(uiTemplates, `.View "`+m[1]+`"}}{{template "`+m[1]+`"`) {
+		if a.tpl.Lookup(m[1]) == nil || !strings.Contains(ui.Source(), `.View "`+m[1]+`"}}{{template "`+m[1]+`"`) {
 			t.Errorf("the page %q is not shown by the layout", m[1])
 		}
 	}

@@ -1,0 +1,81 @@
+{{define "backups"}}
+{{template "sitehead" (dict "Site" .Site "Tab" "backups" "Nav" .Nav)}}
+<div class="pk-toolbar">
+  <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn primary" name="action" value="create">{{icon "plus"}} Back up now</button></form>
+  <span class="muted">Each backup holds the website's files and its database{{with .Dest}}, and is copied to <b>{{.Name}}</b>{{end}}.</span>
+</div>
+
+{{if .Policy.LastUploadErr}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The last off-site copy failed</b> ({{.Policy.LastUpload}}): {{.Policy.LastUploadErr}}</div><a class="btn" href="/backup-storage">Check storage</a></div>
+{{else if .Policy.LastUpload}}{{with .Dest}}<div class="pk-alert ok">{{icon "check"}}<div class="grow">Last off-site copy to <b>{{.Name}}</b>: {{$.Policy.LastUpload}}</div></div>{{end}}{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Schedule &amp; storage</div>
+  <div class="pk-box-b">
+    <form method="post"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+      <div class="row">
+        <div class="field"><label>Frequency</label>
+          <select class="input" name="frequency">
+            <option value="daily" {{if eq .Policy.Frequency "daily"}}selected{{end}}>Daily</option>
+            <option value="weekly" {{if eq .Policy.Frequency "weekly"}}selected{{end}}>Weekly</option>
+            <option value="monthly" {{if eq .Policy.Frequency "monthly"}}selected{{end}}>Monthly</option>
+          </select>
+        </div>
+        <div class="field"><label>Hour (0–23, server time)</label><input class="input" name="hour" value="{{.Policy.Hour}}"></div>
+        <div class="field"><label>Copies kept on this server</label><input class="input" name="keep" value="{{.Policy.Keep}}"></div>
+        <div class="field"><label>Skip when load is above</label><input class="input" name="max_load" value="{{.Policy.MaxLoad}}"></div>
+      </div>
+      <div class="row">
+        <div class="field" style="flex:2"><label>Off-site storage</label>
+          <select class="input" name="destination">
+            <option value="">Keep on this server only</option>
+            {{range .Dests}}<option value="{{.ID}}" {{if eq .ID $.Policy.Destination}}selected{{end}}>{{.Name}} — {{.TypeLabel}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field"><label>Copies kept off-site</label><input class="input" name="remote_keep" value="{{if .Policy.RemoteKeep}}{{.Policy.RemoteKeep}}{{else}}30{{end}}"></div>
+      </div>
+      {{if not .Dests}}<p class="muted" style="margin:0 0 10px">No off-site storage yet. <a href="/backup-storage">Add Amazon S3, Cloudflare R2, Google Drive or OneDrive</a> so a lost server doesn't take its backups with it.</p>{{end}}
+      <button class="btn primary" name="action" value="policy">{{icon "check"}} Save</button>
+    </form>
+  </div>
+</div>
+
+<div class="pk-box" id="list">
+  <div class="pk-box-h">On this server <span class="muted mono" style="font-weight:400;font-size:11.5px">/var/backups/hostq/sites/{{.Site.Domain}}</span></div>
+  <table>
+    <thead><tr><th>Backup</th><th>Created</th><th>Size</th><th class="right-col">Actions</th></tr></thead>
+    <tbody>
+      {{range .Backups}}<tr>
+        <td class="mono">{{.Name}}</td>
+        <td>{{.Created}}</td>
+        <td>{{.Size}}</td>
+        <td class="right-col"><div class="actions" style="justify-content:flex-end">
+          <a class="btn mini" href="/backups?site={{.Domain}}&download={{.Name}}">{{icon "download"}} Download</a>
+          {{if $.Policy.Destination}}<form method="post"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="upload" title="Copy to off-site storage">{{icon "upload"}} Off-site</button></form>{{end}}
+          <form method="post" data-confirm="Restore the full website (files and database) from this backup?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="full"><button class="btn mini primary" name="action" value="restore">Restore</button></form>
+          <form method="post" data-confirm="Restore only the files?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="files"><button class="btn mini" name="action" value="restore">Files</button></form>
+          <form method="post" data-confirm="Restore only the database?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="mode" value="database"><button class="btn mini" name="action" value="restore">DB</button></form>
+          <form method="post" data-confirm="Permanently delete this backup from the server?"><input type="hidden" name="domain" value="{{.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini danger" name="action" value="delete" title="Delete" aria-label="Delete">{{icon "trash"}}</button></form>
+        </div></td>
+      </tr>{{else}}<tr><td colspan="4" class="muted">No backups on this server yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+
+{{with .Dest}}
+<div class="pk-box">
+  <div class="pk-box-h">Off-site copies — {{.Name}} <span class="muted mono" style="font-weight:400;font-size:11.5px">{{.Where}}/{{$.Site.Domain}}</span></div>
+  {{if $.RemoteErr}}<div class="pk-box-b"><div class="pk-alert bad" style="margin:0">{{icon "alert"}}<div class="grow">Could not list {{.Name}}: {{$.RemoteErr}}</div></div></div>
+  {{else}}
+  <table>
+    <thead><tr><th>Backup</th><th>Uploaded</th><th>Size</th><th class="right-col">Actions</th></tr></thead>
+    <tbody>
+      {{range $.Remote}}<tr>
+        <td class="mono">{{.Name}}</td><td>{{.ModTime}}</td><td>{{.Size}}</td>
+        <td class="right-col"><form method="post" data-confirm="Download {{.Name}} back to this server? It then appears under On this server, ready to restore."><input type="hidden" name="domain" value="{{$.Site.Domain}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="fetch">{{icon "download"}} Fetch to server</button></form></td>
+      </tr>{{else}}<tr><td colspan="4" class="muted">Nothing uploaded yet. The next backup is copied here automatically.</td></tr>{{end}}
+    </tbody>
+  </table>
+  {{end}}
+</div>
+{{end}}
+{{end}}

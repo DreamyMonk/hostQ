@@ -1,0 +1,70 @@
+{{define "sitelogs"}}
+<div class="card" id="lg" data-domain="{{.Site.Domain}}">
+  <div class="toolbar" style="margin:0 0 10px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="input" id="lg-kind" aria-label="Log" style="width:auto">
+        <option value="access">Access log</option>
+        <option value="error">Error log (Nginx and PHP)</option>
+        {{if eq .Site.Backend "apache"}}<option value="apache">Apache error log</option>{{end}}
+      </select>
+      <input class="input" id="lg-filter" placeholder="Filter: IP, path, 404…" aria-label="Filter lines" style="width:220px">
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="muted" id="lg-state" role="status">Connecting…</span>
+      <button class="btn" type="button" id="lg-pause">Pause</button>
+      <button class="btn" type="button" id="lg-clear">Clear</button>
+    </div>
+  </div>
+  <div id="lg-out" class="lg-out mono" tabindex="0" aria-label="Log lines"></div>
+  <div id="lg-none" hidden>
+    <p class="muted">This site has no log of this kind yet. The error log starts once the site's Nginx config is refreshed.</p>
+    <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn primary" name="action" value="refresh-vhost">{{icon "refresh"}} Refresh config</button></form>
+  </div>
+</div>
+<style>
+.lg-out{height:min(60vh,560px);overflow:auto;background:var(--surface-2);border:1px solid var(--card-line);border-radius:4px;padding:10px 12px;font-size:12px;line-height:1.6}
+.lg-out div{white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid transparent;padding-left:8px}
+.lg-out .w{border-left-color:var(--warn)}
+.lg-out .e{border-left-color:var(--bad);background:rgba(216,69,59,.07)}
+</style>
+<script>
+(function(){
+  var MAX=1000, box=document.getElementById('lg'), out=document.getElementById('lg-out'), none=document.getElementById('lg-none');
+  var kind=document.getElementById('lg-kind'), filter=document.getElementById('lg-filter'), state=document.getElementById('lg-state');
+  var pause=document.getElementById('lg-pause'), after=-1, paused=false, run=0, timer=0;
+  function cls(t){
+    if(kind.value!=='access') return /\[(error|crit|alert|emerg)\]|:error\]|PHP (Fatal|Parse)/.test(t)?'e':'';
+    var m=/" (\d{3}) /.exec(t); return !m?'':m[1].charAt(0)==='5'?'e':m[1].charAt(0)==='4'?'w':'';
+  }
+  function show(el){ var q=filter.value.toLowerCase(); el.hidden=q!==''&&el.textContent.toLowerCase().indexOf(q)<0; }
+  function add(lines){
+    var stick=out.scrollHeight-out.scrollTop-out.clientHeight<40, f=document.createDocumentFragment();
+    lines.forEach(function(t){ var d=document.createElement('div'); d.textContent=t; d.className=cls(t); show(d); f.appendChild(d); });
+    out.appendChild(f);
+    while(out.childNodes.length>MAX) out.removeChild(out.firstChild);
+    if(stick) out.scrollTop=out.scrollHeight;
+  }
+  function poll(){
+    clearTimeout(timer);
+    if(paused||document.hidden){ timer=setTimeout(poll,2000); return; }
+    var mine=run;
+    fetch('/api/site-logs?domain='+encodeURIComponent(box.dataset.domain)+'&kind='+kind.value+'&after='+after,{credentials:'same-origin'})
+      .then(function(r){ if(r.redirected) throw new Error('Signed out. Reload the page.'); if(!r.ok) throw new Error('Could not read the log'); return r.json(); })
+      .then(function(d){
+        if(mine!==run) return;
+        none.hidden=d.exists; out.hidden=!d.exists;
+        if(d.exists){ if(after>=0&&d.offset<after) add(['— log rotated —']); after=d.offset; if(d.lines.length) add(d.lines); }
+        if(!paused) state.textContent='Live';
+      })
+      .catch(function(e){ if(mine===run) state.textContent=e.message; })
+      .then(function(){ if(mine===run) timer=setTimeout(poll,2000); });
+  }
+  function restart(){ run++; after=-1; out.textContent=''; poll(); }
+  kind.addEventListener('change',restart);
+  filter.addEventListener('input',function(){ Array.prototype.forEach.call(out.childNodes,show); });
+  pause.addEventListener('click',function(){ paused=!paused; pause.textContent=paused?'Resume':'Pause'; state.textContent=paused?'Paused':'Live'; if(!paused){ run++; poll(); } });
+  document.getElementById('lg-clear').addEventListener('click',function(){ out.textContent=''; });
+  restart();
+})();
+</script>
+{{end}}

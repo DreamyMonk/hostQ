@@ -1,0 +1,21 @@
+{{define "t-domains"}}{{$d := .Site.Domain}}
+<div class="pk-box"><div class="pk-box-h">Names that open this website</div>
+  <table><tbody>
+    <tr><td class="mono">{{$d}}</td><td><span class="badge ok">primary</span></td><td></td></tr>
+    <tr><td class="mono">www.{{$d}}</td><td class="muted">included automatically</td><td></td></tr>
+    {{range .Aliases}}<tr><td class="mono">{{.}}</td><td class="muted">alias{{if $.NoHTTPS}}{{if has $.NoHTTPS .}}, without HTTPS{{end}}{{end}}</td><td class="right-col">
+      <form method="post" action="/site-action" data-confirm="Remove {{.}} from {{$d}}? Visitors can no longer open the website with this name."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="alias" value="{{.}}"><button class="btn mini danger" name="action" value="alias-remove">{{icon "x"}} Remove</button></form></td></tr>{{end}}
+  </tbody></table></div>
+{{template "certmore" .}}
+<div class="card"><h3>Add an alias</h3>
+  <p class="muted">Another name that shows the same website. Point its DNS A record to this server. For HTTPS on the new name, renew the certificate on the HTTPS tab afterwards.</p>
+  <form method="post" action="/site-action" data-busy="Adding…"><input type="hidden" name="domain" value="{{$d}}">
+    <div class="row"><div class="field"><label for="al-n">Name</label><input class="input mono" id="al-n" name="alias" placeholder="example.org" required autocapitalize="none" autocomplete="off" pattern="[a-zA-Z0-9.-]+\.[a-zA-Z0-9-]{2,}"></div>
+      <button class="btn primary" name="action" value="alias-add" style="align-self:flex-end">{{icon "plus"}} Add alias</button></div></form></div>
+<div class="card"><h3>Subdomain or another domain</h3>
+  <p class="muted">A name with its own files, such as <span class="mono">blog.{{$d}}</span>, is a website of its own.{{if and .Customer (not .SitesLeft)}} Ask your hosting provider to add one.{{end}}</p>
+  {{if or (not .Customer) .SitesLeft}}<a class="btn" href="/sites/add">{{icon "plus"}} Add website</a>{{end}}</div>
+{{end}}
+
+{{define "certmore"}}{{if and .Customer .NoHTTPS}}<div class="pk-alert warn">{{icon "lock"}}<div class="grow"><b>Browsers warn visitors of {{range $i, $n := .NoHTTPS}}{{if $i}}, {{end}}{{$n}}{{end}}.</b> The certificate does not cover {{if gt (len .NoHTTPS) 1}}these names{{else}}this name{{end}} yet. The DNS must point to this server first.</div>
+  <form method="post" action="/ssl" data-busy="Installing HTTPS…" data-hint="Let's Encrypt is checking the names. This usually takes less than a minute."><input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn primary" name="action" value="issue">Add to the certificate</button></form></div>{{end}}{{end}}

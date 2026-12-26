@@ -1,0 +1,313 @@
+{{/* One website: its heading and overview, and the frame of its other pages. Customers see
+the parts too, so they must not name server paths, other websites or server software
+when "Customer" is set; the tests check that. */}}
+{{define "sitetools"}}<div class="tool-grid">
+  <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{tico "files"}}</span><span class="t-txt">File Manager<small>Upload and edit files</small></span></a>
+  <a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{tico "database"}}</span><span class="t-txt">Databases<small>Databases and users</small></span></a>
+  <a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{tico "wordpress"}}</span><span class="t-txt">WordPress<small>Install and manage</small></span></a>
+  <a class="tool" href="/backups?site={{.Domain}}"><span class="t-ic ic-teal">{{tico "backup"}}</span><span class="t-txt">Backups<small>Copies and schedule</small></span></a>
+  <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{tico "ssl"}}</span><span class="t-txt">HTTPS<small>Free certificate</small></span></a>
+  <a class="tool" href="/site?domain={{.Domain}}&tab=doctor"><span class="t-ic ic-indigo">{{tico "analytics"}}</span><span class="t-txt">Site Doctor<small>Find and fix problems</small></span></a>
+</div>{{end}}
+
+{{define "sitefacts"}}<table class="kv"><tbody>
+  <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a>{{template "copy" (dict "T" .Root "N" "folder")}}</td></tr>
+  <tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{.PHPVersion}}</a></td></tr>
+  <tr><td>Web server</td><td>{{if eq .Backend "apache"}}Nginx and Apache{{else}}Nginx{{end}}</td></tr>
+</tbody></table>{{end}}
+
+{{define "siteid"}}<div class="pk-site-head">
+  {{template "favicon" .}}
+  <div class="id"><h1>{{.Domain}}</h1>
+    <div>{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}{{template "sslstate" .}}</div></div>
+  <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open website</a>
+</div>{{end}}
+
+{{/* sitehead is the heading of every page of one website; the menu is in the frame. */}}
+{{define "sitehead"}}{{$t := .Tab}}{{with .Site}}
+{{if eq $t "overview"}}{{template "siteid" .}}{{else}}<div class="page-head"><div><h1>{{$.Nav.Title}}</h1></div>{{if not .Enabled}}<span class="state off">{{.Domain}} is offline</span>{{end}}</div>{{end}}
+{{if or (eq $t "domains") (eq $t "ssl")}}{{if or (not $.Customer) $.Tools}}<nav class="subtabs" aria-label="Domains and HTTPS">{{template "subtab" (dict "D" .Domain "T" $t "K" "domains" "N" "Domains")}}{{template "subtab" (dict "D" .Domain "T" $t "K" "ssl" "N" "HTTPS certificate")}}</nav>{{end}}
+{{else if or (eq $t "usage") (eq $t "analytics")}}<nav class="subtabs" aria-label="Statistics">{{template "subtab" (dict "D" .Domain "T" $t "K" "analytics" "N" "Visitors")}}{{template "subtab" (dict "D" .Domain "T" $t "K" "usage" "N" "Usage")}}</nav>{{end}}
+{{end}}{{end}}
+
+{{/* sitemore: what a person needs to connect this website with something else. */}}
+{{define "sitemore"}}{{if or .IP .DBNames}}<table class="kv"><tbody>
+  {{with .IP}}<tr><td>Point the domain to</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "IP address")}}</td></tr>{{end}}
+  {{range .DBNames}}<tr><td>Database</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "database name")}}</td></tr>{{end}}
+</tbody></table>{{end}}{{end}}
+
+{{define "subtab"}}<a href="/site?domain={{.D}}&tab={{.K}}"{{if eq .T .K}} class="active" aria-current="page"{{end}}>{{.N}}</a>{{end}}
+
+{{define "site"}}
+{{template "sitehead" .}}
+
+{{if eq .Tab "overview"}}
+{{template "sitepulse" (dict "Site" .Site "Health" .Health "Summary" .Summary "Admin" true "WP" .WPOnSite "Use" .Use)}}
+{{template "sitestart" .}}
+<div class="halves">
+    <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b tight">{{template "sitefacts" .Site}}{{template "sitemore" .}}</div></div>
+    <div class="pk-box"><div class="pk-box-h">Manage</div><div class="pk-box-b">
+      {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">{{icon "wordpress"}}</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/site?domain={{.Domain}}&tab=wordpress">Manage</a></div>{{end}}
+      {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">{{icon "laravel"}}</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
+      {{if and (not .WPOnSite) (not .LaravelOnSite) (not .Blank)}}<p class="muted" style="margin:0 0 12px">This website has its own app. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your files</a>.</p>{{end}}
+      <div class="actions" style="margin-top:10px">
+      {{if .Site.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+        <button class="btn" name="action" value="disable" data-confirm="Suspend {{.Site.Domain}}? Visitors cannot open it until you activate it again. Nothing is deleted.">{{icon "power"}} Suspend</button></form>{{end}}
+      <form method="post" action="/site-action" data-type-name="{{.Site.Domain}}" data-confirm="Delete {{.Site.Domain}}? This permanently deletes its files and web server settings. It cannot be undone."><input type="hidden" name="typed">
+        <input type="hidden" name="domain" value="{{.Site.Domain}}"><button class="btn danger" name="action" value="delete">{{icon "trash"}} Delete website</button></form>
+      </div>
+    </div></div>
+</div>
+{{end}}
+
+{{if eq .Tab "doctor"}}{{template "sitedoctor" .}}{{end}}
+
+{{if eq .Tab "cron"}}{{template "t-cron" .}}{{end}}
+
+{{if eq .Tab "cache"}}
+  <div class="card">
+    <div class="sw-head"><h3>Page cache</h3>{{if ne .Site.Backend "apache"}}{{template "switch" (dict "To" "/site-action" "D" .Site.Domain "N" "Page cache" "On" .Site.Cache "A" "cache-on" "B" "cache-off")}}{{end}}</div>
+    <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
+    <div class="actions" style="margin-top:12px">
+      {{if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{end}}
+      <form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{.Site.Domain}}"><input type="hidden" name="back" value="cache">
+        <button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear this website's cache</button></form>
+      <form method="post" action="/site-nginx" data-confirm="Clear the stored pages of every website on this server?"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+        <button class="btn" name="action" value="flush">Clear all websites</button></form>
+    </div>
+  </div>
+  {{template "smartcard" (dict "Use" .Smart "D" .Site.Domain)}}
+  {{template "webpcard" (dict "Use" .WebP "D" .Site.Domain "CF" .WebPCF)}}
+  {{template "rediscard" (dict "Use" .Redis "D" .Site.Domain "Admin" true)}}
+{{end}}
+
+{{if eq .Tab "logs"}}{{template "sitelogs" .}}{{end}}
+
+{{if eq .Tab "usage"}}
+  {{template "graphs" (dict "Domain" .Site.Domain)}}
+  <p class="muted">Sites share the server's PHP workers, so processor and memory use can only be measured for the whole server. See <a href="/monitoring">Monitoring</a>.</p>
+{{end}}
+
+{{if eq .Tab "analytics"}}{{template "visitors" .}}{{end}}
+
+{{if eq .Tab "domains"}}{{template "t-domains" .}}{{end}}
+
+{{if eq .Tab "sftp"}}{{template "t-sftp" .}}{{end}}
+
+{{if eq .Tab "cloudflare"}}{{template "t-cf" .}}{{end}}
+
+{{if eq .Tab "nginx"}}
+  {{template "t-web" .}}
+  <div class="card">
+    <h3>{{icon "shield"}} Separate this website</h3>
+    <p class="muted">{{if .OwnUser}}This website runs as its own Linux user, <span class="mono">{{.OwnUser}}</span>. Other websites cannot read its files or its database password.{{else}}This website shares one Linux user with the other websites. If one of them is hacked, it can read this website's files too. With its own user it cannot.{{end}}</p>
+    <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
+      {{if .OwnUser}}<button class="btn" name="action" value="join" data-confirm="Let {{.Site.Domain}} share the www-data user with the other websites again?">Share the common user again</button>
+      {{else}}<button class="btn primary" name="action" value="separate" data-busy="Separating…" data-confirm="Give {{.Site.Domain}} its own user? All its files change owner, and its PHP restarts. If something fails, hostQ puts everything back. This is new in the beta: make a backup first.">Give it its own user</button>{{end}}
+    </form>
+    <p class="muted" style="font-size:12px;margin-top:8px">FTP or deploy accounts that write to this website need new permissions afterwards.</p>
+  </div>
+  <div class="toolbar">
+    <div class="muted">Drop in custom Nginx directives (rewrite rules, location blocks, headers) so they survive every panel-driven vhost rewrite.</div>
+    <form method="post" action="/site-nginx" style="display:inline">
+      <input type="hidden" name="domain" value="{{.Site.Domain}}">
+      <button class="btn" name="action" value="flush" data-confirm="Purge the shared FastCGI cache and reload Nginx?">{{icon "refresh"}} Flush cache</button>
+    </form>
+  </div>
+  <div class="card">
+    <h3>{{icon "layers"}} Web server backend</h3>
+    <p class="muted">Nginx always receives the visitors. If this site depends on <span class="mono">.htaccess</span> rules, Apache can run its PHP behind Nginx.</p>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      {{if eq .Site.Backend "apache"}}
+        <span class="badge">{{icon "check"}} Serving via Apache backend — <span class="mono">.htaccess</span> active</span>
+        <form method="post" action="/site-action" style="display:inline">
+          <input type="hidden" name="domain" value="{{.Site.Domain}}">
+          <button class="btn" name="action" value="backend-nginx" data-confirm="Switch {{.Site.Domain}} back to the Nginx + php-fpm backend?">{{icon "server"}} Switch to Nginx (php-fpm)</button>
+        </form>
+      {{else}}
+        <span class="badge">Serving via Nginx + php-fpm</span>
+        <form method="post" action="/site-action" style="display:inline">
+          <input type="hidden" name="domain" value="{{.Site.Domain}}">
+          <button class="btn" name="action" value="backend-apache" data-confirm="Serve {{.Site.Domain}} through the Apache backend? Apache must be installed first.">{{icon "layers"}} Switch to Apache (.htaccess)</button>
+        </form>
+      {{end}}
+    </div>
+    <p class="muted" style="font-size:12px;margin-top:8px">Install Apache on the <a href="/services">Services</a> page first. It listens privately on <span class="mono">127.0.0.1:8080</span> and never touches ports 80/443.</p>
+  </div>
+  <div class="card">
+    <h3>Custom Nginx config block</h3>
+    <p class="muted">These directives are included inside every <span class="mono">server { ... }</span> block hostQ writes for {{.Site.Domain}} (both port 80 and port 443 when SSL is on). Use this to add the rewrite rules your <span class="mono">.htaccess</span> used to handle on Apache — Nginx does not read <span class="mono">.htaccess</span>.</p>
+    <form method="post" action="/site-nginx">
+      <input type="hidden" name="domain" value="{{.Site.Domain}}">
+      <input type="hidden" name="action" value="save">
+      <textarea class="input mono" name="nginx" rows="14" spellcheck="false" placeholder="# Catch-all front controller (route everything missing through index.php)
+location / {
+    try_files $uri $uri/ /index.php?$args;
+}
+
+# Example: friendly URLs that pass the path to PHP via ?route=
+# rewrite ^/shop/?$               /index.php?route=shop          last;
+# rewrite ^/shop/([^/]+)/?$       /index.php?route=shop&cat=$1   last;
+# rewrite ^/product/([^/]+)/?$    /index.php?route=product&slug=$1 last;
+
+# Example: security headers
+# add_header X-Content-Type-Options nosniff always;
+# add_header Referrer-Policy strict-origin-when-cross-origin always;
+">{{.NginxExtra}}</textarea>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button class="btn primary" type="submit">{{icon "check"}} Save &amp; reload</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin-top:8px">If <span class="mono">nginx -t</span> rejects your edit hostQ rolls back automatically — the running config keeps working and the toast tells you what nginx complained about.</p>
+    </form>
+  </div>
+  {{if .NginxVhost}}
+  <div class="card">
+    <h3>Current rendered vhost (read-only)</h3>
+    <p class="muted" style="margin:0 0 10px">Shows the actual <span class="mono">/etc/nginx/sites-available/{{.Site.Domain}}</span> hostQ generated, including your custom config and the SSL block.</p>
+    <pre class="mono" style="background:var(--surface-2);color:var(--ink);padding:14px;border-radius:8px;font-size:12px;line-height:1.55;overflow:auto;max-height:340px;border:1px solid var(--card-line);white-space:pre">{{.NginxVhost}}</pre>
+  </div>
+  {{end}}
+{{end}}
+
+{{if eq .Tab "security"}}{{template "t-scan" .}}{{end}}
+
+{{if eq .Tab "database"}}
+  {{if .Created}}<div class="card credentials">{{icon "key"}}
+    <div><strong>Database ready</strong>{{template "login-rows" (dict "DB" .Created "User" .User "Pass" .Password)}}<div class="muted">Save this password. It is shown only once.</div></div>
+  </div>{{end}}
+  {{if .DBUser}}<div class="card credentials">{{icon "key"}}
+    <div><strong>User ready</strong>{{template "login-rows" (dict "DB" .DBName "User" .DBUser "Pass" .DBPass)}}<div class="muted">Save this password. It is shown only once.</div></div>
+  </div>{{end}}
+
+  <div class="toolbar">
+    <div class="muted">{{len .Databases}} database{{if ne (len .Databases) 1}}s{{end}} on <strong>{{.Site.Domain}}</strong></div>
+    <div class="actions">
+      {{if .AttachableDBs}}<button class="btn" data-click="openModal" data-arg="m-attachdb">{{icon "plus"}} Attach existing</button>{{end}}
+      <button class="btn primary" data-click="openModal" data-arg="m-newdb">{{icon "plus"}} Add database</button>
+    </div>
+  </div>
+
+  {{range .Databases}}
+  <div class="card db-card">
+    <div class="db-head">
+      <div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span>{{template "copy" (dict "T" .Name "N" "database name")}}</div>
+      <div class="actions">
+        <a class="btn mini" href="/pma-login?domain={{$.Site.Domain}}&db={{.Name}}&user={{.Name}}" target="_blank">{{icon "terminal"}} Open in phpMyAdmin</a>
+        <button class="btn mini" data-click="openAddUser" data-arg="{{.Name}}">{{icon "plus"}} Add user</button>
+        {{if $.DBLogins}}<button class="btn mini" data-click="openGrant" data-arg="{{.Name}}">{{icon "key"}} Give access</button>{{end}}
+        {{if index $.AttachedDBs .Name}}<form method="post" action="/databases" data-confirm="Unlink {{.Name}} from {{$.Site.Domain}}? The database itself is not deleted." style="display:inline">
+          <input type="hidden" name="site" value="{{$.Site.Domain}}">
+          <input type="hidden" name="db" value="{{.Name}}">
+          <button class="btn mini" name="action" value="detach" title="Unlink from this site (does not drop)">{{icon "x"}} Detach</button>
+        </form>{{end}}
+        <form method="post" action="/databases" data-confirm="Drop database {{.Name}}? This deletes all tables and the matching user." style="display:inline">
+          <input type="hidden" name="site" value="{{$.Site.Domain}}">
+          <input type="hidden" name="target" value="{{.Name}}">
+          <button class="btn mini danger" name="action" value="delete">{{icon "trash"}} Drop</button>
+        </form>
+      </div>
+    </div>
+    {{if .Users}}<table class="flat">
+      <thead><tr><th>User</th><th>Host</th><th class="right-col">Actions</th></tr></thead>
+      <tbody>
+        {{range .Users}}<tr>
+          <td class="mono"><strong>{{.Login}}</strong></td>
+          <td class="muted mono">{{.Host}}</td>
+          <td class="right-col"><div class="actions" style="justify-content:flex-end">
+            <a class="btn mini" href="/pma-login?domain={{$.Site.Domain}}&user={{.Login}}" target="_blank" title="Sign in to phpMyAdmin as this user">{{icon "terminal"}}</a>
+            <button class="btn mini" data-click="openResetUser" data-arg="{{.Login}}">{{icon "key"}} Reset password</button>
+            <form method="post" action="/databases" data-confirm="Drop user {{.Login}} and revoke access?" style="display:inline">
+              <input type="hidden" name="site" value="{{$.Site.Domain}}">
+              <input type="hidden" name="user" value="{{.Login}}">
+              <input type="hidden" name="target" value="{{$.Site.Domain}}">
+              <button class="btn mini danger" name="action" value="user-delete">{{icon "trash"}}</button>
+            </form>
+          </div></td>
+        </tr>{{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted" style="margin:6px 0 0">No users yet — add one with the button above.</p>{{end}}
+  </div>
+  {{else}}
+    <div class="card empty">
+      <div class="empty-ic">{{icon "database"}}</div>
+      <div><h3 style="margin:0 0 4px">No databases yet</h3><p class="muted" style="margin:0">Press <strong>Add database</strong> above. The suffix becomes part of the name, e.g. <span class="mono">{{.DBPrefix}}_main</span>.</p></div>
+    </div>
+  {{end}}
+
+  <!-- modals -->
+  <div class="modal-bg" id="m-newdb"><div class="modal" style="max-width:560px">
+    <h3>Add database</h3>
+    <p class="muted">Creates a database, a matching user, and a grant. Anything left blank is auto-generated. Prefix <span class="mono">{{.DBPrefix}}_</span> is added so panel-managed databases stand out.</p>
+    <form method="post" action="/databases">
+      <input type="hidden" name="site" value="{{.Site.Domain}}">
+      <div class="field"><label>Database name <span class="muted" style="font-weight:500">(suffix only; full name becomes <span class="mono">{{.DBPrefix}}_&lt;suffix&gt;</span>)</span></label><input class="input mono" name="name" placeholder="main" required autofocus></div>
+      <div class="row">
+        <div class="field"><label>Username <span class="muted" style="font-weight:500">(optional — defaults to the DB name)</span></label><input class="input mono" name="user" placeholder="auto"></div>
+        <div class="field"><label>Password <span class="muted" style="font-weight:500">(optional — auto-generates 24 chars)</span></label><input class="input mono" name="password" type="text" placeholder="auto"></div>
+      </div>
+      <ul class="muted" style="font-size:11.5px;margin:4px 0 12px;padding-left:18px;line-height:1.55">
+        <li>Letters, digits, and underscore only — username max 32 chars.</li>
+        <li>If you set the password manually, make it 12+ chars with a mix of cases / digits / specials.</li>
+        <li>Full privileges on the new database are granted to the user; FLUSH PRIVILEGES runs automatically.</li>
+      </ul>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-newdb">Cancel</button><button class="btn primary" name="action" value="create">{{icon "check"}} Create</button></div>
+    </form>
+  </div></div>
+
+  <div class="modal-bg" id="m-attachdb"><div class="modal">
+    <h3>{{icon "plus"}} Attach existing database</h3>
+    <p class="muted">Link an already-existing database to <strong>{{.Site.Domain}}</strong>. Useful when the database was created out-of-band (manual mysql CLI, an installer, or before the site was added). The database is not modified — only the panel's mapping is updated.</p>
+    <form method="post" action="/databases">
+      <input type="hidden" name="site" value="{{.Site.Domain}}">
+      <div class="field"><label>Database</label>
+        <select class="input mono" name="db" required>
+          {{range .AttachableDBs}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-attachdb">Cancel</button><button class="btn primary" name="action" value="attach">{{icon "check"}} Attach</button></div>
+    </form>
+  </div></div>
+
+  {{template "grantmodal" .}}
+  <div class="modal-bg" id="m-adduser"><div class="modal" style="max-width:520px">
+    <h3>{{icon "plus"}} Add user</h3>
+    <p class="muted">User receives full privileges on <span class="mono" id="mu-db"></span>.</p>
+    <form method="post" action="/databases">
+      <input type="hidden" name="site" value="{{.Site.Domain}}">
+      <input type="hidden" name="target" id="mu-target">
+      <div class="field"><label>Username</label><input class="input mono" name="user" placeholder="app_user" required></div>
+      <div class="field"><label>Password <span class="muted" style="font-weight:500">(optional — auto-generates 20 chars)</span></label><input class="input mono" name="password" type="text" placeholder="auto"></div>
+      <ul class="muted" style="font-size:11.5px;margin:0 0 12px;padding-left:18px;line-height:1.55">
+        <li>Username: letters, digits, underscore only, max 32 chars.</li>
+        <li>If you set a password, use 12+ characters with mixed cases / digits / specials.</li>
+      </ul>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-adduser">Cancel</button><button class="btn primary" name="action" value="user-create">{{icon "check"}} Add user</button></div>
+    </form>
+  </div></div>
+
+  <div class="modal-bg" id="m-resetuser"><div class="modal">
+    <h3>{{icon "key"}} Reset password</h3>
+    <p class="muted">Sets a new password for user <span class="mono" id="ru-user-label"></span>.</p>
+    <form method="post" action="/databases">
+      <input type="hidden" name="site" value="{{.Site.Domain}}">
+      <input type="hidden" name="user" id="ru-user">
+      <div class="field"><label>New password (8+ chars)</label><input class="input mono" name="password" type="text" minlength="8" required></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-resetuser">Cancel</button><button class="btn primary" name="action" value="user-password">{{icon "check"}} Reset</button></div>
+    </form>
+  </div></div>
+
+  <script data-keep>
+  function openAddUser(db){ document.getElementById('mu-db').textContent=db; document.getElementById('mu-target').value=db; openModal('m-adduser'); }
+  function openResetUser(u){ document.getElementById('ru-user-label').textContent=u; document.getElementById('ru-user').value=u; openModal('m-resetuser'); }
+  </script>
+{{end}}
+
+{{if eq .Tab "wordpress"}}{{template "t-wp" .}}{{end}}
+
+{{if eq .Tab "ssl"}}
+  {{template "sslpanel" (dict "Domain" .Site.Domain "From" .Site.Domain "Result" .SSLResult "NeedEmail" .NeedEmail "Certificates" .Certificates)}}
+{{end}}
+
+{{if eq .Tab "php"}}{{template "t-php" .}}{{end}}
+{{end}}

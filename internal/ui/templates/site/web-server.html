@@ -1,0 +1,43 @@
+{{/* Redirects, blocked visitors and rules. */}}
+{{define "t-web"}}{{$d := .Site.Domain}}
+{{if .Customer}}{{$ap := eq .Site.Backend "apache"}}<div class="card"><h3>Web server program</h3>
+  <p>{{if $ap}}This website runs on <b>Apache</b>, so <span class="mono">.htaccess</span> files work.{{else}}This website runs on <b>Nginx</b>, the faster choice. It does not read <span class="mono">.htaccess</span> files; Apache does.{{end}}</p>
+  {{if and .MaySwitch (or $ap .ApacheOK)}}<form method="post" action="/site-action" data-busy="Switching…"><input type="hidden" name="domain" value="{{$d}}">
+    {{if $ap}}<button class="btn" name="action" value="backend-nginx" data-confirm="Run {{$d}} on Nginx? Rules in .htaccess files stop working.">Switch to Nginx</button>
+    {{else}}<button class="btn" name="action" value="backend-apache" data-confirm="Run {{$d}} on Apache? Page caching and your own Nginx rules rest while it does.">Switch to Apache</button>{{end}}</form>
+  {{else}}<button class="btn" type="button" disabled>Switch to {{if $ap}}Nginx{{else}}Apache{{end}}</button>
+  <p class="muted" style="margin:8px 0 0">{{if and (not $ap) (not .ApacheOK)}}Apache is not installed on this server.{{else}}This switch is not turned on for your account.{{end}} Ask your administrator to enable it.</p>{{end}}</div>{{end}}
+<div class="card" style="padding:0"><div class="pk-box-h">Redirects</div>
+  <table><thead><tr><th>Old address</th><th>Leads to</th><th></th></tr></thead><tbody>
+  {{range .Web.Redirects}}<tr><td class="mono" style="overflow-wrap:anywhere">{{.From}}</td><td class="mono" style="overflow-wrap:anywhere">{{.To}}</td><td class="right-col">
+    <form method="post" action="/site-tool" data-confirm="Remove the redirect of {{.From}}?"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="from" value="{{.From}}"><button class="btn mini danger" name="action" value="web-redirect-remove">{{icon "x"}} Remove</button></form></td></tr>
+  {{else}}<tr><td colspan="3" class="muted">No redirects yet.</td></tr>{{end}}</tbody></table>
+  <form method="post" action="/site-tool" style="padding:14px 16px"><input type="hidden" name="domain" value="{{$d}}">
+    <div class="row"><div class="field"><label for="wr-from">Old address</label><input class="input mono" id="wr-from" name="from" placeholder="/old-page" required autocapitalize="none" autocomplete="off"></div>
+      <div class="field"><label for="wr-to">New address</label><input class="input mono" id="wr-to" name="to" placeholder="/new-page" required autocapitalize="none" autocomplete="off"></div>
+      <button class="btn primary" name="action" value="web-redirect-add" style="align-self:flex-end">{{icon "plus"}} Add redirect</button></div>
+    <p class="muted" style="margin:8px 0 0">To move a whole folder, end both with a star: <span class="mono">/old/*</span> to <span class="mono">/new/*</span>. Another website works too: <span class="mono">https://example.org/</span>. Browsers remember a redirect for a long time.</p></form></div>
+<form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
+<div class="card"><h3>Protection</h3>
+  <label class="pk-check"><input type="checkbox" name="guarduploads" value="1" {{if not .Web.UploadPHP}}checked{{end}}> <span><b>Block programs in uploads</b><br><span class="muted">Uploads are pictures and documents. A PHP file among them is nearly always from a hacker.</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="guardlogins" value="1" {{if not .Web.FreeLogins}}checked{{end}}> <span><b>Slow down password guessing</b><br><span class="muted">WordPress accepts ten logins at once from one address, then one every ten seconds.</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="headers" value="1" {{if .Web.Headers}}checked{{end}}> <span><b>Security headers</b><br><span class="muted">Other websites cannot show yours inside a frame, and browsers do not guess file types.</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="hsts" value="1" {{if .Web.HSTS}}checked{{end}}> <span><b>Always use HTTPS</b><br><span class="muted">Browsers open the website only with HTTPS for one year, even if you turn this off again.{{if not .Site.SSL}} This starts once HTTPS is on.{{end}}</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="noxmlrpc" value="1" {{if .Web.NoXMLRPC}}checked{{end}}> <span><b>Block xmlrpc.php</b><br><span class="muted">Attackers use it to guess WordPress passwords. The WordPress app and Jetpack need it.</span></span></label>
+  <label class="pk-check"><input type="checkbox" name="hotlink" value="1" {{if .Web.Hotlink}}checked{{end}}> <span><b>Protect images and videos</b><br><span class="muted">Other websites cannot show them in their pages and use up your traffic.</span></span></label>
+  <div class="field" style="margin-top:14px"><label for="wr-ips">Blocked visitors</label><textarea class="input mono" id="wr-ips" name="blocked" rows="3" spellcheck="false" placeholder="203.0.113.7">{{range .Web.Blocked}}{{.}}
+{{end}}</textarea><p class="muted" style="margin:6px 0 0">One address or range in each line.{{if .YourIP}} Your own address is <span class="mono">{{.YourIP}}</span>: do not block it.{{end}}</p></div>
+  <button class="btn primary" name="action" value="web-save">{{icon "check"}} Save</button></div></form>
+{{template "filtercard" .}}
+{{template "guardcard" .}}
+<div class="card"><h3>Your own Nginx rules</h3>
+  {{if eq .Site.Backend "apache"}}<p class="muted">This website runs on Apache, so these rules rest. Use an <span class="mono">.htaccess</span> file instead.</p>{{end}}
+  <p class="muted">hostQ checks every line, and Nginx tests it before it is used. If something is wrong, the old rules stay. You can use <span class="mono">rewrite</span>, <span class="mono">return</span>, <span class="mono">location</span>, <span class="mono">if</span>, <span class="mono">try_files</span>, <span class="mono">add_header</span>, <span class="mono">expires</span>, <span class="mono">error_page</span>, <span class="mono">allow</span> and <span class="mono">deny</span>.</p>
+  <form method="post" action="/site-tool" data-busy="Checking…"><input type="hidden" name="domain" value="{{$d}}">
+    <textarea class="input mono" name="rules" rows="9" spellcheck="false" aria-label="Nginx rules" placeholder="rewrite ^/shop/([^/]+)/?$ /index.php?route=shop&amp;cat=$1 last;
+
+location /downloads/ {
+    expires 7d;
+}">{{.Web.Rules}}</textarea>
+    <button class="btn primary" name="action" value="web-rules" style="margin-top:10px">{{icon "check"}} Check and save</button></form></div>
+{{end}}

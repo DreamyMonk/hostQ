@@ -431,11 +431,3 @@ func (a *App) refreshSmartPlugins() {
 		}
 	}
 }
-
-const smartTemplates = `
-{{define "smartcard"}}{{$u := .Use}}{{if $u.Fits}}<div class="card"><div class="sw-head"><h3>Smart clearing {{if $u.Missing}}<span class="badge warn">plugin missing</span>{{end}}</h3>{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Smart clearing" "On" $u.On "A" "smart-on" "B" "smart-off")}}</div>
-  <p class="muted">Pages stay stored for up to six hours, so far fewer visitors wait for PHP. A small plugin in WordPress tells hostQ what changed, and only those pages are made again. WordPress also gets a <b>Clear cache</b> button in its top bar.</p>
-  {{if $u.Missing}}<p>The plugin was deleted or changed. Until it is back, new pages are only kept for the usual time.</p>{{end}}
-  <p class="muted">Changes made directly in the database or in the files of a plugin are not noticed. Press Clear cache after those.</p>
-  {{if $u.Missing}}<form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{.D}}"><button class="btn primary" name="action" value="smart-on">Put the plugin back</button></form>{{end}}</div>{{end}}{{end}}
-`

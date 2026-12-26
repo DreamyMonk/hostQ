@@ -1,6 +1,10 @@
 package panel
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
+)
 
 // The panel has two areas. Inside a website the menu holds only that website's
 // pages; the Admin area holds the server and everything that spans websites.
@@ -198,7 +202,7 @@ func serviceIcon(id string) string {
 	switch {
 	case strings.HasPrefix(id, "php") && id != "phpmyadmin":
 		return "php"
-	case brandIcons[id] != "":
+	case ui.IsBrand(id):
 		return id
 	case id == "wpcli":
 		return "wordpress"

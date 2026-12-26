@@ -1,0 +1,72 @@
+{{/* A new website. */}}
+{{define "siteadd"}}
+<div class="page-head">
+  <div><h1>Add website</h1></div>
+</div>
+{{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
+{{if .Output}}<pre class="mono" style="background:var(--surface-2);color:var(--ink);padding:14px;border-radius:8px;font-size:12px;line-height:1.55;overflow:auto;max-height:340px;border:1px solid var(--card-line);white-space:pre-wrap">{{.Output}}</pre>{{end}}
+<form method="post" action="/sites/add">
+  <div class="card">
+    <h3>How do you want to start?</h3>
+    {{template "starters" .}}
+
+    <div class="row">
+      <div class="field"><label>Domain</label><input class="input mono" name="domain" placeholder="example.com" value="{{.Domain}}" required autofocus></div>
+      <div class="field"><label>Document root <span class="muted" style="font-weight:500">(under /var/www/&lt;domain&gt;/)</span></label><input class="input mono" name="docroot" placeholder="htdocs" value="htdocs"></div>
+    </div>
+  </div>
+
+  <div class="card" id="wpFields" style="display:none">
+    <h3>WordPress admin account</h3>
+    <p class="muted">You'll use these credentials to sign in to <span class="mono">/wp-admin</span>.</p>
+    <div class="row">
+      <div class="field"><label>Site title</label><input class="input" name="wp_title" placeholder="My WordPress site"></div>
+      <div class="field"><label>Admin email</label><input class="input" name="wp_email" type="email" placeholder="admin@example.com"></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Admin username</label><input class="input mono" name="wp_user" placeholder="admin"></div>
+      <div class="field"><label>Admin password <span class="muted" style="font-weight:500">(10+ chars)</span></label><input class="input mono" name="wp_pass" type="text" minlength="10" placeholder="strong password"></div>
+    </div>
+    <ul class="muted" style="font-size:12px;margin:6px 0 0;padding-left:18px">
+      <li>At least one lowercase character</li>
+      <li>At least one uppercase character</li>
+      <li>At least one number</li>
+      <li>At least one special character</li>
+      <li>10 characters minimum</li>
+    </ul>
+  </div>
+
+  <div class="actions" style="margin-top:12px">
+    <a class="btn" href="/sites">Cancel</a>
+    <button class="btn primary" type="submit">{{icon "plus"}} Add website</button>
+  </div>
+</form>
+<script>
+(function(){
+  var cards = document.querySelectorAll('.mode-card');
+  var wpFields = document.getElementById('wpFields');
+  function refresh(){
+    cards.forEach(function(c){
+      var r = c.querySelector('input[type=radio]');
+      c.classList.toggle('checked', r.checked);
+    });
+    var picked = document.querySelector('.mode-card input[type=radio]:checked');
+    if(picked && picked.value === 'wordpress'){
+      wpFields.style.display = '';
+      ['wp_title','wp_user','wp_pass','wp_email'].forEach(function(n){
+        var i = document.querySelector('[name="'+n+'"]');
+        if(i) i.required = true;
+      });
+    } else {
+      wpFields.style.display = 'none';
+      ['wp_title','wp_user','wp_pass','wp_email'].forEach(function(n){
+        var i = document.querySelector('[name="'+n+'"]');
+        if(i) i.required = false;
+      });
+    }
+  }
+  window.pickMode = refresh;
+  refresh();
+})();
+</script>
+{{end}}

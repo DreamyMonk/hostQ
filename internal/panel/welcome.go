@@ -12,7 +12,7 @@ import (
 // update. "Security setup" goes through the settings that protect the server
 // and shows which ones are done. Neither of them changes anything.
 
-// newsFor is the release that the slides in welcome_ui.go describe. Raise it
+// newsFor is the release that the slides in slides.go describe. Raise it
 // together with them; a release without new slides opens nothing.
 const newsFor = "v0.25.0"
 

@@ -1,0 +1,29 @@
+{{define "t-cron"}}{{$d := .Site.Domain}}
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-task">{{icon "plus"}} Add task</button>
+  <span class="muted">Runs in the folder of this website, as user {{.RunsAs}}.{{if not .Customer}} <a href="/cron">Tasks of the whole server</a>{{end}}</span></div>
+<div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>Name</th><th>When</th><th>Command</th><th></th></tr></thead><tbody>
+  {{range .Jobs}}<tr><td><strong>{{.Name}}</strong></td><td class="mono">{{.Schedule}}</td><td class="mono muted" style="overflow-wrap:anywhere">{{.Command}}</td>
+    <td class="right-col"><form method="post" action="/site-tool" data-confirm="Delete the task {{.Name}}? It will not run again."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="cron-delete" aria-label="Delete {{.Name}}">{{icon "trash"}}</button></form></td></tr>
+  {{else}}<tr><td colspan="4"><div class="empty"><span class="eic">{{icon "clock"}}</span><h3>No tasks yet</h3><p>A task runs a command again and again, for example every hour or every night.</p></div></td></tr>{{end}}
+</tbody></table></div>
+<div class="modal-bg" id="m-task"><div class="modal"><h3>Add task</h3>
+  <form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}">
+    <div class="row"><div class="field"><label for="tk-name">Name</label><input class="input" id="tk-name" name="name" maxlength="60" placeholder="Nightly clean-up" required></div>
+      <div class="field"><label for="tk-when">How often</label><select class="input" id="tk-when" data-change="taskWhen" data-self>
+        <option value="*/5 * * * *">Every 5 minutes</option><option value="*/15 * * * *">Every 15 minutes</option><option value="0 * * * *" selected>Every hour</option><option value="0 3 * * *">Every night at 03:00</option><option value="0 3 * * 1">Every Monday at 03:00</option><option value="0 3 1 * *">On the first of the month</option><option value="">Choose the times myself</option></select></div></div>
+    <div class="row" id="tk-parts" hidden>
+      <div class="field" style="min-width:74px"><label for="tk0">Minute</label><input class="input mono" id="tk0" name="minute" value="0"></div>
+      <div class="field" style="min-width:74px"><label for="tk1">Hour</label><input class="input mono" id="tk1" name="hour" value="*"></div>
+      <div class="field" style="min-width:74px"><label for="tk2">Day</label><input class="input mono" id="tk2" name="day" value="*"></div>
+      <div class="field" style="min-width:74px"><label for="tk3">Month</label><input class="input mono" id="tk3" name="month" value="*"></div>
+      <div class="field" style="min-width:74px"><label for="tk4">Weekday</label><input class="input mono" id="tk4" name="weekday" value="*"></div></div>
+    <div class="field"><label for="tk-cmd">Command</label><input class="input mono" id="tk-cmd" name="command" placeholder="php{{.Site.PHPVersion}} htdocs/cron.php" required>
+      <span class="muted" style="font-size:13px">Paths start in the folder of this website, so its pages are in htdocs/. Times are in the time zone of the server.</span></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-task">Cancel</button><button class="btn primary" name="action" value="cron-add">Add task</button></div></form></div></div>
+<script data-keep>
+function taskWhen(sel){
+  document.getElementById('tk-parts').hidden=!!sel.value;
+  if(sel.value) sel.value.split(' ').forEach(function(v,i){ document.getElementById('tk'+i).value=v; });
+}
+</script>
+{{end}}

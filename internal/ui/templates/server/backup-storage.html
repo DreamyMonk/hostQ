@@ -1,0 +1,87 @@
+{{define "backupstorage"}}
+<div class="page-head">
+  <div><h1>Backup Storage</h1><p>Off-site destinations for website backups. Every backup stays on this server and is also copied here, so losing the server doesn't lose its backups.</p></div>
+</div>
+{{if not .Rclone}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>rclone is not installed.</b> hostQ uses it to talk to S3, Cloudflare R2, Google Drive and OneDrive.</div><a class="btn primary" href="/services">Install in Services &amp; Packages</a></div>{{end}}
+{{if .TooOld}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Version}} is too old for Cloudflare R2.</b> Backups to R2 can fail with "401 Unauthorized". The button installs the official version 1.76.1 from rclone.org and checks the download first.</div><form method="post" action="/backup-storage" data-busy="Updating rclone…" data-hint="This downloads about 30 MB."><button class="btn primary" name="action" value="rclone-update">Update rclone</button></form></div>{{end}}
+
+<div class="pk-toolbar"><button type="button" class="btn primary" data-click="openModal" data-arg="m-dest">{{icon "plus"}} Add storage</button></div>
+
+<div class="pk-box">
+  <div class="pk-box-h">Destinations {{with .Version}}<span class="muted" style="font-weight:400;font-size:12px">{{.}}</span>{{end}}</div>
+  {{if .Dests}}
+  <table>
+    <thead><tr><th>Name</th><th>Location</th><th>Used by</th><th>Last test</th><th class="right-col">Actions</th></tr></thead>
+    <tbody>{{range .Dests}}<tr>
+      <td><b>{{.Name}}</b><div class="muted" style="font-size:11.5px">{{.TypeLabel}}</div></td>
+      <td class="mono" style="font-size:12px">{{.Where}}{{with .Endpoint}}<div class="muted">{{.}}</div>{{end}}</td>
+      <td style="font-size:12.5px">{{with index $.Usage .ID}}{{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{else}}<span class="muted">no sites yet</span>{{end}}</td>
+      <td>{{if .LastTest}}{{if .LastTestOK}}<span class="badge ok">OK</span>{{else}}<span class="badge bad" title="{{.LastTestMsg}}">Failed</span>{{end}} <span class="muted" style="font-size:11.5px">{{.LastTest}}</span>{{if not .LastTestOK}}<div class="muted" style="font-size:11.5px;max-width:320px">{{.LastTestMsg}}</div>{{end}}{{else}}<span class="muted">never</span>{{end}}</td>
+      <td class="right-col"><div class="actions" style="justify-content:flex-end">
+        <form method="post"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="test">{{icon "refresh"}} Test</button></form>
+        <form method="post" data-confirm="Remove {{.Name}}? Sites using it go back to local-only backups. Files already uploaded there are not deleted."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="delete">{{icon "trash"}} Remove</button></form>
+      </div></td>
+    </tr>{{end}}</tbody>
+  </table>
+  {{else}}<div class="pk-box-b muted">No storage added yet. Without it, backups exist only on this server.</div>{{end}}
+</div>
+
+<div class="modal-bg" id="m-dest"><div class="modal wide"><h3>Add storage</h3><p class="muted">hostQ tests the connection before saving it.</p>
+    <form method="post" autocomplete="off">
+      <input type="hidden" name="action" value="add">
+      <div class="mode-row dest-types">
+        <label class="mode-card checked"><input type="radio" name="type" value="s3" checked><span class="mode-ic">{{icon "box"}}</span><span class="mode-title">Amazon S3</span><span class="mode-desc">AWS S3, or any S3-compatible service (Wasabi, Backblaze B2, MinIO)</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="r2"><span class="mode-ic">{{icon "layers"}}</span><span class="mode-title">Cloudflare R2</span><span class="mode-desc">S3-compatible object storage with no egress fees</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="gdrive"><span class="mode-ic">{{icon "hardDrive"}}</span><span class="mode-title">Google Drive</span><span class="mode-desc">Store backups in a folder of your Google Drive</span></label>
+        <label class="mode-card"><input type="radio" name="type" value="onedrive"><span class="mode-ic">{{icon "archive"}}</span><span class="mode-title">OneDrive</span><span class="mode-desc">Personal or Microsoft 365 business OneDrive</span></label>
+      </div>
+      <div class="row">
+        <div class="field"><label>Name</label><input class="input" name="name" placeholder="e.g. Offsite R2" maxlength="60"></div>
+        <div class="field"><label>Folder</label><input class="input mono" name="folder" placeholder="hostq-backups"></div>
+      </div>
+
+      <div class="dest-fields" data-for="s3 r2">
+        <div class="row">
+          <div class="field"><label>Access key ID</label><input class="input mono" name="access_key" spellcheck="false"></div>
+          <div class="field"><label>Secret access key</label><input class="input mono" type="password" name="secret_key" autocomplete="new-password" spellcheck="false"></div>
+          <div class="field"><label>Bucket</label><input class="input mono" name="bucket" placeholder="my-backups" spellcheck="false"></div>
+        </div>
+      </div>
+      <div class="dest-fields" data-for="s3">
+        <div class="row">
+          <div class="field"><label>Region</label><input class="input mono" name="region" placeholder="us-east-1"></div>
+          <div class="field" style="flex:2"><label>Endpoint <span class="muted">(only for S3-compatible services)</span></label><input class="input mono" name="endpoint" placeholder="https://s3.eu-central-1.wasabisys.com"></div>
+        </div>
+        <p class="muted" style="margin:0 0 10px;font-size:12px">Use an IAM user limited to this bucket (s3:PutObject, GetObject, ListBucket, DeleteObject).</p>
+      </div>
+      <div class="dest-fields" data-for="r2" hidden>
+        <div class="row"><div class="field"><label>Cloudflare account ID</label><input class="input mono" name="account_id" placeholder="32-character ID from the R2 overview page" spellcheck="false"></div></div>
+        <p class="muted" style="margin:0 0 10px;font-size:12px">In Cloudflare: R2 → Manage API tokens → Create API token with <b>Object Read &amp; Write</b> on this bucket. Paste its Access Key ID and Secret Access Key above.</p>
+      </div>
+      <div class="dest-fields" data-for="gdrive onedrive" hidden>
+        <ol class="muted" style="margin:0 0 10px 18px;padding:0;font-size:12.5px;line-height:1.7">
+          <li>On your own computer, install rclone from rclone.org/downloads.</li>
+          <li>Run <span class="mono" id="authCmd">rclone authorize "drive"</span> — a browser opens; sign in and allow access.</li>
+          <li>Copy the token it prints (the <span class="mono">{…}</span> block) and paste it here.</li>
+        </ol>
+        <div class="field"><label>Token</label><textarea class="input mono" name="token" rows="4" spellcheck="false" placeholder='{"access_token":"…","token_type":"Bearer","refresh_token":"…","expiry":"…"}'></textarea></div>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-dest">Cancel</button><button class="btn primary" type="submit">Test and add</button></div>
+    </form>
+</div></div>
+<script>
+(function(){
+  var form = document.querySelector('.dest-types');
+  if(!form) return;
+  function sync(){
+    var t = document.querySelector('.dest-types input[name=type]:checked').value;
+    document.querySelectorAll('.dest-types .mode-card').forEach(function(c){ c.classList.toggle('checked', c.querySelector('input').checked); });
+    document.querySelectorAll('.dest-fields').forEach(function(f){ f.hidden = f.dataset.for.split(' ').indexOf(t) < 0; });
+    var cmd = document.getElementById('authCmd');
+    if(cmd) cmd.textContent = 'rclone authorize "' + (t === 'onedrive' ? 'onedrive' : 'drive') + '"';
+  }
+  form.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{{end}}

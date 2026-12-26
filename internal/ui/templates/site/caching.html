@@ -1,0 +1,23 @@
+{{/* The cards of the page Caching. */}}
+{{define "webpcard"}}{{$u := .Use}}<div class="card"><div class="sw-head"><h3>Smaller pictures (WebP)</h3>{{if $u.Fits}}{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Smaller pictures" "On" $u.On "A" "pic-on" "B" "pic-off")}}{{end}}</div>
+  <p class="muted">Makes smaller copies of JPG and PNG pictures, so that pages load faster, above all on phones. Your originals stay as they are. New pictures follow within ten minutes.</p>
+  {{if $u.On}}{{if $u.Files}}<p>{{$u.Files}} pictures: {{$u.Before}} became {{$u.After}}, {{$u.Saved}}% less.{{if $u.Left}} {{$u.Left}} more are waiting.{{end}}</p>{{else}}<p>The numbers appear after the next round, within ten minutes.</p>{{end}}{{end}}
+  {{if .CF}}<p class="muted">Visitors who come through Cloudflare get the originals, because Cloudflare would mix up the two kinds.</p>{{end}}
+  {{if not $u.Fits}}<p class="muted">This works only for websites that run on Nginx, are in their usual folder and have no Nginx rules of their own for files.</p>{{end}}</div>{{end}}
+
+{{define "smartcard"}}{{$u := .Use}}{{if $u.Fits}}<div class="card"><div class="sw-head"><h3>Smart clearing {{if $u.Missing}}<span class="badge warn">plugin missing</span>{{end}}</h3>{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Smart clearing" "On" $u.On "A" "smart-on" "B" "smart-off")}}</div>
+  <p class="muted">Pages stay stored for up to six hours, so far fewer visitors wait for PHP. A small plugin in WordPress tells hostQ what changed, and only those pages are made again. WordPress also gets a <b>Clear cache</b> button in its top bar.</p>
+  {{if $u.Missing}}<p>The plugin was deleted or changed. Until it is back, new pages are only kept for the usual time.</p>{{end}}
+  <p class="muted">Changes made directly in the database or in the files of a plugin are not noticed. Press Clear cache after those.</p>
+  {{if $u.Missing}}<form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{.D}}"><button class="btn primary" name="action" value="smart-on">Put the plugin back</button></form>{{end}}</div>{{end}}{{end}}
+
+{{define "rediscard"}}{{$u := .Use}}{{if or .Admin $u.On}}<div class="card"><div class="sw-head"><h3>Object cache (Redis) {{if and $u.On (not $u.Running)}}<span class="badge bad">stopped</span>{{end}}</h3>
+  {{if and .Admin (or $u.OwnUser $u.On)}}{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Object cache" "On" $u.On "A" "redis-on" "B" "redis-off")}}{{end}}</div>
+  <p class="muted">Remembers results of the database. It helps shops, forums and busy admin areas. A small blog hardly gains from it, because the page cache already answers its visitors.</p>
+  {{if $u.On}}<table class="kv"><tbody>
+    <tr><td>Used by</td><td>{{if $u.Plugged}}WordPress, with the plugin Redis Object Cache{{else if $u.WP}}Nobody. Turn it off and on again to connect WordPress{{else}}Your app, once it knows the address{{end}}</td></tr>
+    <tr><td>Address</td><td class="mono" style="overflow-wrap:anywhere">unix:{{$u.Socket}}{{template "copy" (dict "T" $u.Socket "N" "address")}}</td></tr>
+    <tr><td>Memory</td><td>{{if $u.Used}}{{$u.Used}} of {{end}}{{$u.MB}} MB at most</td></tr></tbody></table>
+  <p class="muted" style="margin-bottom:0">Only this website can open it. It is a cache: when it is full it forgets the oldest entries, and after a restart it is empty.</p>
+  {{else if $u.OwnUser}}<p class="muted" style="margin-bottom:0">{{.D}} gets a Redis of its own that no other website can open, with up to {{$u.MB}} MB.{{if $u.WP}} hostQ also installs the plugin Redis Object Cache and connects it.{{end}}</p>
+  {{else}}<p style="margin-bottom:0">For a Redis that no other website can open, {{.D}} needs its own user first. <a href="/site?domain={{.D}}&tab=nginx">Give it one</a></p>{{end}}</div>{{end}}{{end}}

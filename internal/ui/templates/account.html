@@ -1,0 +1,127 @@
+{{/* The administrator's login, two-step login and the address of the panel. */}}
+{{define "twostep"}}<div class="card" id="two-step">
+  <h2>Two-step login</h2>
+  {{if .StepKey}}
+    <p class="muted" style="margin-top:4px">Add this key to an authenticator app such as Aegis, Google Authenticator or 1Password. On your phone you can also <a href="{{.StepLink}}">open it in the app</a>.</p>
+    <p class="mono" style="font-size:16px;overflow-wrap:anywhere"><b>{{.StepKey}}</b></p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-code">Code that the app shows</label><input class="input mono" id="ts-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
+      <button class="btn primary" name="action" value="2fa-confirm" style="align-self:flex-end">Turn on</button></div></form>
+  {{else}}{{$on := .StepOn}}
+    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, {{if .Customer}}your hosting provider can turn it off{{else}}run <span class="mono">sudo hostq 2fa-off</span> on the server{{end}}.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
+    <form method="post" action="/account"><div class="row">
+      <div class="field"><label for="ts-pass">Your password</label><input class="input" id="ts-pass" type="password" name="current" autocomplete="current-password" required></div>
+      {{if $on}}<button class="btn danger" name="action" value="2fa-off" style="align-self:flex-end" data-confirm="Turn off two-step login?">Turn off</button>{{else}}<button class="btn primary" name="action" value="2fa-start" style="align-self:flex-end">Set up</button>{{end}}</div></form>
+  {{end}}
+</div>
+{{end}}
+
+{{define "account"}}
+<div class="page-head">
+  <div><h1>Account &amp; Access</h1><p>Your password, the panel's own address, and who may reach it.</p></div>
+</div>
+<div class="card"><div class="toolbar" style="margin:0"><div><h2>Password</h2><p class="muted" style="margin:0">You are signed in as <b>{{if .Account}}{{.Account.Username}}{{else}}admin{{end}}</b>.</p></div>
+  <button type="button" class="btn" data-click="openModal" data-arg="m-pass">{{icon "key"}} Change password</button></div></div>
+<div class="modal-bg" id="m-pass"><div class="modal">
+    <h3>Change password</h3><p class="muted">Use at least 10 characters.</p>
+    <form method="post">
+      <div class="field"><label>Current password</label><input class="input" type="password" name="current" required></div>
+      <div class="field"><label>New password</label><input class="input" type="password" name="next" minlength="10" required></div>
+      <div class="field"><label>Confirm new password</label><input class="input" type="password" name="confirm" minlength="10" required></div>
+      <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-pass">Cancel</button><button class="btn primary">Change password</button></div>
+    </form>
+</div></div>
+
+{{template "twostep" .}}
+
+<div class="card" id="panel-address">
+  <h2>Panel address</h2>
+  <p class="muted" style="margin-top:4px">The setup port uses a certificate that hostQ made itself, so the connection is encrypted but browsers warn. Give the panel a hostname with a free certificate, sign in there, then close the setup port with <span class="mono">sudo ufw delete allow {{.Port}}/tcp</span>.</p>
+
+  {{if .PanelHost.Hostname}}
+    <div class="card credentials" style="margin:12px 0 0">{{icon "check"}}
+      <div>
+        <strong>Current:</strong> <a class="mono pill" href="{{if .PanelHost.SSL}}https{{else}}http{{end}}://{{.PanelHost.Hostname}}/" target="_blank" >{{if .PanelHost.SSL}}https://{{else}}http://{{end}}{{.PanelHost.Hostname}}/</a>
+        {{if .PanelHost.SSL}}<span class="badge ok" style="margin-left:6px">{{icon "shield"}} SSL on</span>{{else}}<span class="badge" style="margin-left:6px">HTTP only</span>{{end}}
+        <div class="muted" style="font-weight:500;margin-top:4px">Configured {{.PanelHost.Updated}}{{if .PanelHost.Email}} · cert email {{.PanelHost.Email}}{{end}}.</div>
+      </div>
+    </div>
+    <hr class="sep">
+    <div class="actions">
+      <form method="post" action="/account" style="display:inline">
+        <input type="hidden" name="hostname" value="{{.PanelHost.Hostname}}">
+        <input type="hidden" name="email" value="{{.PanelHost.Email}}">
+        <input type="hidden" name="ssl" value="1">
+        <button class="btn" name="action" value="panel-host-set">{{icon "refresh"}} Re-issue SSL</button>
+      </form>
+      <form method="post" action="/account" data-confirm="Remove {{.PanelHost.Hostname}}? You then sign in at https://your-server-ip:{{.Port}}. If you closed that port, open it in the firewall first, or you lose access." style="display:inline">
+        <button class="btn danger" name="action" value="panel-host-remove">{{icon "trash"}} Remove panel hostname</button>
+      </form>
+    </div>
+  {{else}}
+    <form method="post" action="/account" style="margin-top:10px">
+      <div class="row">
+        <div class="field"><label>Hostname</label><input class="input mono" name="hostname" placeholder="panel.example.com" required pattern="[a-zA-Z0-9.-]+\.[a-zA-Z0-9-]{2,}"></div>
+        <div class="field"><label>Admin email <span class="muted" style="font-weight:500">(required for SSL)</span></label><input class="input" name="email" type="email" placeholder="admin@example.com"></div>
+      </div>
+      <div class="field" style="margin-bottom:6px"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" name="ssl" value="1" checked> Enable HTTPS via Let's Encrypt</label></div>
+      <button class="btn primary" name="action" value="panel-host-set">{{icon "shield"}} Set up panel hostname</button>
+      <ul class="muted" style="font-size:12px;margin:10px 0 0;padding-left:18px;line-height:1.6">
+        <li>DNS A record for the hostname must already point at this server — certbot validates ownership over port 80.</li>
+        <li>If certbot fails (DNS not propagated, port 80 blocked, Cloudflare proxy on) the vhost is still set up on HTTP — re-issue once DNS is right.</li>
+        <li>If you're behind Cloudflare, set the DNS record to <strong>grey-cloud (DNS only)</strong> for the cert issue, then flip back to <strong>orange (proxied)</strong> with SSL/TLS mode set to <strong>Full (strict)</strong>.</li>
+      </ul>
+    </form>
+  {{end}}
+</div>
+
+<div class="card" id="allowlist">
+  <h2>{{icon "shield"}} Admin IP allowlist</h2>
+  <p class="muted" style="margin-top:4px">When this is on, only these addresses can open the administrator pages, all of them. Customers can still sign in from anywhere. The server itself (<span class="mono">127.0.0.1</span>) always can, for example through an SSH tunnel.</p>
+
+  <div class="row" style="align-items:center;gap:14px;margin:10px 0 0">
+    <div>
+      <strong>Status:</strong>
+      {{if .Allowlist.Enabled}}<span class="badge ok">{{icon "check"}} Enabled</span>{{else}}<span class="badge">Disabled</span>{{end}}
+      <span class="muted" style="margin-left:10px">Your current IP: <span class="mono pill">{{.ClientIP}}</span></span>
+    </div>
+    <form method="post" action="/account" style="margin-left:auto">
+      <input type="hidden" name="enabled" value="{{if .Allowlist.Enabled}}0{{else}}1{{end}}">
+      <button class="btn {{if .Allowlist.Enabled}}danger{{else}}primary{{end}}" name="action" value="allow-toggle">
+        {{if .Allowlist.Enabled}}{{icon "x"}} Disable allowlist{{else}}{{icon "shield"}} Enable allowlist{{end}}
+      </button>
+    </form>
+  </div>
+
+  <hr class="sep">
+
+  <form method="post" action="/account">
+    <div class="row">
+      <div class="field"><label>IP or CIDR</label><input class="input mono" name="cidr" placeholder="203.0.113.5  or  203.0.113.0/24" value="{{.ClientIP}}" required></div>
+      <div class="field"><label>Note <span class="muted" style="font-weight:500">(optional)</span></label><input class="input" name="note" placeholder="Home office"></div>
+    </div>
+    <button class="btn primary" name="action" value="allow-add">{{icon "plus"}} Add entry</button>
+  </form>
+
+  {{if .Allowlist.Entries}}
+  <table style="margin-top:12px">
+    <thead><tr><th>CIDR / IP</th><th>Note</th><th>Added</th><th></th></tr></thead>
+    <tbody>
+      {{range .Allowlist.Entries}}<tr>
+        <td class="mono">{{.CIDR}}</td>
+        <td>{{if .Note}}{{.Note}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="mono muted">{{.Added}}</td>
+        <td style="text-align:right">
+          <form method="post" action="/account" data-confirm="Remove {{.CIDR}} from the allowlist?" style="display:inline">
+            <input type="hidden" name="cidr" value="{{.CIDR}}">
+            <button class="btn danger" name="action" value="allow-remove">{{icon "trash"}} Remove</button>
+          </form>
+        </td>
+      </tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted" style="margin-top:12px">No allowlist entries yet. Add at least one before enabling the allowlist, or only <span class="mono">127.0.0.1</span> will reach the admin area.</p>
+  {{end}}
+</div>
+{{end}}

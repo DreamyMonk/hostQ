@@ -392,16 +392,3 @@ func (a *App) redisTool(r *http.Request, site Site, customer bool, action string
 	a.cache.invalidate(wpStateKey(site.Domain), "answer:"+site.Domain)
 	return res, err
 }
-
-const siteRedisTemplates = `
-{{define "rediscard"}}{{$u := .Use}}{{if or .Admin $u.On}}<div class="card"><div class="sw-head"><h3>Object cache (Redis) {{if and $u.On (not $u.Running)}}<span class="badge bad">stopped</span>{{end}}</h3>
-  {{if and .Admin (or $u.OwnUser $u.On)}}{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Object cache" "On" $u.On "A" "redis-on" "B" "redis-off")}}{{end}}</div>
-  <p class="muted">Remembers results of the database. It helps shops, forums and busy admin areas. A small blog hardly gains from it, because the page cache already answers its visitors.</p>
-  {{if $u.On}}<table class="kv"><tbody>
-    <tr><td>Used by</td><td>{{if $u.Plugged}}WordPress, with the plugin Redis Object Cache{{else if $u.WP}}Nobody. Turn it off and on again to connect WordPress{{else}}Your app, once it knows the address{{end}}</td></tr>
-    <tr><td>Address</td><td class="mono" style="overflow-wrap:anywhere">unix:{{$u.Socket}}{{template "copy" (dict "T" $u.Socket "N" "address")}}</td></tr>
-    <tr><td>Memory</td><td>{{if $u.Used}}{{$u.Used}} of {{end}}{{$u.MB}} MB at most</td></tr></tbody></table>
-  <p class="muted" style="margin-bottom:0">Only this website can open it. It is a cache: when it is full it forgets the oldest entries, and after a restart it is empty.</p>
-  {{else if $u.OwnUser}}<p class="muted" style="margin-bottom:0">{{.D}} gets a Redis of its own that no other website can open, with up to {{$u.MB}} MB.{{if $u.WP}} hostQ also installs the plugin Redis Object Cache and connects it.{{end}}</p>
-  {{else}}<p style="margin-bottom:0">For a Redis that no other website can open, {{.D}} needs its own user first. <a href="/site?domain={{.D}}&tab=nginx">Give it one</a></p>{{end}}</div>{{end}}{{end}}
-`

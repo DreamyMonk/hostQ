@@ -1,0 +1,20 @@
+{{/* Small parts that many pages use. */}}
+{{define "why"}}<button type="button" class="why" data-click="toggleWhy" data-self aria-expanded="false">Why?</button><div class="why-text" hidden>{{.}}</div>{{end}}
+
+{{/* copy puts one value on the clipboard. T is the value, N what it is. */}}
+{{define "copy"}}<button type="button" class="copy" data-click="copyText" data-arg="{{.T}}" data-self title="Copy the {{.N}}" aria-label="Copy the {{.N}}">{{icon "copy"}}</button>{{end}}
+
+{{/* switch sends A when it is turned on and B when it is turned off. */}}
+{{define "switch"}}<form method="post" action="{{.To}}" class="sw-form"><input type="hidden" name="domain" value="{{.D}}"><button class="sw" role="switch" aria-checked="{{if .On}}true{{else}}false{{end}}" aria-label="{{.N}}" name="action" value="{{if .On}}{{.B}}{{else}}{{.A}}{{end}}"><i></i></button></form>{{end}}
+
+{{define "noswap"}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>This server has no swap.</b> {{template "why" "Without swap, a busy moment or an update can run out of memory and stop a service. hostQ can set aside 2 GB of disk for it."}}</div>
+  <form method="post" action="/monitoring" data-busy="Adding swap…"><button class="btn" name="action" value="swap">Add 2 GB swap</button></form></div>{{end}}
+
+{{define "secret"}}<div class="pk-alert ok" role="status" style="align-items:flex-start">{{icon "key"}}<div class="grow"><b>{{.Title}}</b><div>Copy it now. The password is not shown again.</div>
+  {{template "login-rows" .}}</div></div>{{end}}
+
+{{define "login-rows"}}<table class="kv newlogin"><tbody>{{with .Host}}<tr><td>Address</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "address")}}</td></tr>{{end}}{{with .DB}}<tr><td>Database</td><td class="mono">{{.}}{{template "copy" (dict "T" . "N" "database name")}}</td></tr>{{end}}<tr><td>Username</td><td class="mono">{{.User}}{{template "copy" (dict "T" .User "N" "username")}}</td></tr><tr><td>Password</td><td class="mono">{{.Pass}}{{template "copy" (dict "T" .Pass "N" "password")}}</td></tr></tbody></table>{{end}}
+
+{{define "favicon"}}<span class="dom-fav" style="background:hsl({{.HeroHue}} 48% 38%)" aria-hidden="true">{{.HeroLetter}}</span>{{end}}
+
+{{define "sslstate"}}{{if .SSL}}<span class="sec-ok">{{icon "lock"}}Secured</span>{{else}}<a class="sec-none" href="/site?domain={{.Domain}}&tab=ssl">{{icon "lock"}}Set up HTTPS</a>{{end}}{{end}}

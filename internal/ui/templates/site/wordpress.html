@@ -1,0 +1,79 @@
+{{define "wpbtn"}}<form method="post" action="/site-tool" data-busy="{{.Busy}}"{{if .Ask}} data-confirm="{{.Ask}}"{{end}}><input type="hidden" name="domain" value="{{.D}}"><input type="hidden" name="part" value="{{.P}}"><input type="hidden" name="name" value="{{.N}}"><button class="btn mini{{if .C}} {{.C}}{{end}}" name="action" value="{{.A}}">{{.T}}</button></form>{{end}}
+
+{{define "wpitems"}}{{$k := .Kind}}{{$d := .D}}{{$p := .Part}}
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-wpadd">{{icon "plus"}} Add {{$k}}</button>
+  {{if gt (len .Items) 5}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a {{$k}}" aria-label="Find a {{$k}}" data-find="#wpi tr"></div>{{end}}</div>
+<div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>Name</th><th>Status</th><th>Version</th><th></th></tr></thead><tbody id="wpi">
+  {{range .Items}}<tr><td><strong>{{.Title}}</strong><div class="muted mono" style="font-size:11.5px">{{.Name}}</div></td>
+    <td>{{if .Fixed}}<span class="state on">Always on</span>{{else if .Active}}<span class="state on">Active</span>{{else if eq .Status "parent"}}<span class="state on">Used by the active theme</span>{{else}}<span class="state">Off</span>{{end}}</td>
+    <td>{{.Version}}{{if .NewVersion}} <span class="badge warn">{{.NewVersion}} available</span>{{end}}</td>
+    <td class="right-col">{{if not .Fixed}}<div class="actions" style="justify-content:flex-end">
+      {{if .NewVersion}}{{template "wpbtn" (dict "D" $d "P" $p "N" .Name "A" (print "wp-" $k "-update") "T" "Update" "C" "primary" "Busy" "Updating…")}}{{end}}
+      {{if and .Active (eq $k "plugin")}}{{template "wpbtn" (dict "D" $d "P" $p "N" .Name "A" "wp-plugin-deactivate" "T" "Turn off" "Busy" "Turning off…")}}{{end}}
+      {{if not .Active}}{{template "wpbtn" (dict "D" $d "P" $p "N" .Name "A" (print "wp-" $k "-activate") "T" (or (and (eq $k "plugin") "Turn on") "Use this theme") "Busy" "Working…")}}{{end}}
+      {{if or (eq $k "plugin") (and (not .Active) (ne .Status "parent"))}}{{template "wpbtn" (dict "D" $d "P" $p "N" .Name "A" (print "wp-" $k "-delete") "T" "Delete" "C" "danger" "Busy" "Deleting…" "Ask" (print "Delete " .Title "? Its files are removed from this website."))}}{{end}}
+    </div>{{end}}</td></tr>{{else}}<tr><td colspan="4" class="muted">Nothing here.</td></tr>{{end}}
+</tbody></table></div>
+<div class="modal-bg" id="m-wpadd"><div class="modal"><h3>Add {{$k}}</h3><p class="muted">From the free directory on wordpress.org{{if eq $k "plugin"}}. It is turned on at once{{end}}.</p>
+  <form method="post" action="/site-tool" data-busy="Installing…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}">
+    <div class="field"><label for="wpa">Short name</label><input class="input mono" id="wpa" name="name" placeholder="{{if eq $k "plugin"}}contact-form-7{{else}}twentytwentyfive{{end}}" autocapitalize="none" autocomplete="off" required>
+      <span class="muted" style="font-size:13px">The last part of its address on wordpress.org: wordpress.org/{{$k}}s/<b>short-name</b></span></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-wpadd">Cancel</button><button class="btn primary" name="action" value="wp-{{$k}}-install">Install</button></div></form></div></div>
+{{end}}
+
+{{define "t-wp"}}{{$d := .Site.Domain}}{{$p := .Part}}
+{{if .WPPass}}{{template "secret" (dict "Title" (print "New WordPress password for " .WPUser) "User" .WPUser "Pass" .WPPass)}}{{end}}
+{{if .NoCLI}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">{{if .Customer}}WordPress tools are not installed on this server. Ask your administrator to enable them.{{else}}WP-CLI is not installed on this server, so hostQ cannot manage WordPress.{{end}}</div></div>{{end}}
+{{if .HasWP}}{{$w := .WP}}
+<div class="pulse"><span class="wp-mark">{{icon "wordpress"}}</span><div class="grow"><b>WordPress{{with $w.Version}} {{.}}{{end}}</b>
+    <span>{{with $w.URL}}{{.}}{{end}}</span>{{if $w.NewVersion}}<span class="badge warn">{{$w.NewVersion}} available</span>{{else if not $w.Broken}}<span class="badge ok">{{icon "check"}} newest version</span>{{end}}</div>
+  <div class="actions">
+    <form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="wp-login">{{icon "external"}} Sign in</button></form>
+    {{if or $w.NewVersion $w.Updates}}<form method="post" action="/site-tool" data-busy="Updating…" data-hint="This can take a few minutes." data-confirm="Update WordPress, all plugins and all themes of {{$d}}? Make a backup first if this website matters to you."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="btn" name="action" value="wp-update-all">{{icon "download"}} Update everything</button></form>{{end}}
+    <form method="post" action="/site-tool" data-busy="Checking…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="iconbtn" name="action" value="wp-refresh" title="Check again" aria-label="Check again">{{icon "refresh"}}</button></form></div></div>
+{{if $w.Broken}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>WordPress does not start.</b> A plugin or theme may be broken, or the database cannot be reached.</div><a class="btn" href="/site?domain={{$d}}&tab=doctor">Open Site Doctor</a></div>{{end}}
+<nav class="subtabs" aria-label="WordPress" style="padding-top:0">
+  <a href="/site?domain={{$d}}&tab=wordpress"{{if eq $p "plugins"}} class="active" aria-current="page"{{end}}>Plugins</a>
+  <a href="/site?domain={{$d}}&tab=wordpress&part=themes"{{if eq $p "themes"}} class="active" aria-current="page"{{end}}>Themes</a>
+  <a href="/site?domain={{$d}}&tab=wordpress&part=users"{{if eq $p "users"}} class="active" aria-current="page"{{end}}>Users</a>
+  <a href="/site?domain={{$d}}&tab=wordpress&part=tools"{{if eq $p "tools"}} class="active" aria-current="page"{{end}}>Tools</a></nav>
+{{if eq $p "plugins"}}{{template "wpitems" (dict "Kind" "plugin" "Part" $p "D" $d "Items" $w.Plugins)}}
+{{else if eq $p "themes"}}{{template "wpitems" (dict "Kind" "theme" "Part" $p "D" $d "Items" $w.Themes)}}
+{{else if eq $p "users"}}<div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>
+  {{range $w.Users}}<tr><td><strong>{{.Login}}</strong></td><td class="muted">{{.Email}}</td><td>{{.Roles}}</td>
+    <td class="right-col"><form method="post" action="/site-tool" data-busy="Changing…" data-confirm="Give {{.Login}} a new password? The old one stops working."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="users"><input type="hidden" name="user" value="{{.ID}}"><input type="hidden" name="login" value="{{.Login}}"><button class="btn mini" name="action" value="wp-user-password">{{icon "key"}} New password</button></form></td></tr>
+  {{else}}<tr><td colspan="4" class="muted">WordPress did not name any users.</td></tr>{{end}}</tbody></table></div>
+{{else}}
+<div class="pk-box">
+  <div class="doc-row"><div class="grow"><b>Planned posts and tasks</b><p>hostQ starts them every five minutes, also when nobody visits the website.</p></div><span class="badge ok">{{icon "check"}} on</span></div>
+  <div class="doc-row"><div class="grow"><b>Refresh cache and links</b><p>For changes that do not show up, or pages that are "not found" while the front page works.</p></div>
+    <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="tools"><button class="btn" name="action" value="wp-flush">Refresh</button></form></div>
+  {{if $w.NewVersion}}<div class="doc-row"><div class="grow"><b>Update only WordPress</b><p>To {{$w.NewVersion}}. Plugins and themes stay as they are.</p></div>
+    <form method="post" action="/site-tool" data-busy="Updating…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="tools"><button class="btn" name="action" value="wp-core-update">Update WordPress</button></form></div>{{end}}
+  <div class="doc-row"><div class="grow"><b>Address of the website</b><p>Changes it in the settings and inside all pages. Names you can use: {{range $i, $h := .WPHosts}}{{if $i}}, {{end}}{{$h}}{{end}}.</p></div>
+    <form method="post" action="/site-tool" class="actions" data-busy="Changing…" data-confirm="Change the address of WordPress? Make a backup first. People who are signed in have to sign in again."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="tools"><input class="input" name="url" value="{{$w.URL}}" placeholder="https://{{$d}}" aria-label="New address" style="width:270px;max-width:100%" required><button class="btn" name="action" value="wp-address">Change</button></form></div>
+</div>
+{{if not .Customer}}{{template "wpcheck" .}}
+<div class="pk-box"><div class="doc-row"><div class="grow"><b>Delete WordPress</b><p>Deletes the files of this website and the database that hostQ made for it. The website itself stays, empty.</p></div>
+  <form method="post" action="/wordpress" data-type-name="{{$d}}" data-confirm="Delete WordPress on {{$d}}, with everything in its folder and its database? This cannot be undone."><input type="hidden" name="typed"><input type="hidden" name="domain" value="{{$d}}"><button class="btn danger" name="action" value="delete">{{icon "trash"}} Delete WordPress</button></form></div></div>{{end}}
+{{end}}
+{{else if not .NoCLI}}
+<div class="card" style="max-width:760px"><h3>Install WordPress</h3><p class="muted">On {{$d}}, with its own database. The website must be empty.</p>
+  <form method="post" action="/site-tool" data-busy="Installing WordPress…" data-hint="This takes about a minute."><input type="hidden" name="domain" value="{{$d}}">{{template "wpfields"}}
+    <button class="btn primary" name="action" value="wp-install">{{icon "wordpress"}} Install WordPress</button></form></div>
+{{end}}{{end}}
+
+{{define "wpfields"}}<div class="row"><div class="field"><label for="wf-t">Name of the website</label><input class="input" id="wf-t" name="wp_title" placeholder="My website"></div>
+  <div class="field"><label for="wf-e">Your email</label><input class="input" id="wf-e" name="wp_email" type="email" autocomplete="email" required></div></div>
+<div class="row"><div class="field"><label for="wf-u">Username for WordPress</label><input class="input" id="wf-u" name="wp_user" autocapitalize="none" autocomplete="off" required></div>
+  <div class="field"><label for="wf-p">Password, 10 characters or more</label><input class="input" id="wf-p" name="wp_pass" type="password" minlength="10" autocomplete="new-password" required></div></div>{{end}}
+
+{{define "wpcheck"}}{{$d := .Site.Domain}}<div class="card"><div class="toolbar" style="margin:0"><div><h3>Check and repair files</h3><p class="muted" style="margin:4px 0 0">Compares WordPress and its plugins with the originals on wordpress.org, and can put altered files back. Your content and settings stay.</p></div>
+  <form method="post" action="/malfix" data-busy="Checking…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="scan">{{if .Malfix}}Check again{{else}}Check files{{end}}</button></form></div>
+{{with .Malfix}}<hr class="sep"><p class="muted">{{.When}}: {{.Summary}}</p>
+  {{if and .CoreOK (eq (len .PluginsFailed) 0)}}<p><span class="badge ok">{{icon "check"}} clean</span> WordPress and every plugin that could be checked match the originals.</p>
+  {{else}}{{if or (not .CoreOK) .CoreFailed}}<div class="doc-row"><div class="grow"><b>{{if .CoreFailed}}WordPress: {{len .CoreFailed}} altered{{else}}WordPress could not be checked{{end}}</b>{{if .CoreFailed}}<details><summary>Files</summary><pre class="pk-log">{{range .CoreFailed}}{{.}}
+{{end}}</pre></details>{{end}}</div><form method="post" action="/malfix" data-busy="Repairing…" data-confirm="Download WordPress again and replace altered files? Themes, plugins, uploads and wp-config.php stay."><input type="hidden" name="domain" value="{{$d}}"><button class="btn mini" name="action" value="repair-core">Repair</button></form></div>{{end}}
+  {{range $slug, $files := .PluginsFailed}}<div class="doc-row"><div class="grow"><b>{{$slug}}: {{len $files}} altered</b><details><summary>Files</summary><pre class="pk-log">{{range $files}}{{.}}
+{{end}}</pre></details></div><form method="post" action="/malfix" data-busy="Repairing…" data-confirm="Download {{$slug}} again and replace altered files?"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="slug" value="{{$slug}}"><button class="btn mini" name="action" value="repair-plugin">Repair</button></form></div>{{end}}
+  <form method="post" action="/malfix" style="margin-top:12px" data-busy="Repairing…" data-confirm="Download the same version of WordPress and of every altered plugin again? Files that somebody added are not removed."><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="repair-all">Repair everything</button></form>{{end}}{{end}}</div>{{end}}

@@ -1,0 +1,7 @@
+{{define "ssl"}}
+<div class="page-head">
+  <div><h1>SSL/TLS Certificates</h1><p>Free certificates from Let's Encrypt. They renew by themselves.</p></div>
+  <form method="post" action="/ssl" data-busy="Checking…"><button class="btn" name="action" value="renew">{{icon "refresh"}} Renew all that are due</button></form>
+</div>
+{{template "sslpanel" (dict "Domain" .Prefill "From" "" "Result" .SSLResult "NeedEmail" .NeedEmail "Certificates" .Certificates)}}
+{{end}}

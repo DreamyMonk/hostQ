@@ -1,0 +1,42 @@
+{{/* All websites. */}}
+{{define "sitelist"}}
+<div class="sites">
+  <div class="site-cols" aria-hidden="true"><span></span><span>Website</span><span>Status</span><span>HTTPS</span><span>PHP</span><span>Disk</span><span></span></div>
+  {{range .}}<div class="site-item" data-domain="{{.Domain}}">
+    <div class="site-row">
+      <button type="button" class="twist" aria-expanded="false" aria-label="Tools for {{.Domain}}">{{icon "chevron"}}</button>
+      <div class="site-name">{{template "favicon" .}}<a href="/site?domain={{.Domain}}">{{.Domain}}</a></div>
+      <span class="c-state">{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}</span>
+      <span class="c-hide">{{template "sslstate" .}}</span>
+      <span class="c-hide">{{.PHPVersion}}</span>
+      <span class="c-hide">{{if .SizeHuman}}{{.SizeHuman}}{{else}}<span class="muted">–</span>{{end}}</span>
+      <a class="btn mini site-go" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open</a>
+    </div>
+    <div class="fold"><div><div class="fold-in">
+      <div>{{template "sitetools" .}}</div>
+      <div class="facts">{{template "sitefacts" .}}<a class="btn" href="/site?domain={{.Domain}}">Manage website</a></div>
+    </div></div></div>
+  </div>{{end}}
+</div>
+{{end}}
+
+{{define "nosites"}}<div class="card empty">
+  <span class="eic">{{icon "globe"}}</span>
+  <h3>Add your first website</h3>
+  <p>hostQ creates its folder, web server settings and PHP for you. You can start empty or with WordPress or Laravel.</p>
+  <a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a>
+</div>{{end}}
+
+{{define "sites"}}
+<div class="page-head"><div><h1>Websites &amp; Domains</h1></div></div>
+{{if .Error}}<div class="alert bad">{{icon "alert"}} {{.Error}}</div>{{end}}
+<div class="notices">
+{{if .OldConfigs}}<form class="pk-alert warn" method="post" action="/sites"><input type="hidden" name="action" value="refresh-all">{{icon "alert"}}<div class="grow"><b>{{.OldConfigs}} website{{if gt .OldConfigs 1}}s{{end}} use{{if eq .OldConfigs 1}}s{{end}} settings of an older hostQ.</b> {{template "why" "The current settings block programs in the folders for uploads, slow down password guessing, block hidden files such as .env, never get your login to this panel, allow larger uploads, answer on IPv6 and no longer offer phpMyAdmin to every visitor."}}</div><button class="btn">Refresh all websites</button></form>{{end}}
+{{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<div class="grow"><b>{{.Shared}} website{{if gt .Shared 1}}s share one user{{else}} uses the common user{{end}} of this server.</b> {{template "why" "If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast."}}</div><button class="btn">Separate them</button></form>{{end}}
+</div>
+<div class="pk-toolbar">
+  <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
+  {{if gt (len .Sites) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".site-item" aria-describedby="nohit"></div>{{end}}
+</div>
+{{if .Sites}}{{template "sitelist" .Sites}}<p class="muted" id="nohit" hidden>No website matches that.</p>{{else}}{{template "nosites"}}{{end}}
+{{end}}

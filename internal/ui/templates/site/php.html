@@ -1,0 +1,34 @@
+{{define "t-php"}}{{$d := .Site.Domain}}{{$v := .Site.PHPVersion}}
+<div class="card"><h3>Version</h3><p class="muted">{{$d}} runs on PHP {{$v}}. Other websites are not affected by what you change here.</p>
+  <form method="post" action="/site-tool" class="actions" data-busy="Switching PHP…"><input type="hidden" name="domain" value="{{$d}}">
+    <select class="input" name="version" aria-label="PHP version" style="width:auto;min-width:140px">{{range .PHPVersions}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>PHP {{.}}</option>{{end}}</select>
+    <button class="btn primary" name="action" value="php-version">Switch version</button>{{if not .Customer}}<a class="btn" href="/php">Versions on this server</a>{{end}}</form></div>
+
+<div class="card" id="ext"><h3>Extensions</h3>
+  {{if .ExtChoices}}<p class="muted">Tick what this website needs.</p>
+    {{if .OwnUser}}<form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
+      <div class="ticks">{{range .ExtChoices}}<label><input type="checkbox" name="ext" value="{{.}}"{{if index $.ExtOn .}} checked{{end}}> <span class="mono">{{.}}</span></label>{{end}}</div>
+      <button class="btn primary" name="action" value="php-ext">Save extensions</button></form>
+    {{else}}<div class="ticks">{{range .ExtChoices}}<label class="muted"><input type="checkbox" disabled> <span class="mono">{{.}}</span></label>{{end}}</div>
+      <p class="muted">A website can have its own extensions once it has <a href="/site?domain={{$d}}&tab=nginx">its own user</a>.</p>{{end}}
+  {{else}}<p class="muted">There is nothing to choose for PHP {{$v}}.{{if not .Customer}} Offer extensions on the <a href="/php?v={{$v}}#ext">PHP page</a> to choose them per website.{{end}}</p>{{end}}
+  <p class="muted" style="margin:14px 0 6px">Always on for every website:</p>
+  <div class="chips">{{range .ExtLoaded}}<span class="badge mono">{{.}}</span>{{else}}<span class="muted">Not known</span>{{end}}</div></div>
+
+<div class="card"><div class="toolbar" style="margin:0 0 8px"><div><h3>Settings</h3><p class="muted" style="margin:4px 0 0">Only for {{$d}}. An empty field uses the normal value.{{if eq .Site.Backend "apache"}} <b>This website runs through Apache:</b> only the upload limit of the web server follows this page. Put PHP settings in a <span class="mono">.user.ini</span> file in the website folder.{{end}}</p></div>
+  {{if not .Customer}}<div class="subtabs" style="padding:0"><a href="#" class="active" id="ini-a" data-click="iniMode" data-arg="form" data-stop>Form</a><a href="#" id="ini-b" data-click="iniMode" data-arg="text" data-stop>All settings as text</a></div>{{end}}</div>
+  <form method="post" action="/site-tool" id="ini-form"><input type="hidden" name="domain" value="{{$d}}">
+    <table><thead><tr><th style="width:30%">Setting</th><th>Value</th><th style="width:42%"></th></tr></thead><tbody>
+      {{$vals := .PHPIniValues}}{{range .PHPManagedKeys}}<tr><td><label for="ini-{{.Key}}"><b>{{.Label}}</b><div class="muted mono" style="font-size:11.5px">{{.Key}}</div></label></td>
+        <td><input class="input mono" id="ini-{{.Key}}" name="php_{{.Key}}" value="{{index $vals .Key}}" placeholder="normal"></td><td class="muted" style="font-size:13px">{{.Hint}}</td></tr>{{end}}</tbody></table>
+    <button class="btn primary" style="margin-top:14px" name="action" value="php-settings">Save settings</button></form>
+  {{if not .Customer}}<form method="post" action="/site-action" id="ini-text" hidden><input type="hidden" name="domain" value="{{$d}}">
+    <div class="field"><label for="ini-raw">One setting=value per line. Lines that start with ; are comments.</label><textarea class="input mono" id="ini-raw" name="ini" rows="14" spellcheck="false">{{.PHPIniRaw}}</textarea></div>
+    <button class="btn primary" name="action" value="php-save-full">Save settings</button></form>
+<script data-keep>
+function iniMode(m){
+  document.getElementById('ini-form').hidden=m==='text'; document.getElementById('ini-text').hidden=m!=='text';
+  document.getElementById('ini-a').classList.toggle('active',m!=='text'); document.getElementById('ini-b').classList.toggle('active',m==='text');
+}
+</script>{{end}}</div>
+{{end}}

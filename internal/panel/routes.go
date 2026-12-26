@@ -1,12 +1,16 @@
 package panel
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
+)
 
 // routes connects every address of the panel to its page.
 func (app *App) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", app.requireAuth(app.dashboard))
-	mux.HandleFunc("/assets/", serveAsset)
+	mux.HandleFunc("/assets/", ui.ServeAsset)
 	mux.HandleFunc("/login", app.login)
 	mux.HandleFunc("/logout", app.logout)
 	mux.HandleFunc("/sites", app.requireAuth(app.sites))

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
 // When a part of hostQ crashes, the panel keeps running and remembers here what
@@ -118,7 +120,7 @@ func catchCrashes(next http.Handler) http.Handler {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusInternalServerError)
-			fmt.Fprintf(w, crashPage, styleFile.url())
+			fmt.Fprintf(w, crashPage, ui.StyleURL())
 		}()
 		next.ServeHTTP(w, r)
 	})

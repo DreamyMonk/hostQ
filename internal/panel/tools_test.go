@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
 // toolsApp has a customer with tools on mine.com, and other.com that belongs to
@@ -539,13 +541,13 @@ func TestMenus(t *testing.T) {
 			if u, err := url.Parse(i.Href); err != nil || !known(u.Path) {
 				t.Errorf("%s leads to %s", i.Name, i.Href)
 			}
-			if lucideIcons[i.Icon] == "" && brandIcons[i.Icon] == "" {
+			if !ui.HasIcon(i.Icon) {
 				t.Errorf("%s has no icon %s", i.Name, i.Icon)
 			}
 		}
 	}
 	for _, d := range managedPackages() {
-		if n := serviceIcon(d.ID); lucideIcons[n] == "" && brandIcons[n] == "" {
+		if n := serviceIcon(d.ID); !ui.HasIcon(n) {
 			t.Errorf("%s has no icon %s", d.ID, n)
 		}
 	}

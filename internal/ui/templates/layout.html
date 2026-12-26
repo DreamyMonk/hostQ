@@ -1,0 +1,154 @@
+{{/* The frame of every page: the menu, the bar at the top and what opens over the page. */}}
+{{define "layout"}}<!doctype html>
+<html lang="en"><head>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1560 139 412 412'%3E%3Cpath fill='%230a74ff' d='M1574 338a192.5 174 0 1 1 385 0a192.5 174 0 1 1-385 0ZM1656 336.5a110 107.5 0 1 0 220 0a110 107.5 0 1 0-220 0ZM1738 371H1820L1958 526H1870Z'/%3E%3C/svg%3E">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>hostQ — {{.Title}}</title>
+<link rel="stylesheet" href="{{asset "panel.css"}}">
+<script>
+// Before the first paint, so the page never flashes the wrong theme or menu.
+(function(d){
+  var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+  d.dataset.theme=get('hostq-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+  if(get('hostq-nav')==='mini') d.dataset.nav='mini';
+  // The menu of a phone stays open while somebody changes between Website and Admin.
+  try{ if(sessionStorage.getItem('hostq-menu')){ sessionStorage.removeItem('hostq-menu'); if(matchMedia('(max-width:900px)').matches) d.dataset.drawer='open'; } }catch(e){}
+})(document.documentElement);
+</script>
+</head><body{{if .Nav}}{{if .Nav.Domain}} data-site="{{.Nav.Domain}}"{{end}}{{end}}>
+{{if eq .View "login"}}
+  {{template "login" .}}
+{{else if eq .View "updating"}}
+  {{template "updating" .}}
+{{else}}
+<div class="shell">
+  <aside class="side" id="side">
+    <a class="brand" href="/">{{template "logo" .}}</a>
+    <div class="side-scroll">
+{{if not .Customer}}<nav class="seg in-side" aria-label="Area">{{template "seg" .}}</nav>{{end}}
+{{range .Nav.Groups}}    <div class="navgroup">{{.Name}}</div>
+    <nav class="nav" aria-label="{{.Name}}">{{range .Items}}
+      <a href="{{.Href}}" title="{{.Name}}"{{if .On}} class="active" aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Name}}</span>{{if .Count}}<span class="cnt{{if not .Bad}} up{{end}}">{{.Count}}</span>{{end}}</a>{{end}}
+    </nav>
+{{end}}    </div>
+    <div class="side-foot"><span>{{if .Customer}}{{else}}hostQ {{.Version}}{{end}}</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
+  </aside>
+  <div class="scrim" data-click="closeDrawer"></div>
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="iconbtn burger" data-click="openDrawer" aria-label="Open the menu" aria-controls="side">{{icon "menu"}}</button>
+      <button type="button" class="pk-search" data-click="openPalette">{{icon "search"}}<span>Search</span><span class="kbd">Ctrl K</span></button>
+      {{template "switcher" .}}
+      <div class="right">
+        {{if not .Customer}}<nav class="seg" aria-label="Area">{{template "seg" .}}</nav>{{else if and .SitesLeft (ne .View "c-siteadd")}}<a class="btn primary top-new" href="/sites/add{{with .Nav.Domain}}?site={{.}}{{end}}" title="Add website">{{icon "plus"}}<span>Add website</span></a>{{end}}
+        {{if .Updates}}<a class="iconbtn" href="/updates" title="{{.Updates}} hostQ update{{if gt .Updates 1}}s{{end}} available" aria-label="Updates">{{icon "download"}}<span class="n">{{.Updates}}</span></a>{{end}}
+        <details class="menu bell" id="bell">
+          <summary class="iconbtn" title="Recent activity" aria-label="Recent activity">{{icon "bell"}}<span class="dot" hidden></span></summary>
+          <div class="menu-pop"><b>Recent activity</b><div id="bell-list" aria-live="polite"><p class="muted">Loading…</p></div>{{if not .Customer}}<hr><a href="/audit">{{icon "activity"}} Whole activity log</a>{{end}}</div>
+        </details>
+        <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
+        <details class="menu">
+          <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
+          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Password &amp; login</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
+        </details>
+      </div>
+    </header>
+    <div class="content">
+      {{if .Nav.Domain}}{{else if .Customer}}
+      {{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Home</a>{{if eq .View "siteadd"}}<span class="sep">›</span><a href="/sites">Websites</a>{{end}}</nav>{{end}}
+      {{if eq .View "dashboard"}}{{template "dashboard" .}}
+      {{else if eq .View "sites"}}{{template "sites" .}}
+      {{else if eq .View "site"}}{{template "site" .}}
+      {{else if eq .View "backups"}}{{template "backups" .}}
+      {{else if eq .View "wordpress"}}{{template "wordpress" .}}
+      {{else if eq .View "files"}}{{template "files" .}}
+      {{else if eq .View "databases"}}{{template "databases" .}}
+      {{else if eq .View "php"}}{{template "php" .}}
+      {{else if eq .View "ssl"}}{{template "ssl" .}}
+      {{else if eq .View "services"}}{{template "services" .}}
+      {{else if eq .View "cron"}}{{template "cron" .}}
+      {{else if eq .View "account"}}{{template "account" .}}
+      {{else if eq .View "audit"}}{{template "audit" .}}
+      {{else if eq .View "attacks"}}{{template "attacks" .}}
+      {{else if eq .View "redis"}}{{template "redis" .}}
+      {{else if eq .View "firewall"}}{{template "firewall" .}}
+      {{else if eq .View "monitoring"}}{{template "monitoring" .}}
+      {{else if eq .View "performance"}}{{template "performance" .}}
+      {{else if eq .View "serverdoctor"}}{{template "serverdoctor" .}}
+      {{else if eq .View "alerts"}}{{template "alerts" .}}
+      {{else if eq .View "fileedit"}}{{template "fileedit" .}}
+      {{else if eq .View "siteadd"}}{{template "siteadd" .}}
+      {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
+      {{else if eq .View "secsetup"}}{{template "secsetup" .}}
+      {{else if eq .View "secupdates"}}{{template "secupdates" .}}
+      {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
+      {{else if eq .View "customers"}}{{template "customers" .}}
+      {{else if eq .View "c-home"}}{{template "c-home" .}}
+      {{else if eq .View "c-site"}}{{template "c-site" .}}
+      {{else if eq .View "c-siteadd"}}{{template "c-siteadd" .}}
+      {{else if eq .View "c-account"}}{{template "c-account" .}}
+      {{end}}
+    </div>
+  </main>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<!-- Cmd+K command palette -->
+<div class="modal-bg mid" id="hq-confirm"><div class="modal" role="alertdialog" aria-labelledby="hq-ct" aria-describedby="hq-cm">
+  <h3 id="hq-ct"></h3><p id="hq-cm"></p>
+  <div class="field" id="hq-ctype" hidden><label for="hq-cword">Type <b class="mono" id="hq-cname"></b> to confirm</label><input class="input mono" id="hq-cword" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+  <div class="modal-foot"><button type="button" class="btn" id="hq-cno">Cancel</button><button type="button" class="btn" id="hq-cyes"></button></div>
+</div></div>
+<div class="modal-bg mid" id="palette">
+  <div class="modal palette" role="dialog" aria-label="Quick search">
+    <input class="input palette-input" id="paletteInput" placeholder="Search websites and pages" aria-label="Search websites and pages" autocomplete="off">
+    <div class="palette-list" id="paletteList"></div>
+    <div class="palette-foot"><span><span class="kbd">↑↓</span> navigate</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>
+  </div>
+</div>
+<div id="palette-data" hidden>
+{{if .Nav.Domain}}{{range .Nav.Groups}}{{range .Items}}<a data-cat="{{$.Nav.Domain}}" href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}{{end}}
+{{if .Customer}}  <a data-cat="Pages" data-icon="key" href="/account">Password &amp; Login</a>
+{{else}}  <a data-cat="Pages" data-icon="layout" href="/">Home</a>
+  <a data-cat="Pages" data-icon="globe" href="/sites">Websites &amp; Domains</a>
+  <a data-cat="Pages" data-icon="plus" href="/sites/add">Add a website</a>
+  <a data-cat="Pages" data-icon="bar" href="/monitoring">Monitoring</a>
+  <a data-cat="Pages" data-icon="doctor" href="/server-doctor">Server Doctor (repairs the server)</a>
+  <a data-cat="Pages" data-icon="mail" href="/alerts">Alerts (email and Telegram)</a>
+  <a data-cat="Pages" data-icon="cpu" href="/performance">Performance (memory and tuning)</a>
+  <a data-cat="Pages" data-icon="folder" href="/files?path=/">File manager</a>
+  <a data-cat="Pages" data-icon="server" href="/services">Services</a>
+  <a data-cat="Pages" data-icon="clock" href="/cron">Scheduled Tasks</a>
+  <a data-cat="Pages" data-icon="cpu" href="/php">PHP versions</a>
+  <a data-cat="Pages" data-icon="activity" href="/redis">Redis cache</a>
+  <a data-cat="Pages" data-icon="database" href="/databases">Databases</a>
+  <a data-cat="Pages" data-icon="wordpress" href="/wordpress">WordPress</a>
+  <a data-cat="Pages" data-icon="shield" href="/ssl">SSL/TLS Certificates</a>
+  <a data-cat="Admin" data-icon="archive" href="/backup-storage">Backup storage (S3, R2, Google Drive, OneDrive)</a>
+  <a data-cat="Admin" data-icon="shield" href="/security-setup">Security setup, step by step</a>
+  <a data-cat="Admin" data-icon="info" href="/?news=1">What is new in hostQ</a>
+  <a data-cat="Admin" data-icon="shield" href="/security-updates">Security updates (Nginx / PHP CVEs)</a>
+  <a data-cat="Admin" data-icon="download" href="/updates">Updates (hostQ version)</a>
+  <a data-cat="Admin" data-icon="info" href="/support">Send a report, help and diagnostics</a>
+  <a data-cat="Admin" data-icon="shield" href="/firewall">Firewall</a>
+  <a data-cat="Admin" data-icon="users" href="/customers">Customers</a>
+  <a data-cat="Admin" data-icon="users" href="/account">Account &amp; Access</a>
+  <a data-cat="Admin" data-icon="activity" href="/audit">Activity Log</a>
+  <a data-cat="Admin" data-icon="logout" href="/logout">Sign out</a>
+{{end}}  {{range .PaletteSites}}<a data-cat="Websites" data-icon="globe" href="/site?domain={{.Domain}}">{{.Domain}}</a>{{end}}
+</div>
+
+<script src="{{asset "panel.js"}}"></script>
+
+{{end}}
+</body></html>
+{{end}}
+
+{{define "seg"}}<a class="seg-site{{if .Nav.Domain}} on{{end}}" href="{{if .Nav.Domain}}/site?domain={{.Nav.Domain}}{{else}}/sites{{end}}"{{if .Nav.Domain}} aria-current="true"{{end}}>{{icon "globe"}} Website</a><a class="{{if not .Nav.Domain}}on{{end}}" href="/"{{if not .Nav.Domain}} aria-current="true"{{end}}>{{icon "server"}} Admin</a>{{end}}
+
+{{define "switcher"}}{{if or .Nav.Switch (not .Customer)}}<details class="menu switch">
+  <summary>{{if .Nav.Domain}}{{range .Nav.Switch}}{{if .On}}{{template "favicon" .}}{{end}}{{end}}<span class="nm">{{.Nav.Domain}}</span>{{else}}{{icon "globe"}}<span class="nm">Choose a website</span>{{end}}{{icon "chevron"}}</summary>
+  <div class="menu-pop">{{if gt (len .Nav.Switch) 6}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".switch a[data-domain]"></div>{{end}}
+    <div class="switch-list">{{range .Nav.Switch}}<a href="{{.Href}}" data-domain="{{.Domain}}"{{if .On}} class="on" aria-current="true"{{end}}>{{template "favicon" .}}<span class="nm">{{.Domain}}</span>{{if not .Enabled}}<span class="state off">Off</span>{{else if .On}}{{icon "check"}}{{end}}</a>{{else}}<p class="muted">No websites yet.</p>{{end}}</div>
+    {{if not .Customer}}<hr><a href="/sites">{{icon "layout"}} All websites</a>{{end}}</div>
+</details>{{end}}{{end}}

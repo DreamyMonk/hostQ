@@ -226,11 +226,3 @@ func (a *App) webpTool(r *http.Request, site Site, customer bool, action string)
 	}
 	return toolResult{msg: "Smaller pictures are off, and the copies were deleted. Your originals were never changed."}, nil
 }
-
-const webpTemplates = `
-{{define "webpcard"}}{{$u := .Use}}<div class="card"><div class="sw-head"><h3>Smaller pictures (WebP)</h3>{{if $u.Fits}}{{template "switch" (dict "To" "/site-tool" "D" .D "N" "Smaller pictures" "On" $u.On "A" "pic-on" "B" "pic-off")}}{{end}}</div>
-  <p class="muted">Makes smaller copies of JPG and PNG pictures, so that pages load faster, above all on phones. Your originals stay as they are. New pictures follow within ten minutes.</p>
-  {{if $u.On}}{{if $u.Files}}<p>{{$u.Files}} pictures: {{$u.Before}} became {{$u.After}}, {{$u.Saved}}% less.{{if $u.Left}} {{$u.Left}} more are waiting.{{end}}</p>{{else}}<p>The numbers appear after the next round, within ten minutes.</p>{{end}}{{end}}
-  {{if .CF}}<p class="muted">Visitors who come through Cloudflare get the originals, because Cloudflare would mix up the two kinds.</p>{{end}}
-  {{if not $u.Fits}}<p class="muted">This works only for websites that run on Nginx, are in their usual folder and have no Nginx rules of their own for files.</p>{{end}}</div>{{end}}
-`

@@ -152,17 +152,3 @@ func (a *App) guardTool(r *http.Request, site Site, customer bool, action string
 	}
 	return res, err
 }
-
-const guardTemplates = `
-{{define "guardcard"}}{{$g := .Guard}}{{$d := .Site.Domain}}<div class="card"><h3>If somebody breaks in</h3>
-  {{if not $g.Own}}<p class="muted">These two need a user of its own for the website. {{if .Customer}}Ask your administrator to turn that on.{{else}}Turn that on below.{{end}}</p>
-  {{else}}<form method="post" action="/site-tool" data-busy="Working…" data-hint="Large websites take a minute."><input type="hidden" name="domain" value="{{$d}}">
-  <p><b>Lock code</b> <span class="badge{{if $g.Locked}} ok{{end}}">{{if $g.Locked}}{{icon "check"}} on{{else}}off{{end}}</span><br>
-    <span class="muted">The website can then only save uploads and stored pages. Somebody who breaks in through it cannot change WordPress, plugins or themes. Updates in hostQ, automatic updates and SFTP still work. Inside WordPress, plugins and themes cannot be installed or edited while it is on.</span></p>
-  {{if not $g.WP}}<p class="muted">Only a website with WordPress can be locked.</p>
-  {{else if $g.Locked}}<button class="btn" name="action" value="guard-unlock" data-confirm="Unlock the code of {{$d}}? WordPress can then change its own files again.">Unlock</button>
-  {{else}}<button class="btn primary" name="action" value="guard-lock" data-confirm="Lock the code of {{$d}}? Programs that this website is running are stopped, and SFTP connections have to sign in again.">{{icon "lock"}} Lock code</button>{{end}}
-  <hr class="sep"><p><b>Starting other programs</b> <span class="badge{{if $g.NoPrograms}} ok{{end}}">{{if $g.NoPrograms}}{{icon "check"}} blocked{{else}}allowed{{end}}</span><br>
-    <span class="muted">Hackers use this to go further. Few websites need it, for example some plugins for backups, videos or PDF files. Scheduled tasks and mail are not affected.</span></p>
-  {{if $g.NoPrograms}}<button class="btn" name="action" value="guard-programs-on">Allow</button>{{else}}<button class="btn primary" name="action" value="guard-programs-off">Block</button>{{end}}</form>{{end}}</div>{{end}}
-`

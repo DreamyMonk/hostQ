@@ -1,0 +1,34 @@
+{{define "php"}}
+<div class="page-head"><div><h1>PHP</h1><p>What customers may choose, and what new websites start with.</p></div><div class="actions"><a class="btn" href="/services">{{icon "download"}} Install or remove versions</a></div></div>
+{{if .Installed}}<form method="post" action="/php" class="pk-box" data-busy="Saving…">
+  <div class="pk-box-h">Versions</div>
+  <table><thead><tr><th>Version</th><th>Status</th><th>Websites</th><th>Customers may choose it</th><th>For new websites</th></tr></thead><tbody>
+    <tr><td colspan="4">Let hostQ choose <span class="muted">(now PHP {{.Auto}})</span></td><td><input type="radio" name="default" value="" aria-label="Let hostQ choose the version for new websites"{{if not .Default}} checked{{end}}></td></tr>
+    {{range $v := .Installed}}<tr><td><b>PHP {{$v}}</b></td><td>{{range $.PHP}}{{if eq .Version $v}}{{if eq .Status "active"}}<span class="state on">Running</span>{{else}}<span class="state">Starts when it is used</span>{{end}}{{end}}{{end}}</td><td>{{index $.Uses $v}}</td>
+      <td><label class="actions"><input type="checkbox" name="offer" value="{{$v}}"{{if not (index $.Hidden $v)}} checked{{end}}> Offer PHP {{$v}}</label></td>
+      <td><input type="radio" name="default" value="{{$v}}" aria-label="PHP {{$v}} for new websites"{{if eq $.Default $v}} checked{{end}}></td></tr>{{end}}</tbody></table>
+  <div class="pk-box-b"><button class="btn primary" name="action" value="versions">Save versions</button> <span class="muted" style="margin-left:8px">Websites that already use a version keep it. You can choose every version yourself.</span></div></form>
+
+<form method="post" action="/php" class="pk-box" id="ext" data-busy="Saving…" data-hint="New extensions are downloaded first." data-confirm="Save the extensions of PHP {{.ExtFor}}? An extension that you turn off stops working on every website that uses PHP {{.ExtFor}}.">
+  <input type="hidden" name="version" value="{{.ExtFor}}">
+  <div class="pk-box-h"><span>Extensions</span><div class="find" style="font-weight:400;font-size:14px">{{icon "search"}}<input class="input" type="search" placeholder="Find an extension" aria-label="Find an extension" data-find="#exts tr"></div></div>
+  <div class="pk-box-b" style="padding-bottom:0"><nav class="subtabs" style="padding-top:0" aria-label="PHP version">{{range .Installed}}<a href="/php?v={{.}}#ext"{{if eq . $.ExtFor}} class="active" aria-current="page"{{end}}>PHP {{.}}</a>{{end}}</nav>
+    <p class="muted" style="margin:0 0 12px">"Websites may choose" keeps an extension off until a website turns it on for itself. That needs a website with its own user.</p></div>
+  <table class="exts"><thead><tr><th>Extension</th><th>Every website</th><th>Websites may choose</th><th>Off</th></tr></thead><tbody id="exts">
+    {{range .Exts}}<tr><td><b class="mono">{{.Name}}</b>{{if not .Installed}} <span class="badge">not downloaded</span>{{end}}</td>
+      <td><input type="radio" name="ext_{{.Name}}" value="all" aria-label="{{.Name}} for every website"{{if eq .State "all"}} checked{{end}}></td>
+      <td>{{if .Zend}}<span class="muted" title="This one can only be on or off for all websites">not possible</span>{{else}}<input type="radio" name="ext_{{.Name}}" value="choose" aria-label="Websites may choose {{.Name}}"{{if eq .State "choose"}} checked{{end}}>{{end}}</td>
+      <td><input type="radio" name="ext_{{.Name}}" value="off" aria-label="{{.Name}} off"{{if eq .State "off"}} checked{{end}}></td></tr>{{end}}</tbody></table>
+  <div class="pk-box-b"><button class="btn primary" name="action" value="extensions">Save extensions of PHP {{.ExtFor}}</button></div></form>
+{{else}}<div class="card empty"><span class="eic">{{icon "php"}}</span><h3>No PHP version is installed</h3><p>Install one on the Services page.</p><a class="btn primary" href="/services">Open Services</a></div>{{end}}
+
+<div class="pk-box">
+  <div class="pk-box-h">Websites</div>
+  <table><thead><tr><th>Website</th><th>PHP version</th><th></th></tr></thead><tbody>
+    {{range .Sites}}{{$v := .PHPVersion}}<tr><td><a href="/site?domain={{.Domain}}&tab=php">{{.Domain}}</a></td>
+      <td colspan="2"><form method="post" action="/php" class="actions" data-busy="Switching…"><input type="hidden" name="domain" value="{{.Domain}}">
+        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (ne .Status "missing") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
+        <button class="btn">Switch version</button></form></td></tr>
+    {{else}}<tr><td class="muted" colspan="3">No websites yet.</td></tr>{{end}}</tbody></table>
+</div>
+{{end}}

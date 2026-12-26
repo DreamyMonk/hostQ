@@ -220,35 +220,3 @@ func (a *App) filterAll() (string, error) {
 	a.audit("filter.all", "success", fmt.Sprintf("%d websites", done))
 	return "The attack filter is on for every website.", nil
 }
-
-const attacksTemplates = `
-{{define "attacks"}}{{$a := .A}}
-<div class="page-head"><div><h1>Attacks</h1><p>What the attack filter refused on all websites in the last 24 hours.</p></div>
-  {{if and $a.Ready $a.Off}}<div class="actions"><form method="post" action="/attacks" data-busy="Turning on…" data-confirm="Turn on the attack filter for {{$a.Off}} website{{if gt $a.Off 1}}s{{end}}? You can turn it off again for each website."><button class="btn primary" name="action" value="filter-all">{{icon "shield"}} Turn on for all websites</button></form></div>{{end}}</div>
-{{if not $a.Ready}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>The web server here does not support the attack filter.</b></div></div>{{end}}
-{{range $a.Sites}}{{if .Wave.Token}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Domain}} has very many visitors.</b> New ones are checked since {{.Wave.Since.Local.Format "15:04"}}, at least until {{.Wave.Until.Format "15:04"}}. Stored pages stay open to everybody.</div><a class="btn" href="/site?domain={{.Domain}}&tab=nginx">Open</a></div>
-{{else if .Attacked}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{.Domain}} is being attacked.</b> The harmful requests are refused and the website stays online. Check that WordPress and its plugins are up to date.</div><a class="btn" href="/site?domain={{.Domain}}&tab=nginx">Open</a></div>{{end}}{{end}}
-
-<div class="card" style="padding:0"><div style="overflow-x:auto"><table>
-  <thead><tr><th>Website</th><th>Attack filter</th><th>Refused</th><th>Blocked now</th></tr></thead><tbody>
-  {{range $a.Sites}}<tr><td><a href="/site?domain={{.Domain}}&tab=nginx">{{.Domain}}</a>{{if .Suspended}} <span class="badge">suspended</span>{{end}}</td>
-    <td><span class="badge{{if .Wave.Token}} warn{{else if .Attacked}} bad{{else if .On}} ok{{end}}">{{if .Wave.Token}}visitors are checked{{else if .Attacked}}attacked{{else if .On}}on{{else}}off{{end}}</span></td>
-    <td>{{if or .On .Refused}}{{.Refused}}{{else}}<span class="muted">not watched</span>{{end}}</td><td>{{.Blocked}}</td></tr>
-  {{else}}<tr><td colspan="4" class="muted">No websites yet.</td></tr>{{end}}</tbody></table></div></div>
-{{if $a.Short}}<p class="muted">The log is very long, so only its newest part is counted. There were more.</p>{{end}}
-
-{{if $a.Top}}<div class="card"><h3>What it was</h3><div style="overflow-x:auto"><table><tbody>{{range $a.Top}}<tr><td>{{.Name}}</td><td class="right-col">{{.Count}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
-
-<div class="card"><h3>Blocked now</h3>
-  {{if $a.Blocks}}<div style="overflow-x:auto"><table><thead><tr><th>Address</th><th>Website</th><th>Why</th><th>Until</th><th></th></tr></thead><tbody>
-  {{range $a.Blocks}}<tr><td class="mono">{{.Show}}</td><td>{{.Site}}</td><td>{{.What}}</td><td style="white-space:nowrap">{{.Until.Format "2 Jan, 15:04"}}</td><td class="right-col"><form method="post" action="/attacks"><input type="hidden" name="domain" value="{{.Site}}"><input type="hidden" name="addr" value="{{.Addr}}"><button class="btn mini" name="action" value="unblock">Unblock</button></form></td></tr>{{end}}</tbody></table></div>
-  {{if gt $a.Blocked (len $a.Blocks)}}<p class="muted">{{$a.Blocked}} addresses are blocked. These are the ones that stay longest.</p>{{end}}
-  {{else}}<p class="muted">Nobody.</p>{{end}}</div>
-
-<div class="card"><h3>Refused last</h3>
-  {{if $a.Hits}}<div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Website</th><th>Address</th><th>What it was</th><th>Request</th></tr></thead><tbody>
-  {{range $a.Hits}}<tr><td style="white-space:nowrap">{{.When}}</td><td>{{.Site}}</td><td class="mono">{{.IP}}</td><td>{{.Means}}</td><td class="mono" style="overflow-wrap:anywhere">{{.What}}</td></tr>{{end}}</tbody></table></div>
-  {{else}}<p class="muted">Nothing in the last 24 hours.</p>{{end}}</div>
-<p class="muted">It is a basic protection. It does not replace updates, and very large attacks need Cloudflare or your hosting company.</p>
-{{end}}
-`

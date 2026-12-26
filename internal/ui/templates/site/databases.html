@@ -1,0 +1,23 @@
+{{define "t-cdb"}}{{$d := .Site.Domain}}
+{{if .Created}}{{template "secret" (dict "Title" "Database made" "DB" .Created "User" .User "Pass" .Password)}}{{end}}
+{{if .DBUser}}{{template "secret" (dict "Title" "New database password" "User" .DBUser "Pass" .DBPass)}}{{end}}
+{{if not .PMA}}<p class="muted">phpMyAdmin is not installed on this server. Ask your administrator to enable it.</p>{{end}}
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-cdb">{{icon "plus"}} Add database</button><span class="muted">{{len .Databases}} of {{.MaxDBs}} used. The server name for your website's settings is localhost.</span></div>
+{{range .Databases}}{{$db := .Name}}<div class="card"><div class="db-head"><div class="db-title">{{icon "database"}} <span class="mono">{{.Name}}</span></div>
+    <form method="post" action="/site-tool" data-confirm="Delete the database {{.Name}}? Everything in it is lost."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="db" value="{{.Name}}"><button class="btn mini danger" name="action" value="db-delete">{{icon "trash"}} Delete</button></form></div>
+  {{if .Users}}<table style="margin-top:8px"><tbody>{{range .Users}}<tr><td class="mono">{{.Login}}</td><td class="right-col"><div class="actions" style="justify-content:flex-end">
+    {{if $.PMA}}<a class="btn mini" href="/pma-login?domain={{$d}}&db={{$db}}&user={{.Login}}" target="_blank" rel="noopener">{{icon "phpmyadmin"}} Open in phpMyAdmin</a>{{end}}
+    <form method="post" action="/site-tool" data-confirm="Set a new password for {{.Login}}? Your website cannot reach the database until you put the new password in its settings."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="user" value="{{.Login}}"><button class="btn mini" name="action" value="db-password">{{icon "key"}} New password</button></form></div></td></tr>{{end}}</tbody></table>
+  {{else}}<p class="muted">This database has no user.</p>{{end}}</div>
+{{else}}<div class="card empty"><span class="eic">{{icon "database"}}</span><h3>No databases yet</h3><p>WordPress gets one by itself. Add one here for another app.</p></div>{{end}}
+<div class="modal-bg" id="m-cdb"><div class="modal"><h3>Add database</h3><p class="muted">With a user and a password, shown once.</p>
+  <form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}"><div class="field"><label for="cd-n">Name</label><div class="actions" style="flex-wrap:nowrap"><span class="mono muted">{{.DBPrefix}}_</span><input class="input mono" id="cd-n" name="name" placeholder="shop" pattern="[A-Za-z0-9_]{1,24}" title="Letters, numbers and underscores" required></div></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-cdb">Cancel</button><button class="btn primary" name="action" value="db-create">Add database</button></div></form></div></div>
+{{end}}
+
+{{define "grantmodal"}}{{if .DBLogins}}<div class="modal-bg" id="m-grant"><div class="modal"><h3>Give access to <span class="mono" id="gr-name"></span></h3>
+  <p class="muted">The user can then read and change everything in this database. The access it already has stays.</p>
+  <form method="post" action="/databases">{{with .Site}}{{if $.Tab}}<input type="hidden" name="site" value="{{$.Site.Domain}}">{{end}}{{end}}<input type="hidden" name="target" id="gr-db">
+    <div class="field"><label for="gr-user">Database user</label><select class="input mono" id="gr-user" name="user">{{range .DBLogins}}<option>{{.}}</option>{{end}}</select></div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-grant">Cancel</button><button class="btn primary" name="action" value="user-grant">Give access</button></div></form></div></div>
+<script data-keep>function openGrant(db){ document.getElementById('gr-name').textContent=db; document.getElementById('gr-db').value=db; openModal('m-grant'); }</script>{{end}}{{end}}

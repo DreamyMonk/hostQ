@@ -1,0 +1,36 @@
+{{define "wordpress"}}
+<div class="page-head"><div><h1>WordPress</h1></div></div>
+{{if .Output}}<pre class="mono">{{.Output}}</pre>{{end}}
+
+<div class="pk-toolbar"><button class="btn primary" type="button" data-click="openModal" data-arg="m-wp">{{icon "plus"}} Install WordPress</button></div>
+<div class="modal-bg{{if .Site}} show{{end}}" id="m-wp"><div class="modal"><h3>Install WordPress</h3><p class="muted">hostQ creates the database and downloads WordPress for you.</p>
+  <form method="post"><input type="hidden" name="action" value="install">
+    <div class="row">
+      <div class="field"><label>Domain</label><input class="input" name="domain" placeholder="example.com" value="{{.Site}}" required></div>
+      <div class="field"><label>Site title</label><input class="input" name="title" required></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Admin username</label><input class="input" name="admin_user" required></div>
+      <div class="field"><label>Admin password</label><input class="input" name="admin_pass" type="text" required></div>
+      <div class="field"><label>Admin email</label><input class="input" name="admin_email" type="email" required></div>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-wp">Cancel</button><button class="btn primary">Install WordPress</button></div>
+  </form>
+</div></div>
+<div class="card" style="padding:0">
+  <table>
+    <thead><tr><th>Website</th><th>Folder</th><th>Version</th><th>Address</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {{range .Installs}}<tr>
+        <td><strong>{{.Domain}}</strong></td>
+        <td class="mono muted">{{.Path}}</td>
+        <td>{{if .Version}}<span class="badge info">{{.Version}}</span>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="mono muted">{{.SiteURL}}</td>
+        <td><span class="badge ok">{{icon "check"}} {{.Status}}</span></td>
+        <td class="right-col"><a class="btn mini primary" href="/site?domain={{.Domain}}&tab=wordpress">{{icon "settings"}} Manage</a></td>
+      </tr>
+      {{else}}<tr><td colspan="6" class="muted">No website uses WordPress yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

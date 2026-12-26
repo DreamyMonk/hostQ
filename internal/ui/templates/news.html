@@ -1,0 +1,23 @@
+{{/* What's new, and Security setup. The texts of the slides are in internal/panel/slides.go. */}}
+{{define "slidefoot"}}<div class="sl-foot"><div class="sl-dots"></div><button type="button" class="btn" data-sl="back">Back</button><button type="button" class="btn primary" data-sl="next">Next</button></div>{{end}}
+
+{{define "news"}}<div class="modal-bg mid show" id="news"><div class="modal news" role="dialog" aria-label="What is new in hostQ"><div class="brand sl-logo">{{template "logo" .}}</div><div data-slides="0">
+  <div class="sl-track">{{range .News}}<section class="slide"><div class="sl-art">{{tico .Icon}}</div><div class="sl-body">
+    <h3>{{.Title}}</h3><p class="muted">{{.Text}}</p>
+    <ul>{{range .Points}}<li>{{.}}</li>{{end}}</ul>
+    <p><a href="{{.Href}}">{{.Button}}</a></p></div></section>{{end}}</div>
+  {{template "slidefoot"}}</div></div></div>{{end}}
+
+{{define "secsetup"}}
+<div class="page-head"><div><h1>Security setup</h1><p>{{if eq .Done .Needed}}All {{.Needed}} steps are done.{{else}}{{.Done}} of {{.Needed}} steps are done.{{end}} Nothing changes until you do it yourself.</p></div></div>
+<div class="card sl-page" data-slides="{{.First}}">
+  <ol class="sl-rail">{{range $i, $s := .Steps}}<li{{if .Done}} class="done"{{end}}><button type="button" data-go><i>{{if .Done}}{{icon "check"}}{{else}}{{add $i 1}}{{end}}</i><span>{{.Name}}</span>{{if .Optional}}<small>Optional</small>{{end}}</button></li>{{end}}</ol>
+  <div class="sl-main"><div class="sl-track">{{range .Steps}}<section class="slide"><div class="sl-art">{{tico .Icon}}</div><div class="sl-body">
+    <h3>{{.Name}}</h3><p>{{.Why}}</p>
+    <p class="sl-state"><span class="{{if .Done}}ok{{else if .Optional}}muted{{else}}warn{{end}}">{{if .Done}}{{icon "check"}}{{else}}{{icon "info"}}{{end}}</span><span>{{.State}}</span></p>
+    {{if .Links}}<div class="sl-links">{{range .Links}}<a href="{{.Href}}">{{.Name}}</a>{{end}}</div>{{end}}
+    {{if .Href}}<p><a class="btn{{if not .Done}} primary{{end}}" href="{{.Href}}">{{if .Done}}Look at it{{else}}{{.Button}}{{end}}</a></p>{{end}}</div></section>{{end}}</div>
+  {{template "slidefoot"}}</div>
+</div>
+<p class="muted">No list makes a server unbreakable. Keep WordPress and its plugins up to date, and use a password that you use nowhere else.</p>
+{{end}}

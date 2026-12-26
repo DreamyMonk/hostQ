@@ -1,0 +1,17 @@
+{{/* Everything that was done in the panel. */}}
+{{define "audit"}}
+<div class="page-head"><div><h1>Activity Log</h1><p>The last 200 things done in this panel, newest first.</p></div>
+  {{if gt (len .Entries) 8}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find in the log" aria-label="Find in the log" data-find="#log tr"></div>{{end}}</div>
+<div class="card" style="padding:0">
+  <table>
+    <thead><tr><th>When</th><th>What</th><th>About</th></tr></thead>
+    <tbody id="log">
+      {{range .Entries}}<tr>
+        <td class="muted" style="white-space:nowrap">{{.When}}</td>
+        <td><span class="act{{if .Bad}} bad{{else if ne .Status "success"}} busy{{end}}" title="{{.Code}}">{{.Text}}</span></td>
+        <td class="muted" style="overflow-wrap:anywhere">{{.About}}</td>
+      </tr>{{else}}<tr><td colspan="3" class="muted">Nothing has happened yet.</td></tr>{{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}
