@@ -202,8 +202,8 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 	ssl6 := a.sslOverIPv6(names...)
 	if host := a.loadPanelHostState().Hostname; host != "" {
 		if old, err := os.ReadFile(panelVhostPath); err == nil {
-			undo = append(undo, func() { _ = writeFileAtomic(panelVhostPath, old, 0644) })
-			if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(host, a.certExists(host), ssl6)), 0644); err != nil {
+			undo = append(undo, func() { _ = writeFileAtomic(panelVhostPath, old, confMode) })
+			if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(host, a.certExists(host), ssl6)), confMode); err != nil {
 				return fail(err)
 			}
 		}

@@ -352,7 +352,7 @@ func main() {
 	if notify != "" {
 		go sayAlive(notify, ownAddress(app.cfg.Addr), aliveEvery)
 	}
-	log.Fatal(app.serveSplit(gzipMiddleware(securityHeaders(ownFormsOnly(catchCrashes(mux))))))
+	log.Fatal(app.serveSplit(app.checkProxy(gzipMiddleware(securityHeaders(app.ownNameOnly(ownFormsOnly(catchCrashes(mux))))))))
 }
 
 func env(key, fallback string) string {

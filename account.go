@@ -77,11 +77,12 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header %s %s;
         proxy_read_timeout 600s;
         proxy_send_timeout 600s;
         proxy_buffering off;
     }
-`, port)
+`, port, proxyHeader, a.proxyProof())
 
 	var content string
 	if hasSSL {
@@ -121,7 +122,7 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	}
 	old, readErr := os.ReadFile(panelVhostPath)
 	linked := pathTaken(panelVhostLink)
-	if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(hostname, ssl, a.sslOverIPv6(filepath.Base(panelVhostPath)))), 0644); err != nil {
+	if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(hostname, ssl, a.sslOverIPv6(filepath.Base(panelVhostPath)))), confMode); err != nil {
 		return err
 	}
 	var err error
@@ -133,7 +134,7 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	}
 	if err != nil {
 		if readErr == nil {
-			_ = writeFileAtomic(panelVhostPath, old, 0644)
+			_ = writeFileAtomic(panelVhostPath, old, confMode)
 		} else {
 			_ = os.Remove(panelVhostPath)
 		}
@@ -144,12 +145,13 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	return err
 }
 
-// refreshPanelVhost rewrites the panel's vhost of releases before v0.20.0,
-// which gave phpMyAdmin the session cookie.
+// refreshPanelVhost rewrites the panel's vhost of older releases: before v0.20.0
+// it gave phpMyAdmin the session cookie, and before v0.23.0 it had no proof for
+// checkProxy.
 func (a *App) refreshPanelVhost() {
 	s := a.loadPanelHostState()
 	conf, err := os.ReadFile(panelVhostPath)
-	if err != nil || s.Hostname == "" || !strings.Contains(string(conf), "hostq-pma.conf") {
+	if err != nil || s.Hostname == "" || strings.Contains(string(conf), a.proxyProof()) && !strings.Contains(string(conf), "hostq-pma.conf") {
 		return
 	}
 	a.withConfigLock(func() { err = a.applyPanelVhost(s.Hostname, a.certExists(s.Hostname)) })

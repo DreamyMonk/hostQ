@@ -124,7 +124,7 @@ func (f *front) plain(w http.ResponseWriter, r *http.Request, form url.Values) {
 		return
 	}
 	out.Host = r.Host
-	for _, h := range []string{"Accept-Encoding", "If-None-Match", "Origin", "Referer", "Sec-Fetch-Site", "X-Real-Ip", "X-Forwarded-Proto", "Cf-Connecting-Ip"} {
+	for _, h := range []string{"Accept-Encoding", "If-None-Match", "Origin", "Referer", "Sec-Fetch-Site", "X-Real-Ip", "X-Forwarded-Proto", "Cf-Connecting-Ip", proxyHeader} {
 		if v := r.Header.Get(h); v != "" && len(v) < 512 {
 			out.Header.Set(h, v)
 		}

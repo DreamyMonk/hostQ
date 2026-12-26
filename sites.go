@@ -809,7 +809,7 @@ func firstMatch(text, expr string) string {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "8"
+const siteConfigVersion = "9"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -1020,7 +1020,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if backend == "apache" || !ownDotRuleRe.MatchString(extra) {
 		dotRule = "    location ~ /\\.(?!well-known(?:/|$)) { deny all; }\n"
 	}
-	accessLog := limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
+	accessLog := a.keepSession() + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	accessLog += dotRule
 	web := a.loadWebRules(domain)
 	accessLog += guardRules(m, web, extra+own)

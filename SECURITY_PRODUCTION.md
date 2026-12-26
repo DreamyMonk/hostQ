@@ -16,6 +16,7 @@ the main points of this page on your server and shows which ones are left.
 - Check that you reached your own server by comparing the certificate's fingerprint with `sudo hostq fingerprint`.
 - Give the panel a hostname with a Let's Encrypt certificate on **Account & Access**, then close or restrict `8090`.
 - Under that hostname, Nginx passes the panel's traffic to `127.0.0.1:8090`. Only connections from the server itself, such as this one or an SSH tunnel, may use plain HTTP there.
+- Open the panel by its own hostname or the server's IP address, never by the name of a website. Browsers send cookies to every port of a name, so a website would get your session. hostQ refuses to work there, and Nginx keeps the panel's cookie away from the websites. Websites made by older releases get that rule with **Refresh all websites**, or `sudo hostq rebuild`.
 - Use Cloudflare SSL mode **Full** or **Full strict** after origin SSL is installed.
 
 ## Accounts And Sessions
@@ -25,7 +26,7 @@ the main points of this page on your server and shows which ones are left.
 - The panel uses signed, HTTP-only, same-site cookies. The signing key is random per server and stored in `/etc/hostq/session.key`. Delete that file and restart `hostq-panel` to sign everyone out.
 - **Releases before v0.15.0 signed cookies with a public default key, which let anyone forge an admin login.** Update any older server right away.
 - Change the generated password after first login. Changing it signs out every other session.
-- After 10 wrong passwords, an address has to wait 15 minutes. Failed logins are in the activity log with their address.
+- After 10 wrong passwords, an address has to wait 15 minutes. Failed logins are in the activity log with their address. If you put a proxy of your own in front of the panel, everybody who comes through it shares these 10 tries: hostQ believes only its own Nginx about who a visitor is.
 - Turn on **Two-step login** on Account & Access. If the phone is lost, `sudo hostq 2fa-off` turns it off. Customers have a password only.
 - Limit who can open the admin panel with **Account > Admin IP allowlist** where you can. It covers every administrator page.
 - The panel accepts forms only from its own pages. A website on the same domain or server cannot send one in your name.

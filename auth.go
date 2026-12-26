@@ -275,8 +275,8 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	username := r.FormValue("username")
 	password := r.FormValue("password")
-	ip := clientIP(r)
-	if wait := logins.try(ip, time.Now()); wait > 0 {
+	count, ip := loginFrom(r)
+	if wait := logins.try(count, time.Now()); wait > 0 {
 		a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(loginTries)+" tries: "+ip)
 		w.WriteHeader(http.StatusTooManyRequests)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": fmt.Sprintf("Too many tries. Wait %d minutes, then try again.", int(wait.Minutes())+1), "Username": username, "Host": r.Host})
@@ -313,7 +313,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Host": r.Host})
 		return
 	}
-	a.finishLogin(w, r, session, who, ip)
+	a.finishLogin(w, r, session, who)
 }
 
 // loginSecondStep checks the code of the authenticator app. The number of tries
@@ -330,11 +330,12 @@ func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *A
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: stepCookieName, Path: "/login", MaxAge: -1})
-	a.finishLogin(w, r, a.sessionCookie(account.Username), account.Username+" from "+ip, ip)
+	a.finishLogin(w, r, a.sessionCookie(account.Username), account.Username+" from "+ip)
 }
 
-func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, session *http.Cookie, who, ip string) {
-	logins.succeeded(ip)
+func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, session *http.Cookie, who string) {
+	count, _ := loginFrom(r)
+	logins.succeeded(count)
 	session.Secure = isHTTPS(r)
 	http.SetCookie(w, session)
 	a.audit("auth.login", "success", who)
