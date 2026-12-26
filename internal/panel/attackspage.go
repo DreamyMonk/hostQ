@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The page Attacks: what the attack filter does on all websites together.
@@ -78,7 +80,7 @@ func eachHit(max int64, use func(filterHit)) (short bool) {
 }
 
 func (a *App) attacksView(now time.Time) AttacksView {
-	v := AttacksView{Ready: fileExists(filterPath)}
+	v := AttacksView{Ready: system.FileExists(filterPath)}
 	s := a.loadFilter()
 	refused, kinds, blocked := map[string]int{}, map[string]int{}, map[string]int{}
 	v.Short = eachHit(attacksRead, func(h filterHit) {
@@ -89,7 +91,7 @@ func (a *App) attacksView(now time.Time) AttacksView {
 		refused[h.Site]++
 		kinds[h.Kind]++
 		v.Refused++
-		h.When, h.What = t.Local().Format("2 Jan, 15:04"), tailCut(h.What, 160)
+		h.When, h.What = t.Local().Format("2 Jan, 15:04"), system.Shorten(h.What, 160)
 		if v.Hits = append(v.Hits, h); len(v.Hits) > 2*attacksList {
 			v.Hits = append([]filterHit{}, v.Hits[len(v.Hits)-attacksList:]...)
 		}
@@ -182,7 +184,7 @@ func statusOf(err error) string {
 // filterAll turns the filter on for every website that does not have it. One
 // whose settings Nginx does not accept stays as it was.
 func (a *App) filterAll() (string, error) {
-	if !fileExists(filterPath) {
+	if !system.FileExists(filterPath) {
 		return "", fmt.Errorf("the web server of this server does not support the attack filter")
 	}
 	done, failed := 0, []string{}

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Server Doctor looks after the server itself, as Site Doctor does for one
@@ -91,7 +93,7 @@ func (a *App) saveHeal(change func(*healState)) error {
 		s.List = s.List[:healKeep]
 	}
 	data, _ := json.MarshalIndent(s, "", " ")
-	return writeFileAtomic(a.healPath(), data, 0600)
+	return system.WriteFileAtomic(a.healPath(), data, 0600)
 }
 
 // ---- Services ----------------------------------------------------------------
@@ -193,7 +195,7 @@ func (a *App) repair(what, title string, now time.Time, fn func() (note string, 
 	r := Repair{When: now, What: title, OK: err == nil, Note: note}
 	if err != nil {
 		healing.tried[what] = append(healing.tried[what], now)
-		r.Note = strings.TrimSpace(note + " " + tailCut(secretRe.ReplaceAllString(err.Error(), "${1}[hidden]"), 400))
+		r.Note = strings.TrimSpace(note + " " + system.Shorten(secretRe.ReplaceAllString(err.Error(), "${1}[hidden]"), 400))
 		if n := len(healing.tried[what]); n == healTries {
 			r.Note += fmt.Sprintf(" This was attempt %d, so it now waits up to an hour.", n)
 		}
@@ -261,7 +263,7 @@ func nginxStartsAgain(mode string) {
 	} else if !wanted {
 		err = os.Remove(path)
 	} else if err = os.MkdirAll(filepath.Dir(path), 0755); err == nil {
-		err = writeFileAtomic(path, []byte(nginxAgain), 0644)
+		err = system.WriteFileAtomic(path, []byte(nginxAgain), 0644)
 	}
 	if err == nil {
 		_, err = tuneRun("systemctl", "daemon-reload")
@@ -278,7 +280,7 @@ var nginxFileRe = regexp.MustCompile(`in ((?:[A-Za-z]:)?/[^\s:]+):\d+`)
 // brokenSite finds the website whose settings Nginx complains about.
 func (a *App) brokenSite(test string) (domain string) {
 	for _, m := range nginxFileRe.FindAllStringSubmatch(test, -1) {
-		if name := filepath.Base(m[1]); domainRe.MatchString(name) && fileExists(filepath.Join(a.cfg.NginxSitesDir, name)) &&
+		if name := filepath.Base(m[1]); domainRe.MatchString(name) && system.FileExists(filepath.Join(a.cfg.NginxSitesDir, name)) &&
 			(strings.HasPrefix(m[1], filepath.ToSlash(a.cfg.NginxSitesDir)+"/") || strings.HasPrefix(m[1], filepath.ToSlash(filepath.Dir(a.enabledLinkPath("x")))+"/")) {
 			return name
 		}
@@ -313,7 +315,7 @@ func (a *App) healNginxConfig() (note string, err error) {
 			if e := os.MkdirAll(filepath.Dir(keep), 0700); e != nil {
 				return
 			}
-			if e := writeFileAtomic(keep, now, 0600); e != nil {
+			if e := system.WriteFileAtomic(keep, now, 0600); e != nil {
 				return
 			}
 			before := err
@@ -321,7 +323,7 @@ func (a *App) healNginxConfig() (note string, err error) {
 				return
 			}
 			if _, e := tuneRun("nginx", "-t"); e != nil && a.brokenSite(e.Error()) == domain {
-				_ = writeFileAtomic(live, now, confMode) // the old one is no better
+				_ = system.WriteFileAtomic(live, now, confMode) // the old one is no better
 				err = before
 				return
 			}
@@ -362,7 +364,7 @@ func (f needFolder) missing() bool {
 
 func rightsOpen(m os.FileMode) bool { return m.Perm() == 0777 && m&os.ModeSticky != 0 }
 
-func nginxHere() bool { return fileExists(onServer("/etc/nginx/nginx.conf")) }
+func nginxHere() bool { return system.FileExists(onServer("/etc/nginx/nginx.conf")) }
 
 func (f needFolder) put() error {
 	if err := os.MkdirAll(onServer(f.path), 0755); err != nil {
@@ -416,7 +418,7 @@ func (a *App) lostSockets(units map[string]unitState) map[string][]string {
 		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || a.siteBackend(m.Domain) == "apache" || units["php"+m.PHPVersion+"-fpm"].Active != "active" {
 			continue
 		}
-		if !pathTaken(onServer(phpSocket(m.PHPVersion, m.User))) {
+		if !system.PathTaken(onServer(phpSocket(m.PHPVersion, m.User))) {
 			lost[m.PHPVersion] = append(lost[m.PHPVersion], m.Domain)
 		}
 	}
@@ -435,12 +437,12 @@ func (a *App) healSockets(version string, domains []string) (note string, err er
 			}
 		}
 		for _, d := range domains {
-			if m, ok := a.loadSiteMeta(d); ok && !pathTaken(onServer(phpSocket(version, m.User))) {
+			if m, ok := a.loadSiteMeta(d); ok && !system.PathTaken(onServer(phpSocket(version, m.User))) {
 				unit := "php" + version + "-fpm"
 				if err = testServiceConfig(unit); err == nil {
 					err = a.startUnit(unit)
 				}
-				if err == nil && !pathTaken(onServer(phpSocket(version, m.User))) {
+				if err == nil && !system.PathTaken(onServer(phpSocket(version, m.User))) {
 					err = fmt.Errorf("PHP started, but %s still cannot reach it", d)
 				}
 				return
@@ -666,7 +668,7 @@ func (a *App) checkAnswers(r *DoctorReport, units map[string]unitState, may perm
 		healing.db = time.Time{}
 	} else if tooLong(&healing.db, now) {
 		// It may be in the middle of long work, and a restart would undo that.
-		add(DoctorCheck{Level: "bad", Title: "The database is running but does not answer", Text: "It may be working on something large. If this does not end, restart it.", Detail: tailCut(err.Error(), 400),
+		add(DoctorCheck{Level: "bad", Title: "The database is running but does not answer", Text: "It may be working on something large. If this does not end, restart it.", Detail: system.Shorten(err.Error(), 400),
 			Tell: "mariadb answers", Fixes: []DoctorFix{{Action: "start", Value: "mariadb", Label: "Restart the database", Confirm: "Restart the database? Websites cannot use it for some seconds, and work that is still running is undone."}}})
 	}
 }
@@ -677,7 +679,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 	good := func(title string) { add(DoctorCheck{Level: "ok", Title: title}) }
 	if units["nginx"].Active == "active" {
 		if _, err := tuneRun("nginx", "-t"); err != nil {
-			c := DoctorCheck{Level: "bad", Title: "The settings of Nginx have a mistake", Text: "Websites stay online with the old settings. After a restart of the server they would be offline.", Tell: "nginx settings", Detail: tailCut(err.Error(), 600)}
+			c := DoctorCheck{Level: "bad", Title: "The settings of Nginx have a mistake", Text: "Websites stay online with the old settings. After a restart of the server they would be offline.", Tell: "nginx settings", Detail: system.Shorten(err.Error(), 600)}
 			if a.brokenSite(err.Error()) != "" {
 				c.Fixes = []DoctorFix{{Action: "nginx", Label: "Use the last working settings", Primary: true, Confirm: "Put back the last settings that worked? Yours are kept in a file, and you see its name afterwards."}}
 			}
@@ -708,7 +710,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 		good("Swap is there for short peaks")
 	}
 	if out, err := tuneRun("dpkg", "--audit"); err == nil && out != "" && !dpkgBusy() {
-		add(DoctorCheck{Level: "warn", Title: "An installation stopped halfway", Text: "Security updates do not work until it is finished.", Detail: tailCut(out, 600),
+		add(DoctorCheck{Level: "warn", Title: "An installation stopped halfway", Text: "Security updates do not work until it is finished.", Detail: system.Shorten(out, 600),
 			Fixes: []DoctorFix{{Action: "dpkg", Label: "Finish it", Primary: true, Confirm: "Finish the installation that stopped? This can restart services for some seconds."}}})
 	}
 	if out, err := tuneRun("timedatectl", "show"); err == nil && strings.Contains(out, "NTPSynchronized=no") && strings.Contains(out, "CanNTP=yes") && strings.Contains(out, "NTP=no\n") {
@@ -716,7 +718,7 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 	}
 	if out, err := tuneRun("journalctl", "-k", "--since", "-24h", "--no-pager", "-o", "cat", "-g", "Out of memory: Killed process", "-n", "20"); err == nil {
 		if n := strings.Count(out, "Killed process"); n > 0 {
-			add(DoctorCheck{Level: "warn", Title: "The memory ran out in the last 24 hours", Text: "The system had to end programs. Tuning divides the memory better; if it happens often, the server is too small.", Tell: "memory", Detail: tailCut(out, 600), Fixes: []DoctorFix{{Link: "/performance", Label: "Open Performance"}}})
+			add(DoctorCheck{Level: "warn", Title: "The memory ran out in the last 24 hours", Text: "The system had to end programs. Tuning divides the memory better; if it happens often, the server is too small.", Tell: "memory", Detail: system.Shorten(out, 600), Fixes: []DoctorFix{{Link: "/performance", Label: "Open Performance"}}})
 		}
 	}
 }

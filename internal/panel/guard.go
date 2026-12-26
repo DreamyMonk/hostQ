@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Protections against the usual ways into a website. They cost no measurable
@@ -42,16 +44,16 @@ func ensureLoginLimit() {
 // accept it, the old one comes back.
 func ensureNginxPart(path, text string) error {
 	old, err := os.ReadFile(path)
-	if err == nil && string(old) == text || !fileExists(filepath.Dir(path)) {
+	if err == nil && string(old) == text || !system.FileExists(filepath.Dir(path)) {
 		return nil
 	}
 	had := err == nil
-	if err := writeFileAtomic(path, []byte(text), 0644); err != nil {
+	if err := system.WriteFileAtomic(path, []byte(text), 0644); err != nil {
 		return err
 	}
 	if err := testAndReloadNginx(); err != nil {
 		if had {
-			_ = writeFileAtomic(path, old, 0644)
+			_ = system.WriteFileAtomic(path, old, 0644)
 		} else {
 			_ = os.Remove(path)
 		}
@@ -76,7 +78,7 @@ func guardRules(m SiteMeta, web WebRules, extra string) string {
 		}
 		rules += "    location ~* \"" + start + `).*\.(?:php[0-9]?|phtml|phar)(?:/|$)" { deny all; }` + "\n"
 	}
-	if !web.FreeLogins && fileExists(loginLimitPath) && !strings.Contains(extra, "limit_req_status") {
+	if !web.FreeLogins && system.FileExists(loginLimitPath) && !strings.Contains(extra, "limit_req_status") {
 		rules += loginRules
 	}
 	return rules

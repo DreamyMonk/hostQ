@@ -13,6 +13,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +31,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 			offline++
 		}
 	}
-	if ips := publicIPs(); len(ips) > 0 {
+	if ips := certs.PublicIPs(); len(ips) > 0 {
 		ip = ips[0]
 	}
 	osName, _ := os.ReadFile("/etc/os-release")
@@ -295,7 +298,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["LaravelOnSite"], data["Blank"] = siteLaravel, siteIsBlank(site.Root)
 		health := a.siteHealth(site)
 		data["Health"], data["Summary"] = health, a.summary(site, health)
-		if ips := publicIPs(); len(ips) > 0 {
+		if ips := certs.PublicIPs(); len(ips) > 0 {
 			data["IP"] = ips[0]
 		}
 		if names, err := databaseNames(); err == nil {
@@ -329,7 +332,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		}
 	case "ssl":
 		data["Certificates"] = a.listCertificates()
-		data["SSLResult"] = sslResultFor(site.Domain)
+		data["SSLResult"] = certs.ResultFor(site.Domain)
 		data["NeedEmail"] = !letsEncryptAccount()
 	case "php":
 		data["PHP"] = a.listPHP()
@@ -512,20 +515,12 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 // testAndReloadNginx reloads Nginx only if the whole config is valid.
 func testAndReloadNginx() error {
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	if out, err := exec.Command("systemctl", "reload", "nginx").CombinedOutput(); err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	return nil
-}
-
-// commandError prefers what a command printed over its bare exit status.
-func commandError(out []byte, err error) error {
-	if s := strings.TrimSpace(tail(string(out), 400)); s != "" {
-		return errors.New(s)
-	}
-	return err
 }
 
 // extraNginxPath is where per-site custom Nginx directives are persisted.
@@ -560,7 +555,7 @@ func (a *App) saveExtraNginx(domain, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	return writeFileAtomic(p, []byte(cleaned), 0644)
+	return system.WriteFileAtomic(p, []byte(cleaned), 0644)
 }
 
 // sanitizeExtraNginx makes a user-pasted snippet safe to include inside a
@@ -764,15 +759,15 @@ func (a *App) listSites() []Site {
 		if !strings.Contains(text, "hostQ managed") {
 			continue
 		}
-		domain := firstMatch(text, `hostQ managed - ([^\n]+)`)
-		root := firstMatch(text, `root\s+([^;]+);`)
-		phpVersion := firstMatch(text, `php(\d\.\d)-fpm`)
+		domain := system.FirstMatch(text, `hostQ managed - ([^\n]+)`)
+		root := system.FirstMatch(text, `root\s+([^;]+);`)
+		phpVersion := system.FirstMatch(text, `php(\d\.\d)-fpm`)
 		if phpVersion == "" {
 			// Apache-backed vhosts proxy to Apache instead of php-fpm, so the
 			// socket line is absent — fall back to the header comment.
-			phpVersion = firstMatch(text, `hostQ php: (\d\.\d)`)
+			phpVersion = system.FirstMatch(text, `hostQ php: (\d\.\d)`)
 		}
-		backend := firstMatch(text, `hostQ backend: (\w+)`)
+		backend := system.FirstMatch(text, `hostQ backend: (\w+)`)
 		if domain == "" {
 			domain = entry.Name()
 		}
@@ -816,14 +811,6 @@ func siteIdentity(domain string) (hue int, letter string) {
 		letter = strings.ToUpper(letter[:1])
 	}
 	return h % 360, letter
-}
-
-func firstMatch(text, expr string) string {
-	match := regexp.MustCompile(expr).FindStringSubmatch(text)
-	if len(match) > 1 {
-		return strings.TrimSpace(match[1])
-	}
-	return ""
 }
 
 // siteConfigVersion goes up when a release changes what every website's
@@ -1000,7 +987,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
         fastcgi_cache_background_update on;
         add_header X-hostQ-Cache $upstream_cache_status always;`
 	}
-	if cache && fileExists(staticZipPath) {
+	if cache && system.FileExists(staticZipPath) {
 		cacheBlock = strings.Replace(cacheBlock, `$request_uri";`, `$request_uri$hostq_zipped";`, 1)
 		// The key says already who gets a compressed page. Without this, each kind
 		// of browser would get stored pages of its own.
@@ -1060,7 +1047,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// when the operator edits the PHP overrides on the PHP tab. Empty → no extra
 	// fastcgi_param line is emitted, keeping the vhost output identical to before.
 	zip := ""
-	if cache && backend != "apache" && fileExists(staticZipPath) {
+	if cache && backend != "apache" && system.FileExists(staticZipPath) {
 		zip = storeCompressed
 	}
 	phpValueBlock := renderPHPValueBlock(a.loadSitePHPIni(domain), zip)

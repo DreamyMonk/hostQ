@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Diagnostics are made on this server, shown on this page, and go nowhere by
@@ -115,7 +117,7 @@ func recentTrouble() []string {
 	lines := []string{}
 	for _, line := range strings.Split(string(out), "\n") {
 		if troubleRe.MatchString(line) {
-			lines = append(lines, tailCut(strings.TrimSpace(line), 300))
+			lines = append(lines, system.Shorten(strings.TrimSpace(line), 300))
 		}
 	}
 	if len(lines) > 40 {

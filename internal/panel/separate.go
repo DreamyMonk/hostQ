@@ -12,6 +12,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 // By default every website runs as www-data, so one hacked website can read the
@@ -57,13 +60,13 @@ d /run/php 0755 root root - -
 // closePHPFolder gives the folder of PHP's sockets to root, now and after a
 // restart of the server. PHP makes its sockets there as root.
 func closePHPFolder() {
-	if os.Geteuid() != 0 || !fileExists("/run/php") {
+	if os.Geteuid() != 0 || !system.FileExists("/run/php") {
 		return
 	}
 	const path = "/etc/tmpfiles.d/00-hostq-php.conf"
 	if old, _ := os.ReadFile(path); string(old) != phpRunFolder {
 		_ = os.MkdirAll(filepath.Dir(path), 0755)
-		if err := writeFileAtomic(path, []byte(phpRunFolder), 0644); err != nil {
+		if err := system.WriteFileAtomic(path, []byte(phpRunFolder), 0644); err != nil {
 			log.Printf("the folder of PHP's sockets: %v", err)
 			return
 		}
@@ -83,7 +86,7 @@ func poolWorkers(memMB int) int {
 	if memMB <= 0 {
 		return 5
 	}
-	return minInt(maxInt(memMB/450, 2), 5)
+	return system.Min(system.Max(memMB/450, 2), 5)
 }
 
 // sharedLimitRe finds the limit that an earlier beta set for all websites
@@ -92,8 +95,8 @@ var sharedLimitRe = regexp.MustCompile(`(?m)^\[global\]\nprocess\.max = \d+\n`)
 
 func dropSharedLimit(phpVersion string) {
 	pool, _, _ := phpTuneFiles(phpVersion)
-	if text := readServer(pool); strings.Contains(text, tuneMark) && sharedLimitRe.MatchString(text) {
-		if err := writeFileAtomic(onServer(pool), []byte(sharedLimitRe.ReplaceAllString(text, "")), 0644); err != nil {
+	if text := readServer(pool); strings.Contains(text, tuner.Mark) && sharedLimitRe.MatchString(text) {
+		if err := system.WriteFileAtomic(onServer(pool), []byte(sharedLimitRe.ReplaceAllString(text, "")), 0644); err != nil {
 			log.Printf("shared PHP limit: %v", err)
 		}
 	}
@@ -156,19 +159,19 @@ func (a *App) ensurePool(m SiteMeta) error {
 	sock := phpSocket(m.PHPVersion, m.User)
 	path, want := poolPath(m.PHPVersion, m.Domain), a.poolFor(m)
 	old, err := os.ReadFile(path)
-	if err == nil && string(old) == want && pathTaken(sock) {
+	if err == nil && string(old) == want && system.PathTaken(sock) {
 		return nil
 	}
-	if !fileExists(filepath.Dir(path)) {
+	if !system.FileExists(filepath.Dir(path)) {
 		return fmt.Errorf("PHP %s is not installed", m.PHPVersion)
 	}
-	if err := writeFileAtomic(path, []byte(want), confMode); err != nil {
+	if err := system.WriteFileAtomic(path, []byte(want), confMode); err != nil {
 		return err
 	}
 	// A pool that worked before comes back when the new one is refused.
 	undo := func() {
 		if err == nil {
-			_ = writeFileAtomic(path, old, confMode)
+			_ = system.WriteFileAtomic(path, old, confMode)
 		} else {
 			_ = os.Remove(path)
 		}
@@ -182,12 +185,12 @@ func (a *App) ensurePool(m SiteMeta) error {
 	if out, err := exec.Command("systemctl", "reload-or-restart", unit).CombinedOutput(); err != nil {
 		undo()
 		_ = exec.Command("systemctl", "restart", unit).Run()
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
-	for i := 0; i < 50 && !pathTaken(sock); i++ {
+	for i := 0; i < 50 && !system.PathTaken(sock); i++ {
 		time.Sleep(100 * time.Millisecond)
 	}
-	if !pathTaken(sock) {
+	if !system.PathTaken(sock) {
 		return errors.New("PHP did not start for this website. Look at: journalctl -u " + unit)
 	}
 	return nil
@@ -359,7 +362,7 @@ func (a *App) makeSiteFolder(dir string) error {
 	if top == "" || !a.staysInWebRoot(dir) {
 		return errors.New("the website folder is outside the web root")
 	}
-	if !pathTaken(top) {
+	if !system.PathTaken(top) {
 		if err := os.Mkdir(top, 0755); err != nil {
 			return err
 		}
@@ -395,7 +398,7 @@ func (a *App) pinFolder(dir string) (*safeDir, error) {
 	if err == nil {
 		return openSafeDir(real)
 	}
-	if !os.IsNotExist(err) || pathTaken(dir) || filepath.Dir(dir) == dir {
+	if !os.IsNotExist(err) || system.PathTaken(dir) || filepath.Dir(dir) == dir {
 		return nil, err
 	}
 	parent, err := a.pinFolder(filepath.Dir(dir))
@@ -435,7 +438,7 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 			return errNoWebUser
 		}
 		if out, err := cmd.CombinedOutput(); err != nil {
-			return commandError(out, err)
+			return system.CommandError(out, err)
 		}
 	}
 	if name := runnerName(base); name != "" && filepath.Clean(base) == siteTop(base) {

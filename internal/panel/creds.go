@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // DBCred is a remembered MariaDB user credential used for phpMyAdmin single
@@ -58,7 +60,7 @@ func (a *App) editCreds(edit func(map[string]DBCred)) {
 		edit(creds)
 		data, _ := json.MarshalIndent(creds, "", "  ")
 		if err = os.MkdirAll(a.cfg.DataDir, 0700); err == nil {
-			err = writeFileAtomic(a.credsPath(), data, 0600)
+			err = system.WriteFileAtomic(a.credsPath(), data, 0600)
 		}
 	}
 	if err != nil {

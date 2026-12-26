@@ -8,6 +8,9 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // Websites run on the same server as the panel, and their code may be anybody's.
@@ -31,7 +34,7 @@ func (a *App) checkProxy(next http.Handler) http.Handler {
 		proven := subtle.ConstantTimeCompare([]byte(r.Header.Get(proxyHeader)), []byte(a.proxyProof())) == 1
 		r.Header.Del(proxyHeader)
 		r.Header.Del(unprovenHeader)
-		if fromProxy(r) && !proven && (r.Header.Get("X-Real-IP") != "" || r.Header.Get("X-Forwarded-For") != "") {
+		if web.FromProxy(r) && !proven && (r.Header.Get("X-Real-IP") != "" || r.Header.Get("X-Forwarded-For") != "") {
 			r.Header.Set(unprovenHeader, "1")
 		}
 		next.ServeHTTP(w, r)
@@ -42,7 +45,7 @@ func (a *App) checkProxy(next http.Handler) http.Handler {
 // appears in the activity log. Without the proof all of them count together, or
 // a website could make up a new address for every try.
 func loginFrom(r *http.Request) (count, shown string) {
-	ip := clientIP(r)
+	ip := web.ClientIP(r)
 	if r.Header.Get(unprovenHeader) != "" {
 		return "127.0.0.1", ip + " (as claimed by a program on this server)"
 	}
@@ -107,7 +110,7 @@ func (a *App) ownURL(host string) string {
 		port = p
 	}
 	best := ""
-	for _, ip := range publicIPs() {
+	for _, ip := range certs.PublicIPs() {
 		if addr, err := netip.ParseAddr(ip); err == nil && (best == "" || addr.Is4()) {
 			if best = ip; addr.Is4() {
 				break

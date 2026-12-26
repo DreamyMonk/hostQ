@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // AdminAllowlist limits the addresses an administrator may work from. When
@@ -46,26 +49,7 @@ func (a *App) saveAdminAllowlist(s AdminAllowlist) error {
 	}
 	s.Updated = time.Now().Format(time.RFC3339)
 	data, _ := json.MarshalIndent(s, "", "  ")
-	return writeFileAtomic(filepath.Join(a.cfg.DataDir, adminAllowlistFile), data, 0600)
-}
-
-// ipMatchesEntry returns true if ip is inside cidr, where cidr may be a bare
-// IP ("203.0.113.4"), a CIDR ("203.0.113.0/24"), or an IPv6 form. Bare IPs
-// are matched as /32 (or /128 for v6).
-func ipMatchesEntry(ip, cidr string) bool {
-	parsed := net.ParseIP(ip)
-	if parsed == nil {
-		return false
-	}
-	if !strings.Contains(cidr, "/") {
-		other := net.ParseIP(cidr)
-		return other != nil && other.Equal(parsed)
-	}
-	_, network, err := net.ParseCIDR(cidr)
-	if err != nil {
-		return false
-	}
-	return network.Contains(parsed)
+	return system.WriteFileAtomic(filepath.Join(a.cfg.DataDir, adminAllowlistFile), data, 0600)
 }
 
 func (a *App) ipAllowed(r *http.Request) bool {
@@ -73,7 +57,7 @@ func (a *App) ipAllowed(r *http.Request) bool {
 	if !list.Enabled || len(list.Entries) == 0 {
 		return true
 	}
-	return list.allows(clientIP(r))
+	return list.allows(web.ClientIP(r))
 }
 
 func (l AdminAllowlist) allows(ip string) bool {
@@ -82,7 +66,7 @@ func (l AdminAllowlist) allows(ip string) bool {
 		return true
 	}
 	for _, e := range l.Entries {
-		if ipMatchesEntry(ip, e.CIDR) {
+		if web.AddressMatches(ip, e.CIDR) {
 			return true
 		}
 	}
@@ -91,8 +75,8 @@ func (l AdminAllowlist) allows(ip string) bool {
 
 // refuseAddress answers an administrator who is not on the allowlist.
 func (a *App) refuseAddress(w http.ResponseWriter, r *http.Request) {
-	a.audit("admin.blocked", "failure", clientIP(r)+" "+r.URL.Path)
-	http.Error(w, "This control panel is limited to certain addresses, and yours is not on the list.\n\nhostQ sees your address as "+clientIP(r)+". If you are the operator, run this on the server and set the list up again: sudo hostq allowlist-off", http.StatusForbidden)
+	a.audit("admin.blocked", "failure", web.ClientIP(r)+" "+r.URL.Path)
+	http.Error(w, "This control panel is limited to certain addresses, and yours is not on the list.\n\nhostQ sees your address as "+web.ClientIP(r)+". If you are the operator, run this on the server and set the list up again: sudo hostq allowlist-off", http.StatusForbidden)
 }
 
 // allowlistAction handles add/remove/toggle from the Account page.
@@ -135,8 +119,8 @@ func (a *App) allowlistAction(r *http.Request) string {
 			}
 		}
 		list.Entries = kept
-		if list.Enabled && len(kept) > 0 && !list.allows(clientIP(r)) {
-			return "Not removed: it would lock you out. Your address is " + clientIP(r) + "."
+		if list.Enabled && len(kept) > 0 && !list.allows(web.ClientIP(r)) {
+			return "Not removed: it would lock you out. Your address is " + web.ClientIP(r) + "."
 		}
 		if err := a.saveAdminAllowlist(list); err != nil {
 			return "Save failed: " + err.Error()
@@ -151,8 +135,8 @@ func (a *App) allowlistAction(r *http.Request) string {
 		if want && len(list.Entries) == 0 {
 			return "Add at least one IP/CIDR before enabling the allowlist."
 		}
-		if want && !list.allows(clientIP(r)) {
-			return "Not enabled: it would lock you out. Add your own address first: " + clientIP(r) + "."
+		if want && !list.allows(web.ClientIP(r)) {
+			return "Not enabled: it would lock you out. Add your own address first: " + web.ClientIP(r) + "."
 		}
 		list.Enabled = want
 		if err := a.saveAdminAllowlist(list); err != nil {

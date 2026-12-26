@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) php(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +64,7 @@ func (a *App) listPHP() []PHPInfo {
 	for _, version := range versions {
 		service := "php" + version + "-fpm"
 		status := states[service]
-		if status != "active" && (status == "" || !fileExists(filepath.Join(phpFPMDir, "php-fpm"+version))) {
+		if status != "active" && (status == "" || !system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+version))) {
 			status = "missing"
 		}
 		out = append(out, PHPInfo{Version: version, Service: service, Status: status})

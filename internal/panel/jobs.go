@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Long actions (issuing a certificate, installing packages, restoring a
@@ -88,7 +90,7 @@ func runAsJob(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 		defer func() {
 			// net/http only recovers panics on its own goroutines.
 			if p := recover(); p != nil {
-				noteCrash(req.Method+" "+req.URL.Path+" "+tailCut(req.PostFormValue("action"), 40), p)
+				noteCrash(req.Method+" "+req.URL.Path+" "+system.Shorten(req.PostFormValue("action"), 40), p)
 				j.rec = &jobRecorder{header: http.Header{}, code: http.StatusInternalServerError}
 				j.rec.body.WriteString("hostQ crashed while doing this. Your websites stay online. The administrator can report it under Send a report.")
 			}
@@ -130,7 +132,7 @@ func writeJobReply(w http.ResponseWriter, id string, j *job) {
 		switch {
 		case reply.Location != "":
 		case j.rec.code >= 400:
-			reply.Error = tail(j.rec.body.String(), 600)
+			reply.Error = system.Tail(j.rec.body.String(), 600)
 		default:
 			reply.HTML = j.rec.body.String()
 		}

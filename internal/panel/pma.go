@@ -14,6 +14,10 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // ---------------------------------------------------------------------------
@@ -185,7 +189,7 @@ func pmaTablesPresent(db string) bool {
 // installed version) into MariaDB. It prefers the plaintext schema, then the
 // gzipped example shipped in the docs.
 func importPMATables(db string) error {
-	if f := "/usr/share/phpmyadmin/sql/create_tables.sql"; fileExists(f) {
+	if f := "/usr/share/phpmyadmin/sql/create_tables.sql"; system.FileExists(f) {
 		fh, err := os.Open(f)
 		if err != nil {
 			return err
@@ -198,7 +202,7 @@ func importPMATables(db string) error {
 		}
 		return nil
 	}
-	if f := "/usr/share/doc/phpmyadmin/examples/create_tables.sql.gz"; fileExists(f) {
+	if f := "/usr/share/doc/phpmyadmin/examples/create_tables.sql.gz"; system.FileExists(f) {
 		cmd := exec.Command("bash", "-c", "zcat "+f+" | "+mysqlBin()+" "+db)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("create_tables.sql.gz: %s", strings.TrimSpace(string(out)))
@@ -206,11 +210,6 @@ func importPMATables(db string) error {
 		return nil
 	}
 	return fmt.Errorf("no create_tables.sql found under /usr/share/phpmyadmin")
-}
-
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
 }
 
 // ensurePMAControlStorage reconciles the phpMyAdmin control user + config
@@ -249,7 +248,7 @@ func (a *App) ensurePMAControlStorage() error {
 		sqlIdent(db), user, sqlString(pass), user, sqlString(pass), sqlIdent(db), user)
 	if _, err := runSQL(setup); err != nil {
 		a.audit("pma.storage", "failure", err.Error())
-		return fmt.Errorf("control-user setup failed: %s", tail(err.Error(), 240))
+		return fmt.Errorf("control-user setup failed: %s", system.Tail(err.Error(), 240))
 	}
 
 	// 2. Import the pma__* tables if they aren't there yet. Non-fatal — the
@@ -315,9 +314,9 @@ func (a *App) refreshDefaultAnswer() {
 	if conf == string(old) {
 		return
 	}
-	if err = writeFileAtomic(path, []byte(conf), 0644); err == nil {
+	if err = system.WriteFileAtomic(path, []byte(conf), 0644); err == nil {
 		if err = testAndReloadNginx(); err != nil {
-			_ = writeFileAtomic(path, old, 0644)
+			_ = system.WriteFileAtomic(path, old, 0644)
 		}
 	}
 	if err != nil {
@@ -441,7 +440,7 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	// Server-side fetch of the pma login page to grab the CSRF token + session
 	// cookie.
 	a.readyPMA()
-	token, cookies := fetchPMASession(isHTTPS(r))
+	token, cookies := fetchPMASession(web.IsHTTPS(r))
 	for _, c := range cookies {
 		c.Path = "/phpmyadmin/" // as phpMyAdmin does, or its older cookie would win
 		http.SetCookie(w, c)
@@ -524,7 +523,7 @@ func extractPMAToken(body string) string {
 func fetchPMASession(https bool) (string, []*http.Cookie) {
 	client := &http.Client{
 		Timeout:       8 * time.Second,
-		Transport:     newPMATransport(),
+		Transport:     phpmyadmin.New(),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1/phpmyadmin/index.php", nil)

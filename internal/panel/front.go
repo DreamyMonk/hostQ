@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // The panel runs in two parts. The front speaks with the internet and has no
@@ -83,7 +85,7 @@ func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p, read := r.URL.Path, r.Method == http.MethodGet || r.Method == http.MethodHead
 	switch {
 	case read && (p == "/healthz" || p == "/login" || p == "/packages" || strings.HasPrefix(p, "/assets/")),
-		read && p == "/api/update" && r.TLS == nil && !fromProxy(r):
+		read && p == "/api/update" && r.TLS == nil && !web.FromProxy(r):
 		f.plain(w, r, nil)
 	case p == "/login" && r.Method == http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
@@ -105,7 +107,7 @@ func (f *front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case f.signedIn(r):
 		mark(r.Header, r)
 		f.proxy.ServeHTTP(w, r)
-	case r.TLS == nil && !fromProxy(r):
+	case r.TLS == nil && !web.FromProxy(r):
 		http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusFound)
 	default:
 		http.Redirect(w, r, "/login", http.StatusSeeOther)

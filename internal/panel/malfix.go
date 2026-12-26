@@ -9,6 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // MalfixReport is the persistent integrity-check result for a WP install.
@@ -54,7 +57,7 @@ func parsePluginCheck(out string, err error) (failed map[string][]string, note s
 	skipped := strings.Count(strings.ToLower(out), "could not retrieve the checksums")
 	switch {
 	case skipped > 0:
-		note = plural(skipped, "plugin") + " could not be checked (not from wordpress.org)"
+		note = certs.Plural(skipped, "plugin") + " could not be checked (not from wordpress.org)"
 	case err != nil && len(failed) == 0:
 		note = "plugins not checked: " + lastLine(out, err.Error())
 	}
@@ -158,12 +161,12 @@ func (a *App) repairCore(site Site) (string, error) {
 	}
 	args := []string{"core", "download", "--force", "--skip-content"}
 	info := wpValue(site.Root, "core", "version", "--extra")
-	version := firstMatch(info, `WordPress version:\s*(\S+)`)
+	version := system.FirstMatch(info, `WordPress version:\s*(\S+)`)
 	if !wpVersionRe.MatchString(version) {
 		return "The installed version could not be read.", errors.New("unknown version")
 	}
 	args = append(args, "--version="+version)
-	if locale := firstMatch(info, `Package language:\s*(\S+)`); localeRe.MatchString(locale) {
+	if locale := system.FirstMatch(info, `Package language:\s*(\S+)`); localeRe.MatchString(locale) {
 		args = append(args, "--locale="+locale)
 	}
 	out, err := wpExec(site.Root, args...)

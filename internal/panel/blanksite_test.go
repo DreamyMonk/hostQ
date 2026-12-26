@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestBlankSite(t *testing.T) {
@@ -32,7 +34,7 @@ func TestBlankSite(t *testing.T) {
 	php := t.TempDir()
 	_ = os.WriteFile(filepath.Join(php, "index.php"), nil, 0644)
 	_ = writeBlankSite(php, "a.com")
-	if fileExists(filepath.Join(php, "index.html")) {
+	if system.FileExists(filepath.Join(php, "index.html")) {
 		t.Error("a site with index.php does not need a starter page")
 	}
 }

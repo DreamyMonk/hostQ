@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -46,7 +48,7 @@ func (a *App) initAdmin() error {
 		"createdAt":    time.Now().Format(time.RFC3339),
 	}
 	data, _ := json.MarshalIndent(account, "", "  ")
-	if err := writeFileAtomic(adminPath, data, 0600); err != nil {
+	if err := system.WriteFileAtomic(adminPath, data, 0600); err != nil {
 		return err
 	}
 	_ = a.saveWelcome(newsSeen) // nothing is new to somebody who starts today
@@ -247,7 +249,7 @@ func (a *App) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 		} else if a.lockedForUpdate(w, r) {
 			return
 		} else {
-			knowAdmin(clientIP(r), time.Now())
+			knowAdmin(web.ClientIP(r), time.Now())
 		}
 		if r.Method == http.MethodPost {
 			// Counted, so that an update cannot interrupt it.
@@ -278,15 +280,15 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	username := r.FormValue("username")
 	password := r.FormValue("password")
 	count, ip := loginFrom(r)
-	if wait := logins.try(count, time.Now()); wait > 0 {
-		if logins.firstRefusal(count) {
-			a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(loginTries)+" tries: "+ip)
+	if wait := web.Logins.Try(count, time.Now()); wait > 0 {
+		if web.Logins.FirstRefusal(count) {
+			a.audit("auth.login", "failure", "blocked after "+strconv.Itoa(web.LoginTries)+" tries: "+ip)
 		}
 		w.WriteHeader(http.StatusTooManyRequests)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": fmt.Sprintf("Too many tries. Wait %d minutes, then try again.", int(wait.Minutes())+1), "Username": username, "Host": r.Host})
 		return
 	}
-	done, ok := logins.turn(15 * time.Second)
+	done, ok := web.Logins.Turn(15 * time.Second)
 	if !ok {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Error": "Too many people are signing in right now. Try again in a moment.", "Username": username, "Host": r.Host})
@@ -315,7 +317,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if secret != "" {
 		step := a.stepCookie(time.Now(), customer, tag)
-		step.Secure = isHTTPS(r)
+		step.Secure = web.IsHTTPS(r)
 		http.SetCookie(w, step)
 		a.render(w, "login", map[string]any{"Title": "Sign in", "Step": true, "Host": r.Host, "Customer": customer})
 		return
@@ -358,15 +360,15 @@ func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *A
 
 func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, session *http.Cookie, who string) {
 	count, _ := loginFrom(r)
-	logins.succeeded(count)
-	session.Secure = isHTTPS(r)
+	web.Logins.Succeeded(count)
+	session.Secure = web.IsHTTPS(r)
 	http.SetCookie(w, session)
 	a.audit("auth.login", "success", who)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *App) logout(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
+	if !web.SameOrigin(r) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}

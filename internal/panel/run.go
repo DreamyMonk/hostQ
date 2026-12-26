@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // diskTemp is where hostQ and what it starts keep big files for a moment. Since
@@ -107,7 +109,7 @@ func Main(version string) {
 	if notify != "" {
 		go sayAlive(notify, ownAddress(app.cfg.Addr), aliveEvery)
 	}
-	log.Fatal(app.serveSplit(app.checkProxy(gzipMiddleware(securityHeaders(app.ownNameOnly(ownFormsOnly(catchCrashes(mux))))))))
+	log.Fatal(app.serveSplit(app.checkProxy(web.Gzip(securityHeaders(app.ownNameOnly(web.OwnFormsOnly(catchCrashes(mux))))))))
 }
 
 func env(key, fallback string) string {

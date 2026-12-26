@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The panel samples the server and every site once a minute. A minute-by-minute
@@ -203,7 +205,7 @@ func (c *logCursor) sampleLog(path string, p *metricPoint) bool {
 		// Rotated: finish the old file, then start on the new one.
 		if old, err := os.Open(path + ".1"); err == nil {
 			if ost, err := old.Stat(); err == nil && ost.Size() > c.off {
-				countLines(io.NewSectionReader(old, c.off, minInt64(ost.Size()-c.off, maxLogPerTick)), p)
+				countLines(io.NewSectionReader(old, c.off, system.Min(ost.Size()-c.off, maxLogPerTick)), p)
 			}
 			_ = old.Close()
 		}
@@ -214,7 +216,7 @@ func (c *logCursor) sampleLog(path string, p *metricPoint) bool {
 	}
 	// Stop at the last finished line; nginx may be writing the next one.
 	end := size
-	tailLen := minInt64(size-c.off, 64*1024)
+	tailLen := system.Min(size-c.off, 64*1024)
 	if tailLen > 0 {
 		buf := make([]byte, tailLen)
 		if n, _ := f.ReadAt(buf, size-tailLen); n > 0 {
@@ -228,13 +230,6 @@ func (c *logCursor) sampleLog(path string, p *metricPoint) bool {
 	countLines(io.NewSectionReader(f, c.off, end-c.off), p)
 	c.off = end
 	return true
-}
-
-func minInt64(a, b int64) int64 {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // sampleAll takes one sample of the server and of every site.
@@ -357,7 +352,7 @@ func (a *App) saveMetrics() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.metricsPath(), []byte(buf.String()), 0600)
+	return system.WriteFileAtomic(a.metricsPath(), []byte(buf.String()), 0600)
 }
 
 // runMetrics samples on every full minute and saves every ten.

@@ -13,6 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 // Redis for one website. The shared Redis has no password, so the code of every
@@ -31,17 +34,6 @@ const (
 func siteRedisUnit(user string) string   { return "hostq-redis-" + user + ".service" }
 func siteRedisFile(user string) string   { return onServer("/etc/systemd/system/" + siteRedisUnit(user)) }
 func siteRedisSocket(user string) string { return siteRedisDir + "/" + user + "/redis.sock" }
-
-// siteRedisMB is how much one website may keep. It is only taken when it is used.
-func siteRedisMB(memMB int) int {
-	switch {
-	case memMB < 1400:
-		return 32
-	case memMB < 2800:
-		return 64
-	}
-	return 128
-}
 
 // siteRedisConf is the service. The options are on the command line, so there is
 // no file that the website could change.
@@ -86,7 +78,7 @@ func siteRedisUsers() (users []string) {
 	return users
 }
 
-func hasSiteRedis(domain string) bool { return fileExists(siteRedisFile(siteUserName(domain))) }
+func hasSiteRedis(domain string) bool { return system.FileExists(siteRedisFile(siteUserName(domain))) }
 
 // RedisUse is what the page Caching shows about a website's own Redis.
 type RedisUse struct {
@@ -97,7 +89,7 @@ type RedisUse struct {
 
 func (a *App) redisUse(site Site) RedisUse {
 	user := siteUserName(site.Domain)
-	u := RedisUse{On: hasSiteRedis(site.Domain), OwnUser: a.ownUser(site.Domain), Socket: siteRedisSocket(user), MB: siteRedisMB(serverMemMB())}
+	u := RedisUse{On: hasSiteRedis(site.Domain), OwnUser: a.ownUser(site.Domain), Socket: siteRedisSocket(user), MB: tuner.SiteRedisMB(serverMemMB())}
 	root, wp := a.siteWP(site)
 	u.WP = wp
 	if !u.On {
@@ -120,7 +112,7 @@ func (a *App) redisUse(site Site) RedisUse {
 // redisDropIn tells whose file answers for WordPress' cache: "" for none.
 func (a *App) redisDropIn(root string) string {
 	p := filepath.Join(root, "wp-content", "object-cache.php")
-	if !pathTaken(p) {
+	if !system.PathTaken(p) {
 		return ""
 	}
 	if data, err := a.readSmall(p); err == nil && strings.Contains(string(data), redisPluginLine) {
@@ -136,14 +128,14 @@ func (a *App) siteRedisFolder(m SiteMeta) error {
 // startSiteRedis makes the service and waits until it answers.
 func (a *App) startSiteRedis(m SiteMeta) error {
 	user, mem := siteUserName(m.Domain), serverMemMB()
-	mb := siteRedisMB(mem)
+	mb := tuner.SiteRedisMB(mem)
 	if others := len(siteRedisUsers()); !hasSiteRedis(m.Domain) && mem > 0 && (others+1)*mb > mem/4 {
 		return fmt.Errorf("%d websites have a Redis of their own already, and this server has no memory left for one more", others)
 	}
-	if !fileExists(onServer(redisProgram)) {
+	if !system.FileExists(onServer(redisProgram)) {
 		shared := isAptInstalled("redis-server")
 		if out, err := aptInstall("redis-server"); err != nil {
-			return fmt.Errorf("Redis could not be installed: %w", commandError(out, err))
+			return fmt.Errorf("Redis could not be installed: %w", system.CommandError(out, err))
 		}
 		if !shared { // the package starts one for everybody, which nobody asked for
 			_ = exec.Command("systemctl", "disable", "--now", "redis-server").Run()
@@ -152,16 +144,16 @@ func (a *App) startSiteRedis(m SiteMeta) error {
 	if err := a.siteRedisFolder(m); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(siteRedisFile(user), []byte(siteRedisConf(m.Domain, user, mb)), 0644); err != nil {
+	if err := system.WriteFileAtomic(siteRedisFile(user), []byte(siteRedisConf(m.Domain, user, mb)), 0644); err != nil {
 		return err
 	}
 	unit := siteRedisUnit(user)
 	_ = exec.Command("systemctl", "daemon-reload").Run()
 	if out, err := exec.Command("systemctl", "enable", unit).CombinedOutput(); err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	if out, err := exec.Command("systemctl", "restart", unit).CombinedOutput(); err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	if !siteRedisAnswers(user, 5*time.Second) {
 		return errors.New("Redis did not start for this website. Look at: journalctl -u " + unit)
@@ -189,7 +181,7 @@ var redisPathRe = regexp.MustCompile(`(?m)^\s*define\(\s*['"]WP_REDIS_PATH['"]\s
 // redisPathOf returns the socket in wp-config.php if it is one that hostQ made.
 func (a *App) redisPathOf(root string) string {
 	config := filepath.Join(root, "wp-config.php")
-	if !fileExists(config) { // WordPress also looks one folder up
+	if !system.FileExists(config) { // WordPress also looks one folder up
 		config = filepath.Join(filepath.Dir(root), "wp-config.php")
 	}
 	data, err := a.readSmall(config)
@@ -238,7 +230,7 @@ func (a *App) forgetObjects(site Site) {
 	}
 	if root, ok := a.siteWP(site); ok && a.redisDropIn(root) != "" {
 		if out, err := wpExec(root, "cache", "flush"); err != nil {
-			log.Printf("cache of %s: %v", site.Domain, commandError([]byte(cleanWPOutput(out)), err))
+			log.Printf("cache of %s: %v", site.Domain, system.CommandError([]byte(cleanWPOutput(out)), err))
 		}
 	}
 }
@@ -267,7 +259,7 @@ func (a *App) watchSiteRedis() {
 // dropSiteRedis removes the service of a website. It does nothing without one.
 func dropSiteRedis(domain string) {
 	user := siteUserName(domain)
-	if fileExists(siteRedisFile(user)) {
+	if system.FileExists(siteRedisFile(user)) {
 		_ = exec.Command("systemctl", "disable", "--now", siteRedisUnit(user)).Run()
 		_ = os.Remove(siteRedisFile(user))
 		_ = exec.Command("systemctl", "daemon-reload").Run()
@@ -280,7 +272,7 @@ func dropSiteRedis(domain string) {
 func (a *App) plugRedis(site Site, root string) error {
 	do := func(args ...string) error {
 		if out, err := wpExec(root, args...); err != nil {
-			return commandError([]byte(cleanWPOutput(out)), err)
+			return system.CommandError([]byte(cleanWPOutput(out)), err)
 		}
 		return nil
 	}
@@ -304,7 +296,7 @@ func (a *App) plugRedis(site Site, root string) error {
 			err = errors.New("the plugin Redis Object Cache looks different from what hostQ knows")
 			return
 		}
-		err = writeFileAtomic(filepath.Join(content, "object-cache.php"), data, 0644)
+		err = system.WriteFileAtomic(filepath.Join(content, "object-cache.php"), data, 0644)
 	}); e != nil {
 		return e
 	}

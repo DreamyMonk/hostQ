@@ -1,4 +1,6 @@
-package panel
+// Package phpmyadmin passes requests on to the PHP of phpMyAdmin (FastCGI). The panel
+// serves phpMyAdmin itself, so that only people who are signed in can reach it.
+package phpmyadmin
 
 import (
 	"bufio"
@@ -19,18 +21,20 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
-// pmaTransport answers requests for /phpmyadmin/: PHP pages through FastCGI, and
+// Transport answers requests for /phpmyadmin/: PHP pages through FastCGI, and
 // pictures, styles and scripts from the package's folder. See pmauser.go.
-type pmaTransport struct {
+type Transport struct {
 	Root   string // the package's folder
 	Socket string
 	Wait   time.Duration // for the start of an answer
 }
 
-func newPMATransport() *pmaTransport {
-	return &pmaTransport{Root: "/usr/share/phpmyadmin", Socket: pmaSocket, Wait: 10 * time.Minute}
+func New() *Transport {
+	return &Transport{Root: "/usr/share/phpmyadmin", Socket: Socket, Wait: 10 * time.Minute}
 }
 
 var (
@@ -50,7 +54,7 @@ func pmaAnswer(r *http.Request, status int, text string) *http.Response {
 	}
 }
 
-func (t *pmaTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+func (t *Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	name := strings.TrimPrefix(r.URL.Path, "/phpmyadmin/")
 	if name == "" {
 		name = "index.php"
@@ -114,14 +118,14 @@ const (
 	fcgiEnd    = 3
 	fcgiParams = 4
 	fcgiStdin  = 5
-	fcgiStdout = 6
+	Stdout     = 6
 	fcgiStderr = 7
 
 	fcgiChunk     = 32 << 10
 	fcgiMaxHeader = 64 << 10
 )
 
-func fcgiWrite(w io.Writer, kind byte, data []byte) error {
+func Write(w io.Writer, kind byte, data []byte) error {
 	buf := make([]byte, 8, 8+len(data))
 	buf[0], buf[1], buf[3] = 1, kind, 1
 	binary.BigEndian.PutUint16(buf[4:], uint16(len(data)))
@@ -141,7 +145,7 @@ func fcgiPair(b *bytes.Buffer, name, value string) {
 	b.WriteString(value)
 }
 
-func (t *pmaTransport) params(r *http.Request, name string) []byte {
+func (t *Transport) params(r *http.Request, name string) []byte {
 	host := r.Host
 	if host == "" {
 		host = r.URL.Host
@@ -165,7 +169,7 @@ func (t *pmaTransport) params(r *http.Request, name string) []byte {
 		{"SCRIPT_NAME", "/phpmyadmin/" + name},
 		{"SCRIPT_FILENAME", filepath.ToSlash(t.Root) + "/" + name},
 		{"CONTENT_TYPE", r.Header.Get("Content-Type")},
-		{"CONTENT_LENGTH", strconv.FormatInt(maxInt64(r.ContentLength, 0), 10)},
+		{"CONTENT_LENGTH", strconv.FormatInt(system.Max(r.ContentLength, 0), 10)},
 		{"HTTP_HOST", host},
 	} {
 		fcgiPair(b, kv[0], kv[1])
@@ -184,7 +188,7 @@ func (t *pmaTransport) params(r *http.Request, name string) []byte {
 	return b.Bytes()
 }
 
-func (t *pmaTransport) php(r *http.Request, name string) (*http.Response, error) {
+func (t *Transport) php(r *http.Request, name string) (*http.Response, error) {
 	body := r.Body
 	if body == nil {
 		body = http.NoBody
@@ -210,23 +214,23 @@ func (t *pmaTransport) php(r *http.Request, name string) (*http.Response, error)
 	go func() {
 		defer body.Close()
 		w := bufio.NewWriterSize(conn, fcgiChunk+8)
-		if fcgiWrite(w, fcgiBegin, []byte{0, 1, 0, 0, 0, 0, 0, 0}) != nil {
+		if Write(w, fcgiBegin, []byte{0, 1, 0, 0, 0, 0, 0, 0}) != nil {
 			return
 		}
 		for params := t.params(r, name); len(params) > 0; {
-			n := minInt(len(params), fcgiChunk)
-			if fcgiWrite(w, fcgiParams, params[:n]) != nil {
+			n := system.Min(len(params), fcgiChunk)
+			if Write(w, fcgiParams, params[:n]) != nil {
 				return
 			}
 			params = params[n:]
 		}
-		if fcgiWrite(w, fcgiParams, nil) != nil || w.Flush() != nil {
+		if Write(w, fcgiParams, nil) != nil || w.Flush() != nil {
 			return
 		}
 		buf, left := make([]byte, fcgiChunk), r.ContentLength
 		for left > 0 {
-			n, err := body.Read(buf[:minInt(len(buf), int(minInt64(left, fcgiChunk)))])
-			if n > 0 && (fcgiWrite(w, fcgiStdin, buf[:n]) != nil || w.Flush() != nil) {
+			n, err := body.Read(buf[:system.Min(len(buf), int(system.Min(left, fcgiChunk)))])
+			if n > 0 && (Write(w, fcgiStdin, buf[:n]) != nil || w.Flush() != nil) {
 				return // PHP answered before it read everything
 			}
 			left -= int64(n)
@@ -235,7 +239,7 @@ func (t *pmaTransport) php(r *http.Request, name string) (*http.Response, error)
 				return
 			}
 		}
-		if fcgiWrite(w, fcgiStdin, nil) == nil {
+		if Write(w, fcgiStdin, nil) == nil {
 			_ = w.Flush()
 		}
 	}()
@@ -302,7 +306,7 @@ func fcgiRead(conn io.Reader, page io.Writer) error {
 		}
 		size, pad := int64(binary.BigEndian.Uint16(head[4:])), int64(head[6])
 		switch head[1] {
-		case fcgiStdout:
+		case Stdout:
 			if _, err := io.CopyN(page, br, size); err != nil {
 				return err
 			}
@@ -313,7 +317,7 @@ func fcgiRead(conn io.Reader, page io.Writer) error {
 			}
 			if line := strings.TrimSpace(string(text)); line != "" && told < 5 {
 				told++
-				log.Printf("phpMyAdmin: %q", tail(line, 400))
+				log.Printf("phpMyAdmin: %q", system.Tail(line, 400))
 			}
 		case fcgiEnd:
 			return nil // CloseWithError(nil) is a normal end
@@ -327,3 +331,5 @@ func fcgiRead(conn io.Reader, page io.Writer) error {
 		}
 	}
 }
+
+const Socket = "/run/php/hostq-pma.sock"

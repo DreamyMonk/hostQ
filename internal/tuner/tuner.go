@@ -1,26 +1,38 @@
-package panel
+// Package tuner works out what PHP, the database, the web server and Redis may use on
+// a server of a given size. It only calculates: the panel reads the server and
+// writes the files.
+package tuner
 
 import (
 	"fmt"
+	"html/template"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 )
 
-// The tuner divides the server's memory between the programs that serve
-// websites, so that all of them at their limit still fit. This file only
-// calculates and writes text; tuneapply.go puts it on the server.
+// SiteRedisMB is how much one website may keep. It is only taken when it is used.
+func SiteRedisMB(memMB int) int {
+	switch {
+	case memMB < 1400:
+		return 32
+	case memMB < 2800:
+		return 64
+	}
+	return 128
+}
 
-// phpUse is a PHP version that something on this server needs.
-type phpUse struct {
+// PHPUse is a PHP version that something on this server needs.
+type PHPUse struct {
 	Version string
 	Sites   int
 	Admin   bool // only phpMyAdmin uses it
 }
 
-type tuneInput struct {
+type Input struct {
 	MemMB, CPUs   int
-	PHP           []phpUse
+	PHP           []PHPUse
 	Redis, Apache bool
 	OwnRedis      int // websites with their own Redis
 	// PeakConnections is the most database connections seen at once.
@@ -33,8 +45,8 @@ type phpShare struct {
 	Admin              bool
 }
 
-// TunePlan holds every value the tuner decides. All sizes are in MB.
-type TunePlan struct {
+// Plan holds every value the tuner decides. All sizes are in MB.
+type Plan struct {
 	Tier           string
 	MemMB, CPUs    int
 	ReserveMB      int // the system, Nginx, hostQ and room for file caching
@@ -70,17 +82,17 @@ func tierFor(mem int) tuneTier {
 	case mem < 6000:
 		return tuneTier{"4 GB", 550, 1024, 180, 192, 256, 32, 256, 56, 60, 100}
 	}
-	return tuneTier{"8 GB or more", 300 + mem/10, mem * 28 / 100, 300, 256, minInt(mem*6/100, 2048), 64, 512, 60, 80, 150}
+	return tuneTier{"8 GB or more", 300 + mem/10, mem * 28 / 100, 300, 256, Min(mem*6/100, 2048), 64, 512, 60, 80, 150}
 }
 
-// makePlan is deliberately careful: a visitor who waits a moment is better than
+// Make is deliberately careful: a visitor who waits a moment is better than
 // a database that the system kills.
-func makePlan(in tuneInput) TunePlan {
+func Make(in Input) Plan {
 	if in.CPUs < 1 {
 		in.CPUs = 1
 	}
 	t := tierFor(in.MemMB)
-	p := TunePlan{
+	p := Plan{
 		Tier: t.name, MemMB: in.MemMB, CPUs: in.CPUs, ReserveMB: t.reserve,
 		BufferPoolMB: t.pool, DBOtherMB: t.dbOther, TmpTableMB: t.tmp, RedoLogMB: t.log, WorkerMB: t.worker,
 		OnDemand: in.MemMB < 2800, SmallDB: in.MemMB < 2800,
@@ -89,20 +101,20 @@ func makePlan(in tuneInput) TunePlan {
 		p.RedisMB = t.redis
 	}
 	// Few of them fill up at the same time.
-	p.OwnRedisMB = in.OwnRedis * siteRedisMB(in.MemMB) / 2
+	p.OwnRedisMB = in.OwnRedis * SiteRedisMB(in.MemMB) / 2
 	if in.Apache {
 		p.ApacheMB, p.ApacheWorkers = t.apacheMB, t.apacheWorkers
 	}
-	uses := append([]phpUse{}, in.PHP...)
+	uses := append([]PHPUse{}, in.PHP...)
 	if len(uses) == 0 {
-		uses = []phpUse{{Version: "8.4", Admin: true}}
+		uses = []PHPUse{{Version: "8.4", Admin: true}}
 	}
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Version < uses[j].Version })
 	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.OwnRedisMB - p.ApacheMB
 	for _, u := range uses {
 		s := phpShare{Version: u.Version, Workers: 1, OPcacheMB: t.opcache, Admin: u.Admin}
 		if u.Admin {
-			s.OPcacheMB = maxInt(t.opcache/4, 16)
+			s.OPcacheMB = Max(t.opcache/4, 16)
 		}
 		free -= s.OPcacheMB
 		p.PHP = append(p.PHP, s)
@@ -110,7 +122,7 @@ func makePlan(in tuneInput) TunePlan {
 	// A small server that runs a lot gets less room for stored database pages, so
 	// that there is still one worker for each PHP version.
 	if short := len(uses)*p.WorkerMB - free; short > 0 {
-		less := minInt(short, maxInt(p.BufferPoolMB-48, 0))
+		less := Min(short, Max(p.BufferPoolMB-48, 0))
 		p.BufferPoolMB -= less
 		free += less
 	}
@@ -118,7 +130,7 @@ func makePlan(in tuneInput) TunePlan {
 	// does not throw anything out: every website that came later is compiled again
 	// for each visitor, and is several times slower. So it grows with the websites,
 	// as long as three workers are left, or more with several versions of PHP. Memory is only taken when it is filled.
-	most := minInt(in.MemMB/4, 512)
+	most := Min(in.MemMB/4, 512)
 	for i, u := range uses {
 		s := &p.PHP[i]
 		for !u.Admin && s.OPcacheMB < u.Sites*24+16 && s.OPcacheMB+32 <= most && free-32 >= (len(uses)+2)*p.WorkerMB {
@@ -126,7 +138,7 @@ func makePlan(in tuneInput) TunePlan {
 			free -= 32
 		}
 	}
-	workers := minInt(free/p.WorkerMB, 20*in.CPUs)
+	workers := Min(free/p.WorkerMB, 20*in.CPUs)
 	// Everybody has one. The rest goes, one at a time, to whoever has the most
 	// websites for each worker. phpMyAdmin counts for little.
 	for given := len(uses); given < workers; given++ {
@@ -149,29 +161,29 @@ func makePlan(in tuneInput) TunePlan {
 	}
 	// Every PHP worker holds one connection, some hold two; commands and backups
 	// need a few as well.
-	p.MaxConnections = maxInt(30, 2*p.Workers()+15)
+	p.MaxConnections = Max(30, 2*p.Workers()+15)
 	if in.PeakConnections > 0 {
-		p.MaxConnections = maxInt(p.MaxConnections, in.PeakConnections+10)
+		p.MaxConnections = Max(p.MaxConnections, in.PeakConnections+10)
 	}
-	p.MaxConnections = minInt(p.MaxConnections, 500)
+	p.MaxConnections = Min(p.MaxConnections, 500)
 	return p
 }
 
-func minInt(a, b int) int {
+func Min(a, b int) int {
 	if a < b {
 		return a
 	}
 	return b
 }
 
-func maxInt(a, b int) int {
+func Max(a, b int) int {
 	if a > b {
 		return a
 	}
 	return b
 }
 
-func (p TunePlan) Workers() int {
+func (p Plan) Workers() int {
 	n := 0
 	for _, s := range p.PHP {
 		n += s.Workers
@@ -179,7 +191,7 @@ func (p TunePlan) Workers() int {
 	return n
 }
 
-func (p TunePlan) PHPMB() int {
+func (p Plan) PHPMB() int {
 	n := p.Workers() * p.WorkerMB
 	for _, s := range p.PHP {
 		n += s.OPcacheMB
@@ -187,13 +199,15 @@ func (p TunePlan) PHPMB() int {
 	return n
 }
 
-func (p TunePlan) DBMB() int { return p.BufferPoolMB + p.DBOtherMB }
-func (p TunePlan) TotalMB() int {
+func (p Plan) DBMB() int { return p.BufferPoolMB + p.DBOtherMB }
+
+func (p Plan) TotalMB() int {
 	return p.ReserveMB + p.DBMB() + p.PHPMB() + p.RedisMB + p.OwnRedisMB + p.ApacheMB
 }
-func (p TunePlan) FreeMB() int { return p.MemMB - p.TotalMB() }
 
-func (p TunePlan) share(version string) (phpShare, bool) {
+func (p Plan) FreeMB() int { return p.MemMB - p.TotalMB() }
+
+func (p Plan) Share(version string) (phpShare, bool) {
 	for _, s := range p.PHP {
 		if s.Version == version {
 			return s, true
@@ -204,16 +218,16 @@ func (p TunePlan) share(version string) (phpShare, bool) {
 
 // ---- The files -------------------------------------------------------------
 
-const tuneMark = "hostQ managed: written by the tuner (hostq tune). To go back: hostq tune --undo"
+const Mark = "hostQ managed: written by the tuner (hostq tune). To go back: hostq tune --undo"
 
 // phpPoolConf changes the standard pool from a second file, which PHP reads as
 // a continuation of the first one. The packaged file stays as it is.
-func (p TunePlan) phpPoolConf(version string, ownPool bool) string {
-	s, used := p.share(version)
+func (p Plan) PHPPoolConf(version string, ownPool bool) string {
+	s, used := p.Share(version)
 	if !used {
 		s.Workers = 2 // off; this holds until the tuner shares the memory again
 	}
-	b := "; " + tuneMark + "\n"
+	b := "; " + Mark + "\n"
 	if ownPool {
 		return b + "; www.conf has numbers of its own, so nothing is changed here.\n"
 	}
@@ -223,23 +237,23 @@ func (p TunePlan) phpPoolConf(version string, ownPool bool) string {
 	if p.OnDemand || !used || s.Workers < 4 {
 		b += fmt.Sprintf("pm = ondemand\npm.max_children = %d\npm.process_idle_timeout = 30s\n", s.Workers)
 	} else {
-		b += fmt.Sprintf("pm = dynamic\npm.max_children = %d\npm.start_servers = 2\npm.min_spare_servers = 2\npm.max_spare_servers = %d\n", s.Workers, minInt(maxInt(3, s.Workers/4), s.Workers))
+		b += fmt.Sprintf("pm = dynamic\npm.max_children = %d\npm.start_servers = 2\npm.min_spare_servers = 2\npm.max_spare_servers = %d\n", s.Workers, Min(Max(3, s.Workers/4), s.Workers))
 	}
 	return b + "pm.max_requests = 500\n"
 }
 
 // phpIni sizes the memory that keeps compiled PHP code. The JIT compiler stays
 // off: it helps calculations, not websites that wait for a database.
-func (p TunePlan) phpIni(version string, own map[string]bool) string {
+func (p Plan) PHPIni(version string, own map[string]bool) string {
 	mb := 32
-	if s, ok := p.share(version); ok {
+	if s, ok := p.Share(version); ok {
 		mb = s.OPcacheMB
 	}
 	strs, files := 8, 10000
 	if mb >= 128 {
 		strs, files = 16, 20000
 	}
-	b := "; " + tuneMark + "\n"
+	b := "; " + Mark + "\n"
 	for _, kv := range [][2]string{
 		{"opcache.enable", "1"},
 		{"opcache.memory_consumption", fmt.Sprint(mb)},
@@ -262,8 +276,8 @@ func (p TunePlan) phpIni(version string, own map[string]bool) string {
 // mariadbConf leaves innodb_flush_log_at_trx_commit alone (no order may be lost
 // in a crash) and does not turn on skip_name_resolve: database users here are
 // made for "localhost", and apps that connect to 127.0.0.1 would be refused.
-func (p TunePlan) mariadbConf(own map[string]bool) string {
-	b := "# " + tuneMark + "\n[mysqld]\n"
+func (p Plan) MariaDBConf(own map[string]bool) string {
+	b := "# " + Mark + "\n[mysqld]\n"
 	set := [][2]string{
 		{"innodb_buffer_pool_size", fmt.Sprintf("%dM", p.BufferPoolMB)},
 		{"max_connections", fmt.Sprint(p.MaxConnections)},
@@ -286,11 +300,11 @@ func (p TunePlan) mariadbConf(own map[string]bool) string {
 
 // nginxConf is read inside http { }. own names what the operator has set there
 // already: Nginx refuses most of these twice.
-func (p TunePlan) nginxConf(own map[string]bool) string {
+func (p Plan) NginxConf(own map[string]bool) string {
 	if own["fastcgi_buffers"] || own["fastcgi_buffer_size"] || own["fastcgi_busy_buffers_size"] {
 		own["fastcgi_buffers"], own["fastcgi_buffer_size"] = true, true // they depend on each other
 	}
-	b := "# " + tuneMark + "\n"
+	b := "# " + Mark + "\n"
 	for _, kv := range [][2]string{
 		{"gzip", "on"},
 		{"gzip_comp_level", "4"},
@@ -317,9 +331,9 @@ func (p TunePlan) nginxConf(own map[string]bool) string {
 	return b
 }
 
-const nginxMainConf = "# " + tuneMark + "\nworker_rlimit_nofile 8192;\n"
+const NginxMainConf = "# " + Mark + "\nworker_rlimit_nofile 8192;\n"
 
-func (p TunePlan) apacheConf() string {
+func (p Plan) ApacheConf() string {
 	per := 25
 	return fmt.Sprintf(`# %s
 KeepAlive On
@@ -340,15 +354,15 @@ KeepAliveTimeout 2
     MaxRequestWorkers %d
     MaxConnectionsPerChild 1000
 </IfModule>
-`, tuneMark, p.ApacheWorkers/per+2, per, p.ApacheWorkers, maxInt(10, p.ApacheWorkers/5))
+`, Mark, p.ApacheWorkers/per+2, per, p.ApacheWorkers, Max(10, p.ApacheWorkers/5))
 }
 
-func (p TunePlan) redisConf(policy string, mb int) string {
-	return fmt.Sprintf("# %s\nmaxmemory %dmb\nmaxmemory-policy %s\n", tuneMark, mb, policy)
+func (p Plan) RedisConf(policy string, mb int) string {
+	return fmt.Sprintf("# %s\nmaxmemory %dmb\nmaxmemory-policy %s\n", Mark, mb, policy)
 }
 
-func sysctlConf(set [][2]string) string {
-	b := "# " + tuneMark + "\n"
+func SysctlConf(set [][2]string) string {
+	b := "# " + Mark + "\n"
 	for _, kv := range set {
 		b += kv[0] + " = " + kv[1] + "\n"
 	}
@@ -356,14 +370,14 @@ func sysctlConf(set [][2]string) string {
 }
 
 const (
-	mariadbUnitConf = "# " + tuneMark + "\n# When memory runs out, the system ends something else before the database.\n[Service]\nOOMScoreAdjust=-600\n"
-	phpUnitConf     = "# " + tuneMark + "\n# When one worker is ended for using too much memory, the others carry on.\n[Service]\nOOMPolicy=continue\n"
+	MariaDBUnitConf = "# " + Mark + "\n# When memory runs out, the system ends something else before the database.\n[Service]\nOOMScoreAdjust=-600\n"
+	PHPUnitConf     = "# " + Mark + "\n# When one worker is ended for using too much memory, the others carry on.\n[Service]\nOOMPolicy=continue\n"
 )
 
 // ---- What the operator has set ----------------------------------------------
 
-// iniKeys lists the settings in an ini file, or in one of its sections.
-func iniKeys(text string, sections ...string) map[string]bool {
+// IniKeys lists the settings in an ini file, or in one of its sections.
+func IniKeys(text string, sections ...string) map[string]bool {
 	keys, in := map[string]bool{}, len(sections) == 0
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
@@ -390,9 +404,9 @@ func iniKeys(text string, sections ...string) map[string]bool {
 	return keys
 }
 
-// httpDirectives lists the names of the directives directly inside http { }.
+// HTTPDirectives lists the names of the directives directly inside http { }.
 // Files from conf.d are inside it already.
-func httpDirectives(text string, inHTTP bool) map[string]bool {
+func HTTPDirectives(text string, inHTTP bool) map[string]bool {
 	names, stack, word, first := map[string]bool{}, []string{}, "", ""
 	end := func() {
 		if first == "" {
@@ -437,4 +451,63 @@ func httpDirectives(text string, inHTTP bool) map[string]bool {
 		}
 	}
 	return names
+}
+
+// BudgetRow is one line of the memory budget.
+type BudgetRow struct {
+	Name, Note string
+	LimitMB    int
+	Percent    int          // of all memory
+	Color      template.CSS // the name of a colour of the panel
+	Now        string
+}
+
+func SizeText(mb int) string {
+	if mb >= 1024 {
+		return strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64) + " GB"
+	}
+	return strconv.Itoa(mb) + " MB"
+}
+
+func (p Plan) Budget(now map[string]int) []BudgetRow {
+	used := func(kinds ...string) string {
+		kb := 0
+		for _, k := range kinds {
+			kb += now[k]
+		}
+		if kb == 0 {
+			return "not running"
+		}
+		return SizeText((kb + 512) / 1024)
+	}
+	plural := "s"
+	if p.Workers() == 1 {
+		plural = ""
+	}
+	rows := []BudgetRow{
+		{Name: "PHP", Note: fmt.Sprintf("%d worker%s at once, about %d MB each", p.Workers(), plural, p.WorkerMB), LimitMB: p.PHPMB(), Color: "--c-purple", Now: used("php")},
+		{Name: "MariaDB", Note: fmt.Sprintf("%s for data, %d connections", SizeText(p.BufferPoolMB), p.MaxConnections), LimitMB: p.DBMB(), Color: "--brand-2", Now: used("db")},
+	}
+	if p.OwnRedisMB > 0 {
+		row := BudgetRow{Name: "Redis of websites", Note: "for those that have their own", LimitMB: p.OwnRedisMB, Color: "--c-salmon"}
+		if p.RedisMB == 0 { // all that runs is theirs
+			row.Now = used("redis")
+		}
+		rows = append(rows, row)
+	}
+	if p.RedisMB > 0 {
+		rows = append(rows, BudgetRow{Name: "Redis", Note: "oldest entries go first when it is full", LimitMB: p.RedisMB, Color: "--c-salmon", Now: used("redis")})
+	}
+	if p.ApacheMB > 0 {
+		rows = append(rows, BudgetRow{Name: "Apache", Note: fmt.Sprintf("%d requests at once", p.ApacheWorkers), LimitMB: p.ApacheMB, Color: "--c-cyan", Now: used("apache")})
+	}
+	note := "kept free, also for files that Linux remembers"
+	if now["hostq"] > 0 {
+		note = "hostQ itself uses " + used("hostq")
+	}
+	rows = append(rows, BudgetRow{Name: "System, Nginx and hostQ", Note: note, LimitMB: p.ReserveMB, Color: "--ink-muted", Now: used("nginx", "hostq")})
+	for i := range rows {
+		rows[i].Percent = rows[i].LimitMB * 100 / Max(p.MemMB, p.TotalMB())
+	}
+	return rows
 }

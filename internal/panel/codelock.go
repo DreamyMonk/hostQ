@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Lock code: the PHP of a website runs as a second Linux user that can read the
@@ -52,7 +53,7 @@ func addSystemUser(name string) error {
 		return nil
 	}
 	if out, err := exec.Command("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", name).CombinedOutput(); err != nil {
-		return fmt.Errorf("the website's user could not be made: %w", commandError(out, err))
+		return fmt.Errorf("the website's user could not be made: %w", system.CommandError(out, err))
 	}
 	return nil
 }
@@ -129,7 +130,7 @@ func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 		return fmt.Errorf("the file rights could not be set: %w", err)
 	}
 	config := filepath.Join(wp, "wp-config.php")
-	if !fileExists(config) { // WordPress also looks one folder up
+	if !system.FileExists(config) { // WordPress also looks one folder up
 		config = filepath.Join(filepath.Dir(wp), "wp-config.php")
 	}
 	if err := checkCodeLock(reader, wp, config); err != nil {
@@ -138,7 +139,7 @@ func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 	if p, ok := a.lockPluginPath(site); ok {
 		if e := asFileOwner(filepath.Dir(p), func() {
 			if err = os.MkdirAll(filepath.Dir(p), 0755); err == nil {
-				err = writeFileAtomic(p, []byte(lockPlugin), 0644)
+				err = system.WriteFileAtomic(p, []byte(lockPlugin), 0644)
 			}
 		}); e != nil || err != nil {
 			return firstError(e, err)
@@ -224,7 +225,7 @@ func (a *App) keepLocked() {
 			relock(site.Root)
 			if wp, ok := a.siteWP(site); ok && site.Enabled {
 				if out, err := wpAutoUpdate(wp); err != nil {
-					log.Printf("%s: automatic updates of WordPress: %v", m.Domain, commandError([]byte(out), err))
+					log.Printf("%s: automatic updates of WordPress: %v", m.Domain, system.CommandError([]byte(out), err))
 				}
 				relock(site.Root)
 			}

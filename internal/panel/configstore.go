@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // runRestoreCLI dispatches the `hostq restore ...` command:
@@ -125,7 +127,7 @@ func (a *App) saveConfRevision(domain string, conf []byte) {
 		}
 	}
 	name := fmt.Sprintf("%06d-%s.conf", seq, time.Now().UTC().Format("20060102T150405"))
-	if err := writeFileAtomic(filepath.Join(dir, name), conf, 0600); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(dir, name), conf, 0600); err != nil {
 		return
 	}
 	a.pruneConfRevisions(domain)
@@ -205,7 +207,7 @@ func (a *App) restoreLatest(domain string) bool {
 	if err != nil || isBlankConf(backup) {
 		return false
 	}
-	if err := writeFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), backup, 0644); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), backup, 0644); err != nil {
 		return false
 	}
 	a.ensureEnabledLink(domain)
@@ -219,7 +221,7 @@ func (a *App) restoreRevision(domain, revName string) bool {
 	if err != nil || isBlankConf(data) {
 		return false
 	}
-	if err := writeFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), data, 0644); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), data, 0644); err != nil {
 		return false
 	}
 	a.ensureEnabledLink(domain)
@@ -258,7 +260,7 @@ func (a *App) runRestore(domain string) RestoreResult {
 // reloading onto a config that fails `nginx -t`.
 func (a *App) finishRestore(res *RestoreResult) {
 	out, err := exec.Command("nginx", "-t").CombinedOutput()
-	res.NginxTest = strings.TrimSpace(tail(string(out), 600))
+	res.NginxTest = strings.TrimSpace(system.Tail(string(out), 600))
 	res.NginxOK = err == nil
 	if !res.NginxOK {
 		res.Notes = append(res.Notes, "nginx -t failed — not reloading")

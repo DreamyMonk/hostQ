@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // TestSwapScript runs the real script with its system commands replaced.
@@ -67,7 +69,7 @@ func TestSwapScript(t *testing.T) {
 			}
 			table := readFile(t, filepath.Join(dir, "fstab"))
 			if !c.made {
-				if fileExists(filepath.Join(dir, "hostq.swap")) || table != fstab {
+				if system.FileExists(filepath.Join(dir, "hostq.swap")) || table != fstab {
 					t.Errorf("something was changed: %q\n%s", table, out)
 				}
 				return

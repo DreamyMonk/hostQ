@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // services renders the unified Services page. Every entry in
@@ -59,7 +61,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err := aptInstall(def.Apt)
 		if err != nil {
-			output = "Install failed: " + tail(string(out), 240)
+			output = "Install failed: " + system.Tail(string(out), 240)
 			a.audit("packages.install", "failure", id)
 			break
 		}
@@ -109,7 +111,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err := aptRemove(def.Apt)
 		if err != nil {
-			output = "Uninstall failed: " + tail(string(out), 240)
+			output = "Uninstall failed: " + system.Tail(string(out), 240)
 			a.audit("packages.uninstall", "failure", id)
 			break
 		}
@@ -132,7 +134,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			}
 			out, err := aptInstall(def.Apt)
 			if err != nil {
-				output = "auto-install failed: " + tail(string(out), 200)
+				output = "auto-install failed: " + system.Tail(string(out), 200)
 				a.audit("packages.install", "failure", id)
 				break
 			}
@@ -145,7 +147,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 			if out, e := exec.Command("systemctl", args...).CombinedOutput(); e != nil {
-				err = commandError(out, e)
+				err = system.CommandError(out, e)
 			}
 		}
 		if err != nil {
@@ -191,7 +193,7 @@ func testServiceConfig(service string) error {
 		return nil
 	}
 	if out, err := exec.Command(cmd[0], cmd[1:]...).CombinedOutput(); err != nil {
-		return fmt.Errorf("Its configuration has an error, so it was left as it is: %w", commandError(out, err))
+		return fmt.Errorf("Its configuration has an error, so it was left as it is: %w", system.CommandError(out, err))
 	}
 	return nil
 }

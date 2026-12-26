@@ -15,6 +15,8 @@ import (
 	"runtime"
 	"strconv"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Ubuntu 22.04 has rclone 1.53. Cloudflare R2 needs 1.59 and answers older
@@ -77,7 +79,7 @@ func (a *App) updateRclone() (string, error) {
 		return "", err
 	}
 	if out, err := aptInstall(deb); err != nil {
-		return "", errors.New("the new rclone was not installed: " + tail(string(out), 240))
+		return "", errors.New("the new rclone was not installed: " + system.Tail(string(out), 240))
 	}
 	now := rcloneVersion()
 	if now == "" || rcloneTooOld(now) {

@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 // Everything the tuner sets is in small files of its own, next to those of the
@@ -26,7 +29,7 @@ var (
 	tuneRun  = func(name string, args ...string) (string, error) {
 		out, err := exec.Command(name, args...).CombinedOutput()
 		if err != nil {
-			err = commandError(out, err)
+			err = system.CommandError(out, err)
 		}
 		return strings.TrimSpace(string(out)), err
 	}
@@ -80,7 +83,7 @@ func (a *App) tuneState() (TuneState, bool) {
 
 func (a *App) saveTuneState(s TuneState) error {
 	data, _ := json.MarshalIndent(s, "", "  ")
-	return writeFileAtomic(a.tuneStatePath(), data, 0600)
+	return system.WriteFileAtomic(a.tuneStatePath(), data, 0600)
 }
 
 // tunePart is one program that is changed by itself. A file without text is
@@ -124,7 +127,7 @@ func (f savedFile) write(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(path, data, f.mode); err != nil {
+	if err := system.WriteFileAtomic(path, data, f.mode); err != nil {
 		return err
 	}
 	f.owner(path)
@@ -165,7 +168,7 @@ func (a *App) applyPart(p tunePart, backup string) (bool, error) {
 		}
 		dst := filepath.Join(backup, name)
 		if err = os.MkdirAll(filepath.Dir(dst), 0700); err == nil {
-			err = writeFileAtomic(dst, old[name].data, 0600)
+			err = system.WriteFileAtomic(dst, old[name].data, 0600)
 		}
 		if err != nil {
 			return false, fmt.Errorf("no copy could be made, so nothing was changed: %w", err)
@@ -226,7 +229,7 @@ func fpmVersions() []string {
 
 // phpInUse finds the PHP versions that this server needs. When in doubt, a
 // version counts as needed.
-func (a *App) phpInUse() []phpUse {
+func (a *App) phpInUse() []tuner.PHPUse {
 	sites := map[string]int{}
 	for _, s := range a.listSites() {
 		sites[s.PHPVersion]++
@@ -244,7 +247,7 @@ func (a *App) phpInUse() []phpUse {
 			}
 		}
 	}
-	out := []phpUse{}
+	out := []tuner.PHPUse{}
 	for _, v := range fpmVersions() {
 		for _, path := range globServer("/etc/php/" + v + "/fpm/pool.d/*.conf") {
 			base := filepath.Base(path)
@@ -263,13 +266,13 @@ func (a *App) phpInUse() []phpUse {
 			}
 		}
 		if sites[v] > 0 || admin[v] {
-			out = append(out, phpUse{Version: v, Sites: sites[v], Admin: sites[v] == 0})
+			out = append(out, tuner.PHPUse{Version: v, Sites: sites[v], Admin: sites[v] == 0})
 		}
 	}
 	if len(out) == 0 {
 		for _, v := range fpmVersions() {
 			if v == defaultPHPVersion() {
-				out = append(out, phpUse{Version: v, Admin: true})
+				out = append(out, tuner.PHPUse{Version: v, Admin: true})
 			}
 		}
 	}
@@ -298,34 +301,34 @@ func parseMemInfo(text string) (total, available int64, ok bool) {
 }
 
 func hasRedis() bool {
-	return fileExists(onServer(redisMainFile)) && fileExists(onServer("/usr/bin/redis-server"))
+	return system.FileExists(onServer(redisMainFile)) && system.FileExists(onServer("/usr/bin/redis-server"))
 }
-func hasApache() bool { return fileExists(onServer("/usr/sbin/apache2")) }
+func hasApache() bool { return system.FileExists(onServer("/usr/sbin/apache2")) }
 
-func (a *App) currentPlan() (TunePlan, error) {
+func (a *App) currentPlan() (tuner.Plan, error) {
 	mem := serverMemMB()
 	if mem < 200 {
-		return TunePlan{}, errors.New("the size of this server's memory could not be read")
+		return tuner.Plan{}, errors.New("the size of this server's memory could not be read")
 	}
-	in := tuneInput{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive("redis-server") || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
+	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive("redis-server") || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])
 		}
 	}
-	return makePlan(in), nil
+	return tuner.Make(in), nil
 }
 
 // ---- The parts --------------------------------------------------------------
 
 func ownNginx() map[string]bool {
-	own := httpDirectives(readServer(nginxMainFile), false)
+	own := tuner.HTTPDirectives(readServer(nginxMainFile), false)
 	for _, path := range globServer("/etc/nginx/conf.d/*.conf") {
 		if filepath.Base(path) == filepath.Base(nginxTuneFile) {
 			continue
 		}
 		data, _ := os.ReadFile(path)
-		for k := range httpDirectives(string(data), true) {
+		for k := range tuner.HTTPDirectives(string(data), true) {
 			own[k] = true
 		}
 	}
@@ -340,7 +343,7 @@ func ownMariaDB() map[string]bool {
 				continue
 			}
 			data, _ := os.ReadFile(path)
-			for k := range iniKeys(string(data), "server", "mysqld", "mariadb") {
+			for k := range tuner.IniKeys(string(data), "server", "mysqld", "mariadb") {
 				own[k] = true
 			}
 		}
@@ -356,7 +359,7 @@ func ownPHP(v string) map[string]bool {
 			continue
 		}
 		data, _ := os.ReadFile(path)
-		for k := range iniKeys(string(data)) {
+		for k := range tuner.IniKeys(string(data)) {
 			own[k] = true
 		}
 	}
@@ -385,7 +388,7 @@ var (
 	workerConnOurRe = regexp.MustCompile(`(?m)^(\s*worker_connections\s+)2048; # hostQ: was 768`)
 )
 
-func (a *App) nginxPart(p TunePlan, undo bool) tunePart {
+func (a *App) nginxPart(p tuner.Plan, undo bool) tunePart {
 	main := readServer(nginxMainFile)
 	files := map[string]string{nginxTuneFile: "", nginxMainTuneFile: ""}
 	if undo {
@@ -398,7 +401,7 @@ func (a *App) nginxPart(p TunePlan, undo bool) tunePart {
 		// only the packages of Debian and Ubuntu read.
 		if strings.Contains(main, "/etc/nginx/modules-enabled/*.conf;") && !moreFiles {
 			moreFiles = true
-			files[nginxMainTuneFile] = nginxMainConf
+			files[nginxMainTuneFile] = tuner.NginxMainConf
 			if workerConnRe.MatchString(main) {
 				files[nginxMainFile] = workerConnRe.ReplaceAllString(main, "${1}2048; # hostQ: was 768")
 			}
@@ -407,7 +410,7 @@ func (a *App) nginxPart(p TunePlan, undo bool) tunePart {
 			// Kept files count towards the usual limit of 1024 open files.
 			own["open_file_cache"], own["open_file_cache_valid"], own["open_file_cache_min_uses"] = true, true, true
 		}
-		files[nginxTuneFile] = p.nginxConf(own)
+		files[nginxTuneFile] = p.NginxConf(own)
 	}
 	return tunePart{Name: "Nginx", Files: files,
 		Test: func() error { _, err := tuneRun("nginx", "-t"); return err },
@@ -420,13 +423,13 @@ func (a *App) nginxPart(p TunePlan, undo bool) tunePart {
 		}}
 }
 
-func (a *App) phpPart(p TunePlan, v string, undo bool) tunePart {
+func (a *App) phpPart(p tuner.Plan, v string, undo bool) tunePart {
 	pool, ini, unit := phpTuneFiles(v)
 	files := map[string]string{pool: "", ini: "", unit: ""}
 	if !undo {
-		files[pool] = p.phpPoolConf(v, ownPHPPool(v))
-		files[ini] = p.phpIni(v, ownPHP(v))
-		files[unit] = phpUnitConf
+		files[pool] = p.PHPPoolConf(v, ownPHPPool(v))
+		files[ini] = p.PHPIni(v, ownPHP(v))
+		files[unit] = tuner.PHPUnitConf
 	}
 	name := "php" + v + "-fpm"
 	return tunePart{Name: "PHP " + v, Files: files,
@@ -449,11 +452,11 @@ func (a *App) phpPart(p TunePlan, v string, undo bool) tunePart {
 		}}
 }
 
-func (a *App) mariadbPart(p TunePlan, undo bool) tunePart {
+func (a *App) mariadbPart(p tuner.Plan, undo bool) tunePart {
 	files := map[string]string{mariadbTuneFile: "", mariadbUnitFile: ""}
 	if !undo {
-		files[mariadbTuneFile] = p.mariadbConf(ownMariaDB())
-		files[mariadbUnitFile] = mariadbUnitConf
+		files[mariadbTuneFile] = p.MariaDBConf(ownMariaDB())
+		files[mariadbUnitFile] = tuner.MariaDBUnitConf
 	}
 	running, client := unitActive("mariadb"), mysqlBin()
 	return tunePart{Name: "MariaDB", Files: files,
@@ -517,9 +520,9 @@ func (a *App) redisPolicy() string {
 	return "allkeys-lru"
 }
 
-func (a *App) redisPart(p TunePlan, undo bool) tunePart {
+func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
 	main := readServer(redisMainFile)
-	plain := strings.TrimSuffix(strings.ReplaceAll(main, "\n# "+tuneMark+"\n"+redisInclude+"\n", "\n"), "\n") + "\n"
+	plain := strings.TrimSuffix(strings.ReplaceAll(main, "\n# "+tuner.Mark+"\n"+redisInclude+"\n", "\n"), "\n") + "\n"
 	files := map[string]string{redisTuneFile: ""}
 	if undo {
 		if strings.Contains(main, redisInclude) {
@@ -544,9 +547,9 @@ func (a *App) redisPart(p TunePlan, undo bool) tunePart {
 			}
 		}
 	}
-	files[redisTuneFile] = p.redisConf(policy, mb)
+	files[redisTuneFile] = p.RedisConf(policy, mb)
 	if !strings.Contains(main, redisInclude) {
-		files[redisMainFile] = strings.TrimSuffix(main, "\n") + "\n# " + tuneMark + "\n" + redisInclude + "\n"
+		files[redisMainFile] = strings.TrimSuffix(main, "\n") + "\n# " + tuner.Mark + "\n" + redisInclude + "\n"
 	}
 	return tunePart{Name: "Redis", Files: files,
 		// Takes effect at once, so nothing in Redis is lost by a restart.
@@ -563,10 +566,10 @@ func (a *App) redisPart(p TunePlan, undo bool) tunePart {
 		}}
 }
 
-func (a *App) apachePart(p TunePlan, undo bool) tunePart {
+func (a *App) apachePart(p tuner.Plan, undo bool) tunePart {
 	files := map[string]string{apacheTuneFile: ""}
 	if !undo {
-		files[apacheTuneFile] = p.apacheConf()
+		files[apacheTuneFile] = p.ApacheConf()
 	}
 	return tunePart{Name: "Apache", Files: files,
 		Test: func() error { _, err := tuneRun("apache2ctl", "configtest"); return err },
@@ -597,11 +600,11 @@ func sysctlWanted() [][2]string {
 			continue
 		}
 		data, _ := os.ReadFile(path)
-		for k := range iniKeys(string(data)) {
+		for k := range tuner.IniKeys(string(data)) {
 			own[k] = true
 		}
 	}
-	mine := iniKeys(readServer(sysctlTuneFile))
+	mine := tuner.IniKeys(readServer(sysctlTuneFile))
 	set := [][2]string{}
 	for _, kv := range [][2]string{{"vm.swappiness", "10"}, {"net.core.somaxconn", "4096"}, {conntrackKey + "max", "65536"}, {conntrackKey + "tcp_timeout_time_wait", "30"}} {
 		now, err := strconv.Atoi(strings.TrimSpace(readServer("/proc/sys/" + strings.ReplaceAll(kv[0], ".", "/"))))
@@ -618,13 +621,13 @@ func sysctlWanted() [][2]string {
 func sysctlPart(set [][2]string) tunePart {
 	text, modules := "", ""
 	if len(set) > 0 {
-		text = sysctlConf(set)
+		text = tuner.SysctlConf(set)
 	}
 	if strings.Contains(text, conntrackKey) {
 		modules = "# hostQ managed: written by the tuner (hostq tune). To go back: hostq tune --undo\nnf_conntrack\n"
 	}
 	return tunePart{Name: "Linux", Files: map[string]string{sysctlTuneFile: text, modulesTuneFile: modules}, Apply: func() error {
-		if !fileExists(onServer(sysctlTuneFile)) {
+		if !system.FileExists(onServer(sysctlTuneFile)) {
 			return nil // undone
 		}
 		for _, kv := range set {
@@ -677,7 +680,7 @@ func (a *App) tuneServer() (TuneReport, error) {
 		rep.add(part.Name, changed, err)
 	}
 	for _, v := range fpmVersions() {
-		if _, used := p.share(v); used {
+		if _, used := p.Share(v); used {
 			if err := startPHP(v); err != nil {
 				rep.add("PHP "+v, false, err)
 				continue
@@ -701,10 +704,10 @@ func (a *App) tuneServer() (TuneReport, error) {
 			rep.add("PHP "+v, false, err)
 		}
 	}
-	if fileExists(onServer(nginxMainFile)) {
+	if system.FileExists(onServer(nginxMainFile)) {
 		do(a.nginxPart(p, false))
 	}
-	if fileExists(onServer(filepath.Dir(mariadbTuneFile))) {
+	if system.FileExists(onServer(filepath.Dir(mariadbTuneFile))) {
 		do(a.mariadbPart(p, false))
 	}
 	if hasRedis() {
@@ -745,24 +748,24 @@ func (a *App) untuneServer() TuneReport {
 		rep.add(part.Name, changed, err)
 	}
 	for _, v := range fpmVersions() {
-		do(a.phpPart(TunePlan{}, v, true))
+		do(a.phpPart(tuner.Plan{}, v, true))
 	}
 	for _, v := range state.StoppedPHP {
 		if _, err := tuneRun("systemctl", "enable", "--now", "php"+v+"-fpm"); err != nil {
 			rep.add("PHP "+v, false, err)
 		}
 	}
-	if fileExists(onServer(nginxMainFile)) {
-		do(a.nginxPart(TunePlan{}, true))
+	if system.FileExists(onServer(nginxMainFile)) {
+		do(a.nginxPart(tuner.Plan{}, true))
 	}
-	if fileExists(onServer(mariadbTuneFile)) || fileExists(onServer(mariadbUnitFile)) {
-		do(a.mariadbPart(TunePlan{}, true))
+	if system.FileExists(onServer(mariadbTuneFile)) || system.FileExists(onServer(mariadbUnitFile)) {
+		do(a.mariadbPart(tuner.Plan{}, true))
 	}
-	if fileExists(onServer(redisTuneFile)) {
-		do(a.redisPart(TunePlan{}, true))
+	if system.FileExists(onServer(redisTuneFile)) {
+		do(a.redisPart(tuner.Plan{}, true))
 	}
-	if fileExists(onServer(apacheTuneFile)) {
-		do(a.apachePart(TunePlan{}, true))
+	if system.FileExists(onServer(apacheTuneFile)) {
+		do(a.apachePart(tuner.Plan{}, true))
 	}
 	changed, err := a.applyPart(sysctlPart(nil), backup)
 	for k, v := range state.Sysctl {
@@ -799,7 +802,7 @@ func (a *App) keepTuneBackups(n int) {
 
 // unitWasOff reports whether an installed PHP version is not running.
 func unitWasOff(v string) bool {
-	return fileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) && !pathTaken(phpSocket(v, ""))
+	return system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) && !system.PathTaken(phpSocket(v, ""))
 }
 
 // startPHP turns a PHP version on when a website is about to use it. The tuner

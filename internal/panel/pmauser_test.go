@@ -15,9 +15,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
 )
 
-func fakePMA(t *testing.T, h http.HandlerFunc) *pmaTransport {
+func fakePMA(t *testing.T, h http.HandlerFunc) *phpmyadmin.Transport {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "pma")
 	if err != nil {
@@ -34,10 +36,10 @@ func fakePMA(t *testing.T, h http.HandlerFunc) *pmaTransport {
 	}
 	t.Cleanup(func() { l.Close() })
 	go fcgi.Serve(l, h)
-	return &pmaTransport{Root: root, Socket: filepath.Join(dir, "s"), Wait: 5 * time.Second}
+	return &phpmyadmin.Transport{Root: root, Socket: filepath.Join(dir, "s"), Wait: 5 * time.Second}
 }
 
-func pmaAsk(t *testing.T, tr *pmaTransport, method, target string, body io.Reader, head ...string) (*http.Response, string) {
+func pmaAsk(t *testing.T, tr *phpmyadmin.Transport, method, target string, body io.Reader, head ...string) (*http.Response, string) {
 	t.Helper()
 	r, err := http.NewRequest(method, "http://127.0.0.1"+target, body)
 	if err != nil {
@@ -152,9 +154,9 @@ func TestPhpMyAdminBadAnswers(t *testing.T) {
 			go func(f func(net.Conn)) { f(c) }(<-send)
 		}
 	}()
-	tr := &pmaTransport{Root: filepath.Join(dir, "phpmyadmin"), Socket: filepath.Join(dir, "s"), Wait: 400 * time.Millisecond}
+	tr := &phpmyadmin.Transport{Root: filepath.Join(dir, "phpmyadmin"), Socket: filepath.Join(dir, "s"), Wait: 400 * time.Millisecond}
 	out := func(s string) func(net.Conn) {
-		return func(c net.Conn) { _ = fcgiWrite(c, fcgiStdout, []byte(s)); c.Close() }
+		return func(c net.Conn) { _ = phpmyadmin.Write(c, phpmyadmin.Stdout, []byte(s)); c.Close() }
 	}
 	for name, f := range map[string]func(net.Conn){
 		"nothing":    func(c net.Conn) { c.Close() },
@@ -163,7 +165,7 @@ func TestPhpMyAdminBadAnswers(t *testing.T) {
 		"bad status": out("Status: 99999 x\r\n\r\n"),
 		"status 100": out("Status: 100 Continue\r\n\r\n"),
 		"endless header": func(c net.Conn) {
-			for fcgiWrite(c, fcgiStdout, []byte("X-A: "+strings.Repeat("a", 30000)+"\r\n")) == nil {
+			for phpmyadmin.Write(c, phpmyadmin.Stdout, []byte("X-A: "+strings.Repeat("a", 30000)+"\r\n")) == nil {
 			}
 		},
 	} {

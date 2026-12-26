@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) files(w http.ResponseWriter, r *http.Request) {
@@ -314,7 +316,7 @@ func saveEditedFile(full, content string) error {
 		}
 		own = ownerOf(full)
 	}
-	if err := writeFileAtomic(full, []byte(content), mode); err != nil {
+	if err := system.WriteFileAtomic(full, []byte(content), mode); err != nil {
 		return err
 	}
 	own(full)
@@ -504,7 +506,7 @@ func (a *App) changeFiles(r *http.Request, action, basePath string) (output stri
 			output = "New name is blocked"
 			break
 		}
-		if pathTaken(to) {
+		if system.PathTaken(to) {
 			output = "rename failed: " + newName + " already exists"
 			break
 		}
@@ -570,7 +572,7 @@ func (a *App) changeFiles(r *http.Request, action, basePath string) (output stri
 		for _, t := range r.PostForm["target"] {
 			from := a.safeWebPath(t)
 			to := filepath.Join(dp, filepath.Base(from))
-			if !a.canRemoveWebPath(from) || !a.canMutateWebPath(to) || pathTaken(to) {
+			if !a.canRemoveWebPath(from) || !a.canMutateWebPath(to) || system.PathTaken(to) {
 				failed++
 				continue
 			}
@@ -627,7 +629,7 @@ func (a *App) changeFiles(r *http.Request, action, basePath string) (output stri
 			output = "Cannot " + action + " this path"
 			break
 		}
-		if pathTaken(to) {
+		if system.PathTaken(to) {
 			output = action + " failed: " + filepath.Base(to) + " already exists there"
 			break
 		}
@@ -741,7 +743,7 @@ func (a *App) saveUploads(files []*multipart.FileHeader, full string) (output st
 			skipped++
 			continue
 		}
-		existed := pathTaken(target)
+		existed := system.PathTaken(target)
 		dst, err := os.Create(target)
 		if err == nil && !existed {
 			ownerOf(filepath.Dir(target))(target)
@@ -784,15 +786,10 @@ func (a *App) saveUploads(files []*multipart.FileHeader, full string) (output st
 	return output
 }
 
-func pathTaken(path string) bool {
-	_, err := os.Lstat(path)
-	return err == nil
-}
-
 // copyAny copies a file or folder to a new name. It never writes over something
 // that exists: copying a file onto itself would empty it.
 func copyAny(src, dst string) error {
-	if pathTaken(dst) {
+	if system.PathTaken(dst) {
 		return fmt.Errorf("%s already exists there", filepath.Base(dst))
 	}
 	if strings.HasPrefix(dst+string(os.PathSeparator), src+string(os.PathSeparator)) {
@@ -841,7 +838,7 @@ func copyEntry(src, dst string, info os.FileInfo) error {
 			return err
 		}
 		defer in.Close()
-		if err := writeStream(dst, in, info.Mode().Perm()); err != nil {
+		if err := system.WriteStream(dst, in, info.Mode().Perm()); err != nil {
 			return err
 		}
 	default:
@@ -849,18 +846,6 @@ func copyEntry(src, dst string, info os.FileInfo) error {
 	}
 	own(dst)
 	return nil
-}
-
-func writeStream(dst string, in io.Reader, mode os.FileMode) error {
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, in)
-	if e := out.Close(); err == nil {
-		err = e
-	}
-	return err
 }
 
 // makePathWritable hands ownership of a file or directory tree to www-data and
@@ -874,15 +859,6 @@ func writeStream(dst string, in io.Reader, mode os.FileMode) error {
 func (a *App) makePathWritable(path string) (err error) {
 	asPanel(func() { err = a.fixModes(path, "775", "664") })
 	return err
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	return writeStream(dst, in, 0644)
 }
 
 // queryEscape escapes an arbitrary string so it is safe to drop into a

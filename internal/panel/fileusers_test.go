@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestFileLogin(t *testing.T) {
@@ -119,7 +121,7 @@ func TestFileUsers(t *testing.T) {
 		t.Error("the login does not come back")
 	}
 	a.dropFileUsers("mine.com")
-	if s.users["mine_anna"] || pathTaken(a.fileUsersPath("mine.com")) || !s.users["other_boss"] {
+	if s.users["mine_anna"] || system.PathTaken(a.fileUsersPath("mine.com")) || !s.users["other_boss"] {
 		t.Error("the logins of a deleted website are left")
 	}
 	for i := 0; i <= maxFileUsers; i++ {
@@ -141,7 +143,7 @@ func TestSSHStaysAsItWas(t *testing.T) {
 	a, _, s := fileUserApp(t)
 	calls := 0
 	s.rootSSH = func() string { calls++; return "permitrootlogin " + itoa(calls) }
-	if _, _, err := a.addFileUser("mine.com", "anna", ""); err == nil || pathTaken(sshdConfPath) || len(s.users) != 0 || s.did("systemctl") {
+	if _, _, err := a.addFileUser("mine.com", "anna", ""); err == nil || system.PathTaken(sshdConfPath) || len(s.users) != 0 || s.did("systemctl") {
 		t.Errorf("the settings of root changed, but: %v %v", err, s.ran)
 	}
 	s.rootSSH, s.overrul = func() string { return "same" }, true

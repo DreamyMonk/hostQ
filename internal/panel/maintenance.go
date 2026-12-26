@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // This file implements the operator-facing recovery/maintenance CLI:
@@ -57,7 +59,7 @@ func (a *App) runRepair() DoctorResult {
 	}
 
 	out, err := exec.Command("nginx", "-t").CombinedOutput()
-	res.NginxTest = strings.TrimSpace(tail(string(out), 600))
+	res.NginxTest = strings.TrimSpace(system.Tail(string(out), 600))
 	res.NginxOK = err == nil
 	if !res.NginxOK {
 		res.Notes = append(res.Notes, "nginx -t failed — Nginx left untouched to preserve the running state")
@@ -96,7 +98,7 @@ func (a *App) runValidate() ValidateResult {
 	res := ValidateResult{}
 	out, err := exec.Command("nginx", "-t").CombinedOutput()
 	res.NginxOK = err == nil
-	res.NginxOut = strings.TrimSpace(tail(string(out), 600))
+	res.NginxOut = strings.TrimSpace(system.Tail(string(out), 600))
 
 	for _, v := range []string{"8.2", "8.3", "8.4", "8.5"} {
 		bin := "php-fpm" + v
@@ -104,7 +106,7 @@ func (a *App) runValidate() ValidateResult {
 			continue
 		}
 		if out, err := exec.Command(bin, "-t").CombinedOutput(); err != nil {
-			res.PHPChecks = append(res.PHPChecks, fmt.Sprintf("%s: FAILED — %s", bin, strings.TrimSpace(tail(string(out), 200))))
+			res.PHPChecks = append(res.PHPChecks, fmt.Sprintf("%s: FAILED — %s", bin, strings.TrimSpace(system.Tail(string(out), 200))))
 		} else {
 			res.PHPChecks = append(res.PHPChecks, bin+": config OK")
 		}
@@ -268,7 +270,7 @@ func printStatus(s StatusReport) {
 
 // shortName makes the command `hostq`. The updaters of old releases did not.
 func shortName(program, link string) error {
-	if !fileExists(program) {
+	if !system.FileExists(program) {
 		return nil
 	}
 	if _, err := os.Lstat(link); !os.IsNotExist(err) {

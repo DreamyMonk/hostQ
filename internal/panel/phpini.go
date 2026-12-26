@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Per-site PHP value overrides — persisted at
@@ -53,7 +55,7 @@ func (a *App) saveSitePHPIni(domain, content string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	return writeFileAtomic(p, []byte(content), 0644)
+	return system.WriteFileAtomic(p, []byte(content), 0644)
 }
 
 var phpIniLineRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*\s*=[^$]*$`)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // addTestSite writes a website the way hostQ would, without Nginx.
@@ -140,7 +142,7 @@ func TestSuspendedSiteStaysOffline(t *testing.T) {
 	m := SiteMeta{Domain: "one.com", Suspended: true}
 	addTestSite(t, a, m)
 	a.ensureEnabledLink("one.com")
-	if pathTaken(a.enabledLinkPath("one.com")) {
+	if system.PathTaken(a.enabledLinkPath("one.com")) {
 		t.Error("a repair put a suspended website back online")
 	}
 	if got, ok := a.siteMetaOf("one.com"); !ok || !got.Suspended {

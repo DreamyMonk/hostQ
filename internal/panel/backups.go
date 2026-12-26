@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) backups(w http.ResponseWriter, r *http.Request) {
@@ -257,7 +259,7 @@ func (a *App) saveBackupPolicy(policy BackupPolicy) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(policies, "", "  ")
-	return writeFileAtomic(filepath.Join(a.cfg.DataDir, "backup-policies.json"), data, 0600)
+	return system.WriteFileAtomic(filepath.Join(a.cfg.DataDir, "backup-policies.json"), data, 0600)
 }
 
 func loadIsLow(maxLoad string) bool {

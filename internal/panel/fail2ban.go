@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"os/exec"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Fail2banJail captures one jail's runtime state — name, total/current
@@ -71,7 +73,7 @@ func fail2banJailDetails(name string) Fail2banJail {
 	j := Fail2banJail{Name: name, Enabled: true}
 	out, err := exec.Command("fail2ban-client", "status", name).CombinedOutput()
 	if err != nil {
-		j.Error = tail(string(out), 200)
+		j.Error = system.Tail(string(out), 200)
 		return j
 	}
 	for _, raw := range strings.Split(string(out), "\n") {
@@ -115,7 +117,7 @@ func unbanFail2ban(jail, ip string) (string, error) {
 	}
 	out, err := exec.Command("fail2ban-client", "set", jail, "unbanip", ip).CombinedOutput()
 	if err != nil {
-		return tail(string(out), 200), err
+		return system.Tail(string(out), 200), err
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -150,7 +152,7 @@ func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
 	case "install":
 		out, err := aptInstall("fail2ban")
 		if err != nil {
-			output = "Install failed: " + tail(string(out), 240)
+			output = "Install failed: " + system.Tail(string(out), 240)
 			a.audit("firewall.install", "failure", "")
 		} else {
 			_ = exec.Command("systemctl", "enable", "--now", "fail2ban").Run()
@@ -176,7 +178,7 @@ func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
 	case "reload":
 		out, err := exec.Command("fail2ban-client", "reload").CombinedOutput()
 		if err != nil {
-			output = "Reload failed: " + tail(string(out), 200)
+			output = "Reload failed: " + system.Tail(string(out), 200)
 			a.audit("firewall.reload", "failure", "")
 		} else {
 			output = "Configuration reloaded."

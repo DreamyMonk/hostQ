@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 func redisTestApp(t *testing.T) (*App, Site) {
@@ -65,14 +68,14 @@ func TestCacheFileOfAnotherPluginStays(t *testing.T) {
 	if got := a.redisDropIn(root); got != "other" {
 		t.Error(got)
 	}
-	if err := a.unplugRedis(site); err != nil || !fileExists(file) {
+	if err := a.unplugRedis(site); err != nil || !system.FileExists(file) {
 		t.Error("somebody else's file is gone", err)
 	}
 	put(t, file, "<?php\n/*\n * Plugin Name: Redis Object Cache Drop-In\n */")
 	if got := a.redisDropIn(root); got != "ours" {
 		t.Error(got)
 	}
-	if err := a.unplugRedis(site); err != nil || fileExists(file) {
+	if err := a.unplugRedis(site); err != nil || system.FileExists(file) {
 		t.Error("WordPress still asks Redis", err)
 	}
 }
@@ -94,7 +97,7 @@ func TestWordPressIsNotLeftWithoutItsRedis(t *testing.T) {
 		put(t, file, "<?php // Plugin Name: Redis Object Cache Drop-In")
 		put(t, config, "<?php\ndefine( 'WP_REDIS_PATH', '"+c.path+"' );\n")
 		changed, err := a.checkSiteRedis(site, 0)
-		if err != nil || changed == c.stay || fileExists(file) != c.stay {
+		if err != nil || changed == c.stay || system.FileExists(file) != c.stay {
 			t.Errorf("%s: changed %v, %v", c.path, changed, err)
 		}
 	}
@@ -120,8 +123,8 @@ func TestRedisGoesWithItsWebsite(t *testing.T) {
 }
 
 func TestPlanKeepsRoomForOwnRedis(t *testing.T) {
-	none := makePlan(tuneInput{MemMB: 2000, CPUs: 2, PHP: []phpUse{{Version: "8.4", Sites: 3}}})
-	some := makePlan(tuneInput{MemMB: 2000, CPUs: 2, PHP: []phpUse{{Version: "8.4", Sites: 3}}, OwnRedis: 4})
+	none := tuner.Make(tuner.Input{MemMB: 2000, CPUs: 2, PHP: []tuner.PHPUse{{Version: "8.4", Sites: 3}}})
+	some := tuner.Make(tuner.Input{MemMB: 2000, CPUs: 2, PHP: []tuner.PHPUse{{Version: "8.4", Sites: 3}}, OwnRedis: 4})
 	if none.OwnRedisMB != 0 || some.OwnRedisMB != 128 || some.Workers() >= none.Workers() || some.TotalMB() > 2000 {
 		t.Error(none.OwnRedisMB, some.OwnRedisMB, none.Workers(), some.Workers(), some.TotalMB())
 	}

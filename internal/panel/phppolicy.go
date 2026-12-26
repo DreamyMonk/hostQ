@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // What the operator decides about PHP for the whole server: which version new
@@ -57,11 +59,11 @@ func (a *App) savePHPPolicy(p PHPPolicy) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.phpPolicyPath(), data, 0600)
+	return system.WriteFileAtomic(a.phpPolicyPath(), data, 0600)
 }
 
 func phpInstalled(v string) bool {
-	return phpVersionRe.MatchString(v) && fileExists(filepath.Join(phpFPMDir, "php-fpm"+v))
+	return phpVersionRe.MatchString(v) && system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v))
 }
 
 // newSitePHP is the version for new websites: the operator's choice while it is
@@ -159,11 +161,11 @@ var tryExtensions = func(ver, dir string, names []string) error {
 	out, err := siteOutput(cmd, true)
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.Contains(line, "Warning") || strings.Contains(line, "Fatal") {
-			return errors.New("PHP refused it: " + tail(strings.TrimSpace(line), 200))
+			return errors.New("PHP refused it: " + system.Tail(strings.TrimSpace(line), 200))
 		}
 	}
 	if err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	return nil
 }

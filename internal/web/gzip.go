@@ -1,4 +1,7 @@
-package panel
+// Package web has the parts between the browser and the pages that know nothing about
+// hostQ: compression, where a visitor really comes from, and the limit of
+// sign-in attempts.
+package web
 
 import (
 	"compress/gzip"
@@ -108,11 +111,11 @@ func gzippableType(ct string) bool {
 // Each writer needs 0.8 MB, so they are used again.
 var gzipWriters = sync.Pool{New: func() interface{} { return gzip.NewWriter(io.Discard) }}
 
-// gzipMiddleware compresses responses for clients that advertise gzip support
+// Gzip compresses responses for clients that advertise gzip support
 // — but only when the response is text-like *and* carries a body. Redirects,
 // 304s, attachments, and binary downloads stream through untouched so they
 // keep their original status codes and Content-Type headers.
-func gzipMiddleware(next http.Handler) http.Handler {
+func Gzip(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(strings.ToLower(r.Header.Get("Accept-Encoding")), "gzip") {
 			next.ServeHTTP(w, r)

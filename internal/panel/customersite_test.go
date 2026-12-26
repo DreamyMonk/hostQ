@@ -10,53 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-func TestNginxRulesThatStayInside(t *testing.T) {
-	good := map[string]string{
-		`rewrite ^/shop/([^/]+)/?$ /index.php?route=shop&cat=$1 last;`:                       `rewrite "^/shop/([^/]+)/?$" "/index.php?route=shop&cat=$1" last;`,
-		`rewrite ^/a$ /b.html break;`:                                                        `rewrite "^/a$" "/b.html" last;`,
-		`rewrite ^/a/(.*)$ https://example.org/$1 permanent;`:                                `rewrite "^/a/(.*)$" "https://example.org/$1" permanent;`,
-		"# note\nadd_header X-Test 'a b' always;":                                            `add_header X-Test "a b" always;`,
-		`location / { try_files $uri $uri/ /index.php?$args; }`:                              `try_files "$uri" "$uri/" "/index.php?$args";`,
-		`location ~* \.(jpg|png)$ { expires 7d; }`:                                           `location ~* "\.(jpg|png)$" {`,
-		`location = /x { return 301 https://$host/y; }`:                                      `return 301 "https://$host/y";`,
-		`if ($host = www.a.com) { return 301 https://a.com$request_uri; }`:                   `if ($host = "www.a.com") {`,
-		`if ( !-e $request_filename ) { rewrite ^/(.*)$ /index.php?q=$1 last; }`:             `if (!-e $request_filename) {`,
-		`if ($http_user_agent ~* "(bad bot|evil)") { return 403; }`:                          `if ($http_user_agent ~* "(bad bot|evil)") {`,
-		`error_page 404 /404.html;`:                                                          `error_page 404 "/404.html";`,
-		`deny 203.0.113.0/24;`:                                                               `deny 203.0.113.0/24;`,
-		"location /files/ {\n  deny all;\n}\nexpires max;":                                   `expires max;`,
-		"rewrite ^/a$ /b; # words ; and } after it\nreturn 200 \"text; with { brackets }\";": `return 200 "text; with { brackets }";`,
-	}
-	for in, want := range good {
-		if out, err := buildNginxRules(in); err != nil || !strings.Contains(out, want) {
-			t.Errorf("%s\n gave %q, %v", in, out, err)
-		}
-	}
-	for _, in := range []string{
-		// files and services of the server
-		`root /etc;`, `location /x { alias /etc/; }`, `location /x { root /; }`, `include /etc/passwd;`, `location /x { proxy_pass http://127.0.0.1:8090; }`,
-		`location /x { fastcgi_pass unix:/run/php/other.sock; }`, `access_log /var/www/other/x;`, `error_log /etc/x;`, `ssl_certificate /x;`, `server { }`, `listen 81;`,
-		`set $hostq_skip 0;`, `disable_symlinks off;`, `auth_basic_user_file /etc/shadow;`, `load_module x;`, `"root" /etc;`, `internal;`, `autoindex on;`,
-		// paths made of what the visitor sends
-		`rewrite ^/(.)x(.*)$ /$1$2 last;`, `rewrite ^ /$arg_f;`, `rewrite ^/a$ /../../etc/passwd;`, `location / { try_files /$arg_f /x; }`, `location / { try_files $uri$args =404; }`,
-		`error_page 404 /../x;`, `error_page 404 /$arg_x;`, `error_page 404 = /x$uri;`, `rewrite ^/a$ /%2e%2e/x;`, `location / { try_files /../../../etc/passwd =404; }`,
-		// other values
-		`return 200 $document_root;`, `return 200 $realpath_root;`, `add_header X $ssl_client_cert;`, `return 200 "${document_root}";`, `add_header "X;root /etc" 1;`,
-		// code of the website itself
-		`location = /wp-config.php { expires 1d; }`, `location = /.env { expires 1d; }`, `location ^~ / { expires 1d; }`, `location / { try_files $uri.php =404; }`, `location / { try_files /wp-config.php?x =404; }`,
-		// getting out of the block, or out of a value
-		"}", "} server { listen 81;", `add_header X "a";} root /etc;`, `add_header X a"b;`, `add_header X a\;`, `return 200 "x\";`, "return 200 \"a\nroot /etc;\";", `add_header X "a"b;`, `expires 1d`, `location / {`, `location / { location /x { } }`, `if ($host = a) { if ($host = b) { } }`,
-		// slow or strange expressions
-		`rewrite ^/(a+)+$ /x;`, `rewrite ^/(a*)*b$ /x;`, `rewrite ^/(a|b){9,}$ /x;`, `rewrite ^/(?P<document_root>.*)$ /x;`, `rewrite ^/(?!x) /x;`, `rewrite ^/[ /x;`, `if ($host) root /etc;`, `if (-f /etc/passwd) { return 403; }`, `if ("$host" = a) { }`,
-		`deny 0.0.0.0/0;`, `deny 127.0.0.1;`, strings.Repeat("#", maxRuleText+1), strings.Repeat("expires 1d;", maxRuleCount+1),
-	} {
-		if out, err := buildNginxRules(in); err == nil {
-			t.Errorf("%.80q was accepted as %.200s", in, out)
-		}
-	}
-}
+	"github.com/DreamyMonk/hostQ/internal/system"
+)
 
 func TestWebRules(t *testing.T) {
 	rules := WebRules{Headers: true, HSTS: true, NoXMLRPC: true, Hotlink: true, Blocked: []string{"203.0.113.7", "x; root /etc"},
@@ -226,7 +182,7 @@ func TestCustomerDoctorAndScan(t *testing.T) {
 	if b := w.Body.String(); !strings.Contains(b, "bad.php") || strings.Contains(b, a.cfg.WebRoot) || strings.Contains(b, "/var/") || strings.Contains(b, `name="abs"`) {
 		t.Error("the page does not show the file, or shows paths of the server")
 	}
-	if _, err := a.customerScan(site, "delete", report.Findings[0].Path); err != nil || pathTaken(bad) {
+	if _, err := a.customerScan(site, "delete", report.Findings[0].Path); err != nil || system.PathTaken(bad) {
 		t.Errorf("delete: %v", err)
 	}
 	if now, _ := a.loadScanReport("mine.com"); len(now.Findings) >= len(report.Findings) {
@@ -368,7 +324,7 @@ func TestInstallerCards(t *testing.T) {
 	if _, msg := customerDo(a, c, "/site-tool", url.Values{"domain": {"mine.com"}, "action": {"app-laravel"}}); !strings.Contains(msg, "administrator") {
 		t.Errorf("without Composer: %s", msg)
 	}
-	if _, msg := customerDo(a, c, "/sites/add", url.Values{"domain": {"new.com"}, "mode": {"laravel"}}); pathTaken(filepath.Join(a.cfg.WebRoot, "new.com")) {
+	if _, msg := customerDo(a, c, "/sites/add", url.Values{"domain": {"new.com"}, "mode": {"laravel"}}); system.PathTaken(filepath.Join(a.cfg.WebRoot, "new.com")) {
 		t.Errorf("a website was made although Laravel cannot be installed: %s", msg)
 	}
 	if err := writeBlankSite(root, "mine.com"); err != nil || !siteIsBlank(root) {

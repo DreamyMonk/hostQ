@@ -27,6 +27,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Alerts tell the administrator by email or Telegram what needs a person. They
@@ -116,7 +118,7 @@ func (a *App) saveAlerts(change func(*alertState)) error {
 	s := a.loadAlerts()
 	change(&s)
 	data, _ := json.MarshalIndent(s, "", " ")
-	return writeFileAtomic(a.alertPath(), data, 0600)
+	return system.WriteFileAtomic(a.alertPath(), data, 0600)
 }
 
 // ---- What to tell ------------------------------------------------------------
@@ -147,12 +149,12 @@ func (a *App) backupProblems(now time.Time) map[string]problem {
 	for _, site := range a.listSites() {
 		p := a.backupPolicy(site.Domain)
 		if p.LastErr != "" {
-			found["backup "+site.Domain] = problem{Title: "The backup of " + site.Domain + " failed", Text: tailCut(secretRe.ReplaceAllString(p.LastErr, "${1}[hidden]"), 300), At: true}
+			found["backup "+site.Domain] = problem{Title: "The backup of " + site.Domain + " failed", Text: system.Shorten(secretRe.ReplaceAllString(p.LastErr, "${1}[hidden]"), 300), At: true}
 		} else if last := a.lastBackup(p); backupLate(p.Frequency, last, now) {
 			found["backup "+site.Domain] = problem{Title: "There is no new backup of " + site.Domain, Text: "The last one is from " + last.Format("2 January, 15:04") + ". Perhaps the server is always busier than the limit you chose for backups."}
 		}
 		if p.Destination != "" && p.LastUploadErr != "" {
-			found["copy "+site.Domain] = problem{Title: "The backup of " + site.Domain + " was not copied off this server", Text: tailCut(secretRe.ReplaceAllString(p.LastUploadErr, "${1}[hidden]"), 300), At: true}
+			found["copy "+site.Domain] = problem{Title: "The backup of " + site.Domain + " was not copied off this server", Text: system.Shorten(secretRe.ReplaceAllString(p.LastUploadErr, "${1}[hidden]"), 300), At: true}
 		}
 	}
 	return found
@@ -251,7 +253,7 @@ func (n alertNews) words(server string) (subject, body string) {
 		for _, p := range ps {
 			body += "- " + strings.TrimSuffix(p.Title, ".") + "\n"
 			if p.Text != "" {
-				body += "  " + strings.Join(strings.Fields(tailCut(p.Text, 500)), " ") + "\n"
+				body += "  " + strings.Join(strings.Fields(system.Shorten(p.Text, 500)), " ") + "\n"
 			}
 		}
 		body += "\n"
@@ -377,7 +379,7 @@ func (s *alertState) note(used alertState, mailErr, chatErr error) {
 		if err == nil {
 			return ""
 		}
-		return tailCut(err.Error(), 400)
+		return system.Shorten(err.Error(), 400)
 	}
 	if s.Mail.On() && s.Mail.Host == used.Mail.Host && s.Mail.To == used.Mail.To {
 		s.Mail.Err = say(mailErr)
@@ -519,7 +521,7 @@ func plainAddress(v string) (string, error) {
 	v = strings.TrimSpace(v)
 	p, err := mail.ParseAddress(v)
 	if err != nil || p.Address != v || strings.ContainsAny(v, "\r\n <>\"") {
-		return "", fmt.Errorf("%q is not an email address", tailCut(v, 80))
+		return "", fmt.Errorf("%q is not an email address", system.Shorten(v, 80))
 	}
 	return v, nil
 }
@@ -604,7 +606,7 @@ func (c chatRoute) call(method string, values url.Values, into interface{}) erro
 		case 409:
 			return errors.New("another program uses this bot. Make a new bot only for hostQ")
 		}
-		return fmt.Errorf("Telegram said: %s", tailCut(answer.Description, 200))
+		return fmt.Errorf("Telegram said: %s", system.Shorten(answer.Description, 200))
 	}
 	if into == nil {
 		return nil
@@ -641,7 +643,7 @@ func (c chatRoute) findChat() (id int64, name string, err error) {
 			if name = u.Message.Chat.Title; name == "" {
 				name = u.Message.Chat.FirstName
 			}
-			return u.Message.Chat.ID, tailCut(name, 60), nil
+			return u.Message.Chat.ID, system.Shorten(name, 60), nil
 		}
 	}
 	return 0, "", errors.New("the bot has no message from you yet. Open it, press Start, and try again")
@@ -660,7 +662,7 @@ func (a *App) alerts(w http.ResponseWriter, r *http.Request) {
 			status, msg = "failure", "Failed: "+err.Error()
 			w.Header().Set(resultHeader, "failed")
 		}
-		a.audit("alerts."+tailCut(r.FormValue("action"), 20), status, "panel")
+		a.audit("alerts."+system.Shorten(r.FormValue("action"), 20), status, "panel")
 		http.Redirect(w, r, "/alerts?output="+queryEscape(msg), http.StatusSeeOther)
 		return
 	}
@@ -699,7 +701,7 @@ func (a *App) alertAction(r *http.Request) (string, error) {
 			return "", fmt.Errorf("%w. Your old settings were kept", sent)
 		}
 		if sent != nil {
-			m.Err = tailCut(sent.Error(), 400)
+			m.Err = system.Shorten(sent.Error(), 400)
 		}
 		if err := a.saveAlerts(func(to *alertState) { to.begin(to.On(), time.Now()); to.Mail = m }); err != nil {
 			return "", err

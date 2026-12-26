@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
 )
 
 // DNS records at Cloudflare: the five kinds that websites and mail need.
@@ -275,7 +277,7 @@ func (c cfChange) Orange() bool { return c.rec.Orange() }
 
 // serverIPs picks one public address of each kind.
 var serverIPs = func() (ip4, ip6 string) {
-	for _, s := range publicIPs() {
+	for _, s := range certs.PublicIPs() {
 		if ip := net.ParseIP(s); ip.To4() != nil && ip4 == "" {
 			ip4 = s
 		} else if ip.To4() == nil && ip6 == "" && !strings.HasPrefix(s, "fd") {

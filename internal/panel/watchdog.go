@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // systemd starts the panel again after a crash. A panel that hangs does not
@@ -34,12 +36,12 @@ NotifyAccess=main
 // It reports true if the panel is about to be started again for that.
 func allowNotify(cgroup string) bool {
 	path := onServer("/etc/systemd/system/hostq-panel.service.d/hostq-watchdog.conf")
-	if os.Getenv("NOTIFY_SOCKET") != "" || !strings.Contains(cgroup, "/hostq-panel.service") || fileExists(path) {
+	if os.Getenv("NOTIFY_SOCKET") != "" || !strings.Contains(cgroup, "/hostq-panel.service") || system.FileExists(path) {
 		return false
 	}
 	err := os.MkdirAll(filepath.Dir(path), 0755)
 	if err == nil {
-		err = writeFileAtomic(path, []byte(watchdogUnit), 0644)
+		err = system.WriteFileAtomic(path, []byte(watchdogUnit), 0644)
 	}
 	if err == nil {
 		_, err = tuneRun("systemctl", "daemon-reload")

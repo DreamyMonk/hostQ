@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/scripts"
 )
 
@@ -36,7 +37,7 @@ func swapMissing() bool {
 // are shown, because they say why a server cannot have swap.
 func (a *App) addSwap(w http.ResponseWriter, r *http.Request) {
 	out, err := swapCommand().CombinedOutput()
-	msg := strings.TrimSpace(tail(string(out), 600))
+	msg := strings.TrimSpace(system.Tail(string(out), 600))
 	if err != nil {
 		if msg == "" {
 			msg = err.Error()

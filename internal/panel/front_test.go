@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 type toHandler struct {
@@ -29,7 +31,7 @@ func TestFrontPassesOnOnlySessions(t *testing.T) {
 	var seen []string
 	var remote, xff, extra string
 	back := a.fromFront(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		remote, xff, extra = clientIP(r), r.Header.Get("X-Forwarded-For"), r.Header.Get("X-Evil")
+		remote, xff, extra = web.ClientIP(r), r.Header.Get("X-Forwarded-For"), r.Header.Get("X-Evil")
 		_ = r.ParseForm()
 		_, _ = w.Write([]byte("page " + r.Form.Encode()))
 	}))

@@ -47,14 +47,3 @@ func TestCertificateRequestsNeedARealName(t *testing.T) {
 		}
 	}
 }
-
-func TestCertificateDaysAreRead(t *testing.T) {
-	for in, want := range map[string]int{
-		"Expiry Date: 2027-03-01 10:00:00+00:00 (VALID: 66 days)": 66,
-		"Expiry Date: 2027-03-01 10:00:00+00:00 (VALID: 1 day)":   1,
-	} {
-		if got := daysLeftFromCertbot(in, ""); got != want {
-			t.Errorf("%s: %d", in, got)
-		}
-	}
-}

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestRcloneTooOld(t *testing.T) {
@@ -38,8 +40,8 @@ func TestDownloadIsChecked(t *testing.T) {
 	sum := sha256.Sum256(body)
 	good, path := hex.EncodeToString(sum[:]), filepath.Join(t.TempDir(), "x.deb")
 	for _, c := range []struct{ page, sum, say string }{{"/good", strings.Repeat("0", 64), "checksum"}, {"/gone", good, "404"}} {
-		if err := fetchChecked(server.URL+c.page, c.sum, path); err == nil || !strings.Contains(err.Error(), c.say) || pathTaken(path) {
-			t.Errorf("%s: %v, file kept: %v", c.page, err, pathTaken(path))
+		if err := fetchChecked(server.URL+c.page, c.sum, path); err == nil || !strings.Contains(err.Error(), c.say) || system.PathTaken(path) {
+			t.Errorf("%s: %v, file kept: %v", c.page, err, system.PathTaken(path))
 		}
 	}
 	if err := fetchChecked(server.URL+"/good", good, path); err != nil || text(path) != "package" {

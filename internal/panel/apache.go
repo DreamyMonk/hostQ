@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // hostQ runs Apache as an optional per-site backend behind Nginx — never as
@@ -97,7 +99,7 @@ func (a *App) installApache() error {
 	if !apacheInstalled() {
 		def, _ := a.findPackageDef("apache")
 		if out, err := aptInstall(def.Apt); err != nil {
-			return fmt.Errorf("apt install failed: %s", tail(string(out), 300))
+			return fmt.Errorf("apt install failed: %s", system.Tail(string(out), 300))
 		}
 	}
 	return a.ensureApacheHybrid()
@@ -130,7 +132,7 @@ func (a *App) ensureApacheHybrid() error {
 		_ = err
 	}
 	if out, err := exec.Command("systemctl", "restart", "apache2").CombinedOutput(); err != nil {
-		return fmt.Errorf("apache restart failed: %s", tail(string(out), 200))
+		return fmt.Errorf("apache restart failed: %s", system.Tail(string(out), 200))
 	}
 	_ = exec.Command("systemctl", "enable", "apache2").Run()
 	return nil
@@ -167,12 +169,12 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
 		return err
 	}
 	_ = exec.Command("a2ensite", domain+".conf").Run()
 	if out, err := exec.Command("apache2ctl", "configtest").CombinedOutput(); err != nil {
-		return fmt.Errorf("apache config invalid: %s", tail(string(out), 200))
+		return fmt.Errorf("apache config invalid: %s", system.Tail(string(out), 200))
 	}
 	_ = exec.Command("systemctl", "reload", "apache2").Run()
 	return nil

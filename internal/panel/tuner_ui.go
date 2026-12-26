@@ -3,22 +3,15 @@ package panel
 import (
 	"errors"
 	"fmt"
-	"html/template"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
-)
 
-// BudgetRow is one line of the memory budget.
-type BudgetRow struct {
-	Name, Note string
-	LimitMB    int
-	Percent    int          // of all memory
-	Color      template.CSS // the name of a colour of the panel
-	Now        string
-}
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/tuner"
+)
 
 // tuneNotice is shown on Home while the memory is not divided, or was divided
 // for a server of another size.
@@ -39,13 +32,6 @@ func (a *App) tuneNotice() string {
 
 func (s TuneState) changedSize(mem int) bool {
 	return s.MemMB > 0 && (mem > s.MemMB*115/100 || mem < s.MemMB*85/100)
-}
-
-func mbText(mb int) string {
-	if mb >= 1024 {
-		return strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64) + " GB"
-	}
-	return strconv.Itoa(mb) + " MB"
 }
 
 // memoryNow adds up what the programs of each kind use, in KB. Memory that they
@@ -89,49 +75,6 @@ func memoryNow() map[string]int {
 	return sums
 }
 
-func (p TunePlan) budget(now map[string]int) []BudgetRow {
-	used := func(kinds ...string) string {
-		kb := 0
-		for _, k := range kinds {
-			kb += now[k]
-		}
-		if kb == 0 {
-			return "not running"
-		}
-		return mbText((kb + 512) / 1024)
-	}
-	plural := "s"
-	if p.Workers() == 1 {
-		plural = ""
-	}
-	rows := []BudgetRow{
-		{Name: "PHP", Note: fmt.Sprintf("%d worker%s at once, about %d MB each", p.Workers(), plural, p.WorkerMB), LimitMB: p.PHPMB(), Color: "--c-purple", Now: used("php")},
-		{Name: "MariaDB", Note: fmt.Sprintf("%s for data, %d connections", mbText(p.BufferPoolMB), p.MaxConnections), LimitMB: p.DBMB(), Color: "--brand-2", Now: used("db")},
-	}
-	if p.OwnRedisMB > 0 {
-		row := BudgetRow{Name: "Redis of websites", Note: "for those that have their own", LimitMB: p.OwnRedisMB, Color: "--c-salmon"}
-		if p.RedisMB == 0 { // all that runs is theirs
-			row.Now = used("redis")
-		}
-		rows = append(rows, row)
-	}
-	if p.RedisMB > 0 {
-		rows = append(rows, BudgetRow{Name: "Redis", Note: "oldest entries go first when it is full", LimitMB: p.RedisMB, Color: "--c-salmon", Now: used("redis")})
-	}
-	if p.ApacheMB > 0 {
-		rows = append(rows, BudgetRow{Name: "Apache", Note: fmt.Sprintf("%d requests at once", p.ApacheWorkers), LimitMB: p.ApacheMB, Color: "--c-cyan", Now: used("apache")})
-	}
-	note := "kept free, also for files that Linux remembers"
-	if now["hostq"] > 0 {
-		note = "hostQ itself uses " + used("hostq")
-	}
-	rows = append(rows, BudgetRow{Name: "System, Nginx and hostQ", Note: note, LimitMB: p.ReserveMB, Color: "--ink-muted", Now: used("nginx", "hostq")})
-	for i := range rows {
-		rows[i].Percent = rows[i].LimitMB * 100 / maxInt(p.MemMB, p.TotalMB())
-	}
-	return rows
-}
-
 func (a *App) performance(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		a.performanceAction(w, r)
@@ -143,10 +86,10 @@ func (a *App) performance(w http.ResponseWriter, r *http.Request) {
 		data["Error"] = err.Error()
 	} else {
 		state, tuned := a.tuneState()
-		data["Plan"], data["Budget"], data["Total"], data["Free"] = p, p.budget(memoryNow()), mbText(p.TotalMB()), mbText(maxInt(p.FreeMB(), 0))
-		data["Mem"], data["Over"] = mbText(p.MemMB), p.FreeMB() < 0
+		data["Plan"], data["Budget"], data["Total"], data["Free"] = p, p.Budget(memoryNow()), tuner.SizeText(p.TotalMB()), tuner.SizeText(system.Max(p.FreeMB(), 0))
+		data["Mem"], data["Over"] = tuner.SizeText(p.MemMB), p.FreeMB() < 0
 		data["Tuned"], data["When"] = tuned, state.Applied
-		data["Was"], data["Changed"] = mbText(state.MemMB), tuned && state.changedSize(p.MemMB)
+		data["Was"], data["Changed"] = tuner.SizeText(state.MemMB), tuned && state.changedSize(p.MemMB)
 	}
 	data["Report"] = a.takeTuneReport()
 	a.render(w, "performance", data)
@@ -178,7 +121,7 @@ func (a *App) performanceAction(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("unknown action")
 	}
 	if len(rep.Lines) > 0 {
-		_ = writeFileAtomic(a.tuneReportPath(), []byte(rep.String()+"\n"), 0600)
+		_ = system.WriteFileAtomic(a.tuneReportPath(), []byte(rep.String()+"\n"), 0600)
 	}
 	status := "success"
 	if err != nil {
@@ -216,14 +159,14 @@ func (a *App) runTuneCLI(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s of memory, %d processor core(s)\n\n", mbText(p.MemMB), p.CPUs)
-	for _, row := range p.budget(memoryNow()) {
-		fmt.Printf("  %-26s at most %-8s now %-12s %s\n", row.Name, mbText(row.LimitMB), row.Now, row.Note)
+	fmt.Printf("%s of memory, %d processor core(s)\n\n", tuner.SizeText(p.MemMB), p.CPUs)
+	for _, row := range p.Budget(memoryNow()) {
+		fmt.Printf("  %-26s at most %-8s now %-12s %s\n", row.Name, tuner.SizeText(row.LimitMB), row.Now, row.Note)
 	}
 	for _, s := range p.PHP {
 		fmt.Printf("  PHP %s: %d worker(s), %d MB for compiled code\n", s.Version, s.Workers, s.OPcacheMB)
 	}
-	fmt.Printf("  %-26s %s of %s\n", "Together", mbText(p.TotalMB()), mbText(p.MemMB))
+	fmt.Printf("  %-26s %s of %s\n", "Together", tuner.SizeText(p.TotalMB()), tuner.SizeText(p.MemMB))
 	if p.FreeMB() < 0 {
 		fmt.Println("\n  This is more than the server has. It will lean on swap when busy.")
 	}

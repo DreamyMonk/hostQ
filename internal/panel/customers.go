@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -121,7 +123,7 @@ func (a *App) updateCustomers(change func([]Customer) ([]Customer, error)) error
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.customersPath(), data, 0600)
+	return system.WriteFileAtomic(a.customersPath(), data, 0600)
 }
 
 func (a *App) editCustomer(name string, edit func(*Customer) error) error {
@@ -482,7 +484,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			}
 		case "ssl":
 			data["Ready"] = letsEncryptAccount()
-			if res := sslResultFor(site.Domain); res != nil {
+			if res := certs.ResultFor(site.Domain); res != nil {
 				shown := *res
 				shown.Log = "" // names other parts of the server
 				data["SSLResult"] = &shown
@@ -643,7 +645,7 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			return
 		}
 		// Every refusal counts towards a limit that all websites here share.
-		if last := sslResultFor(site.Domain); last != nil && !last.OK && time.Since(last.When) < customerCertGap {
+		if last := certs.ResultFor(site.Domain); last != nil && !last.OK && time.Since(last.When) < customerCertGap {
 			finish("ssl", "", errors.New("the last try failed a moment ago. Fix what it says, wait 15 minutes, then try again"))
 			return
 		}
@@ -651,10 +653,10 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			finish("ssl", "", errors.New("free certificates are not installed on this server. Ask your administrator to enable them"))
 			return
 		}
-		var res SSLResult
+		var res certs.Result
 		a.withConfigLock(func() { res = a.issueCert(site.Domain, "") })
 		a.cache.invalidate("certs", "sites")
-		setSSLResult(res)
+		certs.SetResult(res)
 		status := "success"
 		if !res.OK {
 			status = "failure"

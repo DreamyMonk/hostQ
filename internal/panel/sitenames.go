@@ -6,6 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // nameOwner says what already answers to a host name on this server, or "".
@@ -130,10 +133,10 @@ func (a *App) deleteSite(site Site) (string, error) {
 			err = e
 		}
 	}
-	if !pathTaken(folder) {
+	if !system.PathTaken(folder) {
 		a.removeSiteUser(domain)
 	}
-	if site.Root != "" && !strings.HasPrefix(site.Root, folder+string(os.PathSeparator)) && fileExists(site.Root) {
+	if site.Root != "" && !strings.HasPrefix(site.Root, folder+string(os.PathSeparator)) && system.FileExists(site.Root) {
 		note += " Its files are in " + site.Root + " and were kept."
 	}
 	if a.certExists(domain) {
@@ -169,8 +172,8 @@ func (a *App) certUsers(cert string) []string {
 // deleteCert takes a certificate out of Nginx before deleting it. Nginx refuses
 // its whole configuration when one certificate is missing, and at the next
 // restart every website would stay offline.
-func (a *App) deleteCert(cert string) SSLResult {
-	res := SSLResult{Domain: cert, Title: "The certificate was not deleted"}
+func (a *App) deleteCert(cert string) certs.Result {
+	res := certs.Result{Domain: cert, Title: "The certificate was not deleted"}
 	if users := a.certUsers(cert); len(users) > 0 {
 		res.Reason = "It is still used by " + strings.Join(users, ", ") + "."
 		res.Steps = []string{"Take the certificate out of that Nginx configuration first."}
@@ -206,7 +209,7 @@ func (a *App) deleteCert(cert string) SSLResult {
 		if a.certExists(cert) {
 			putBack()
 		}
-		res.Reason, res.Steps = explainCertbot(cert, out, "")
+		res.Reason, res.Steps = certs.Explain(cert, out, "")
 		return res
 	}
 	if isPanel {

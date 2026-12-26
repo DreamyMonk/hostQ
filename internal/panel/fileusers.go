@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Logins for programs like FileZilla. A login belongs to one website that has a
@@ -54,7 +56,7 @@ var fileCmd = func(stdin, name string, args ...string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return string(out), fmt.Errorf("%s: %w", name, commandError(out, err))
+		return string(out), fmt.Errorf("%s: %w", name, system.CommandError(out, err))
 	}
 	return string(out), nil
 }
@@ -82,7 +84,7 @@ func (a *App) saveFileUsers(domain string, list []FileUser) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.fileUsersPath(domain), data, 0600)
+	return system.WriteFileAtomic(a.fileUsersPath(domain), data, 0600)
 }
 
 func (a *App) fileUserSites() []string {
@@ -171,7 +173,7 @@ func (a *App) prepareSSH() error {
 	if data, err := os.ReadFile(sshdConfPath); err == nil && string(data) == want {
 		return hide()
 	}
-	if !fileExists(filepath.Dir(sshdConfPath)) {
+	if !system.FileExists(filepath.Dir(sshdConfPath)) {
 		return errors.New("this server's SSH does not read /etc/ssh/sshd_config.d")
 	}
 	// sshd refuses a folder that others could change.
@@ -200,12 +202,12 @@ func (a *App) prepareSSH() error {
 		return fmt.Errorf("SSH has a configuration error already: %w", err)
 	}
 	old, oldErr := os.ReadFile(sshdConfPath)
-	if err := writeFileAtomic(sshdConfPath, []byte(want), 0644); err != nil {
+	if err := system.WriteFileAtomic(sshdConfPath, []byte(want), 0644); err != nil {
 		return err
 	}
 	undo := func() {
 		if oldErr == nil {
-			_ = writeFileAtomic(sshdConfPath, old, 0644)
+			_ = system.WriteFileAtomic(sshdConfPath, old, 0644)
 		} else {
 			_ = os.Remove(sshdConfPath)
 		}
@@ -444,7 +446,7 @@ func (a *App) syncFileUsers() {
 func ftpPath(name string) string { return filepath.Join(ftpDir, name) }
 
 // ftpOn reports whether FTP runs with the settings of hostQ.
-func ftpOn() bool { return fileExists(ftpPath("hostq.passwd")) && unitActive("pure-ftpd") }
+func ftpOn() bool { return system.FileExists(ftpPath("hostq.passwd")) && unitActive("pure-ftpd") }
 
 // ftpUsers lists the logins in the form that Pure-FTPd reads. "/./" ends the
 // part of the path that a login cannot leave.
@@ -467,7 +469,7 @@ func (a *App) ftpUsers() string {
 
 // writeFTPUsers brings the logins of FTP up to date, if FTP was ever turned on.
 func (a *App) writeFTPUsers() {
-	if fileExists(ftpPath("hostq.passwd")) {
+	if system.FileExists(ftpPath("hostq.passwd")) {
 		if err := a.buildFTPUsers(); err != nil {
 			log.Printf("FTP logins: %v", err)
 		}
@@ -475,7 +477,7 @@ func (a *App) writeFTPUsers() {
 }
 
 func (a *App) buildFTPUsers() error {
-	if err := writeFileAtomic(ftpPath("hostq.passwd"), []byte(a.ftpUsers()), 0600); err != nil {
+	if err := system.WriteFileAtomic(ftpPath("hostq.passwd"), []byte(a.ftpUsers()), 0600); err != nil {
 		return err
 	}
 	_, err := fileCmd("", "pure-pw", "mkdb", ftpPath("hostq.pdb"), "-f", ftpPath("hostq.passwd"))
@@ -485,7 +487,7 @@ func (a *App) buildFTPUsers() error {
 func (a *App) turnFTPOn() error {
 	fileUsersMu.Lock()
 	defer fileUsersMu.Unlock()
-	if !fileExists(ftpPath("conf")) || !fileExists(ftpPath("auth")) {
+	if !system.FileExists(ftpPath("conf")) || !system.FileExists(ftpPath("auth")) {
 		return errors.New("Pure-FTPd is not installed. Install it on the Services page first")
 	}
 	if info, err := os.Stat(ftpPath("pureftpd.passwd")); err == nil && info.Size() > 0 {
@@ -499,7 +501,7 @@ func (a *App) turnFTPOn() error {
 	if err := os.MkdirAll(filepath.Dir(ftpCertPath), 0710); err != nil {
 		return err
 	}
-	if err := writeFileAtomic(ftpCertPath, append(append(key, '\n'), cert...), 0600); err != nil {
+	if err := system.WriteFileAtomic(ftpCertPath, append(append(key, '\n'), cert...), 0600); err != nil {
 		return err
 	}
 	if err := a.buildFTPUsers(); err != nil {
@@ -509,11 +511,11 @@ func (a *App) turnFTPOn() error {
 		"PureDB": ftpPath("hostq.pdb"), "TLS": "2", "MinUID": "100", "PassivePortRange": strings.Replace(ftpPorts, ":", " ", 1),
 		"ChrootEveryone": "yes", "NoAnonymous": "yes", "Umask": "133 022", "MaxClientsPerIP": "10", "PAMAuthentication": "no", "UnixAuthentication": "no",
 	} {
-		if err := writeFileAtomic(ftpPath("conf/"+name), []byte(filepath.ToSlash(value)+"\n"), 0644); err != nil {
+		if err := system.WriteFileAtomic(ftpPath("conf/"+name), []byte(filepath.ToSlash(value)+"\n"), 0644); err != nil {
 			return err
 		}
 	}
-	if link := ftpPath("auth/50hostq"); !pathTaken(link) {
+	if link := ftpPath("auth/50hostq"); !system.PathTaken(link) {
 		if err := os.Symlink("../conf/PureDB", link); err != nil {
 			return err
 		}
@@ -635,7 +637,7 @@ type fileView struct {
 
 func (a *App) filesTab(r *http.Request, site Site, data map[string]any) {
 	m, _ := a.loadSiteMeta(site.Domain)
-	v := fileView{Users: a.fileUsers(site.Domain), Own: m.User != "", Port: 22, FTP: ftpOn(), FTPReady: fileExists(ftpPath("conf"))}
+	v := fileView{Users: a.fileUsers(site.Domain), Own: m.User != "", Port: 22, FTP: ftpOn(), FTPReady: system.FileExists(ftpPath("conf"))}
 	v.Max = len(v.Users) >= maxFileUsers
 	if ports, _ := sshPorts(); len(ports) > 0 {
 		v.Port = ports[0]

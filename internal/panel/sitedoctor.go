@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Site Doctor looks for the problems people most often ask about and offers a
@@ -84,7 +86,7 @@ func phpErrorOf(line string) (PHPError, bool) {
 	if i := strings.Index(e.Raw, `" while reading`); i >= 0 {
 		e.Raw = e.Raw[:i]
 	}
-	e.Raw = secretRe.ReplaceAllString(tailCut(e.Raw, 600), "${1}[hidden]")
+	e.Raw = secretRe.ReplaceAllString(system.Shorten(e.Raw, 600), "${1}[hidden]")
 	if t := nginxTimeRe.FindStringSubmatch(line); t != nil {
 		e.When, _ = time.ParseInLocation("2006/01/02 15:04:05", t[1], time.Local)
 	} else if t := phpTimeRe.FindStringSubmatch(line); t != nil {
@@ -127,13 +129,6 @@ func phpErrorOf(line string) (PHPError, bool) {
 		e.Meaning = "A PHP file stopped with an error."
 	}
 	return e, true
-}
-
-func tailCut(s string, n int) string {
-	if len(s) > n {
-		return strings.ToValidUTF8(s[:n], "") + " …"
-	}
-	return s
 }
 
 // lastPHPError looks through the error logs of a website for the newest error.
@@ -322,7 +317,7 @@ func folderSize(dir string) (size int64) {
 func run(name string, args ...string) error {
 	out, err := exec.Command(name, args...).CombinedOutput()
 	if err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	return nil
 }
@@ -492,7 +487,7 @@ func (a *App) databaseCheck(site Site, wp string) DoctorCheck {
 	if err == nil {
 		return DoctorCheck{Level: "ok", Title: "WordPress reaches its database"}
 	}
-	c := DoctorCheck{Level: "bad", Title: "WordPress cannot use its database", Text: "Visitors see \"Error establishing a database connection\".", Detail: secretRe.ReplaceAllString(tailCut(cleanWPOutput(out), 400), "${1}[hidden]")}
+	c := DoctorCheck{Level: "bad", Title: "WordPress cannot use its database", Text: "Visitors see \"Error establishing a database connection\".", Detail: secretRe.ReplaceAllString(system.Shorten(cleanWPOutput(out), 400), "${1}[hidden]")}
 	switch {
 	case strings.Contains(out, "1045"), strings.Contains(out, "1044"):
 		c.Text += " The database refuses the username and password in wp-config.php."
@@ -515,8 +510,8 @@ func (a *App) databaseCheck(site Site, wp string) DoctorCheck {
 // login of another one.
 func (a *App) siteDBLogin(site Site, wp string) (db, user string, err error) {
 	config := a.wpConfig(wp)
-	db = firstMatch(config, wpConfigDBRe.String())
-	user = firstMatch(config, `(?i)define\s*\(\s*['"]DB_USER['"]\s*,\s*['"]([^'"]+)['"]`)
+	db = system.FirstMatch(config, wpConfigDBRe.String())
+	user = system.FirstMatch(config, `(?i)define\s*\(\s*['"]DB_USER['"]\s*,\s*['"]([^'"]+)['"]`)
 	if db == "" || user == "" || !a.ownsDatabase(site.Domain, db) || a.sharedWith(site.Domain, db) != "" {
 		return "", "", errors.New("this database is not only this website's")
 	}
@@ -589,7 +584,7 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 	wpDo := func(steps ...[]string) error {
 		for _, step := range steps {
 			if out, err := wpExec(wp, step...); err != nil {
-				return commandError([]byte(cleanWPOutput(out)), err)
+				return system.CommandError([]byte(cleanWPOutput(out)), err)
 			}
 		}
 		return nil
@@ -695,7 +690,7 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 			}
 			pass := randomToken()[:20]
 			if out, err := wpSecret(wp, "user_pass", pass, "user", "update", id, "--skip-email"); err != nil {
-				return "", nil, commandError([]byte(cleanWPOutput(out)), err)
+				return "", nil, system.CommandError([]byte(cleanWPOutput(out)), err)
 			}
 			return "The password was changed.", map[string]string{"NewUser": wpValue(wp, "user", "get", id, "--field=user_login"), "NewPass": pass}, nil
 		}

@@ -14,6 +14,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 const cfTestToken = "tok_0123456789abcdefghijklmnopqrstuvwxyz"
@@ -226,7 +229,7 @@ func TestCloudflareConnect(t *testing.T) {
 		t.Error(err)
 	}
 	f.down = true
-	if _, err := a.cfTool(cfForm(), site, false, "cf-disconnect"); err != nil || pathTaken(a.cfPath(site.Domain)) {
+	if _, err := a.cfTool(cfForm(), site, false, "cf-disconnect"); err != nil || system.PathTaken(a.cfPath(site.Domain)) {
 		t.Errorf("the token was not forgotten: %v", err)
 	}
 }
@@ -312,7 +315,7 @@ func TestUnderAttackEndsByItself(t *testing.T) {
 	f.settings["security_level"] = "high"
 	on()
 	_, _ = a.deleteSite(site)
-	if f.settings["security_level"] != "high" || pathTaken(a.cfPath(site.Domain)) {
+	if f.settings["security_level"] != "high" || system.PathTaken(a.cfPath(site.Domain)) {
 		t.Error("still on after the website was deleted")
 	}
 }
@@ -352,7 +355,7 @@ func TestPagesAtCloudflare(t *testing.T) {
 	m := SiteMeta{Domain: site.Domain, Root: site.Root, Cache: true, PHPVersion: "8.4"}
 	if off := a.renderSite(m, true, false); strings.Contains(off, "Cloudflare-CDN") || strings.Contains(off, "hostq_edge") {
 		at := strings.Index(off, "Cloudflare")
-		t.Errorf("the header is there while it is off: %s", tailCut(off[at:], 200))
+		t.Errorf("the header is there while it is off: %s", system.Shorten(off[at:], 200))
 	}
 	_ = a.changeCF(site.Domain, func(c *cfConn) { c.Edge = true })
 	conf := a.renderSite(m, true, false)
@@ -513,7 +516,7 @@ func TestCustomerStaysInOwnPartOfTheDomain(t *testing.T) {
 
 func TestRealIPConf(t *testing.T) {
 	conf := realIPConf()
-	if strings.Count(conf, "set_real_ip_from ") != len(cloudflareRanges) || !strings.HasSuffix(conf, "\nreal_ip_header CF-Connecting-IP;\n") || strings.Contains(conf, ";;") {
+	if strings.Count(conf, "set_real_ip_from ") != len(web.CloudflareRanges) || !strings.HasSuffix(conf, "\nreal_ip_header CF-Connecting-IP;\n") || strings.Contains(conf, ";;") {
 		t.Error(conf)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(conf), "\n")[1:] {

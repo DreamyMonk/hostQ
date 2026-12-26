@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // A dedicated, append-only journal of every configuration deployment. This is
@@ -38,7 +40,7 @@ func (a *App) deployLog(domain, action, result, detail string) {
 		Domain: domain,
 		Action: action,
 		Result: result,
-		Detail: tail(detail, 300),
+		Detail: system.Tail(detail, 300),
 	}
 	data, err := json.Marshal(entry)
 	if err != nil {
@@ -69,7 +71,7 @@ func (a *App) trimDeployLog() {
 	for _, l := range keep {
 		blob = append(blob, []byte(l+"\n")...)
 	}
-	_ = writeFileAtomic(a.deployLogPath(), blob, 0640)
+	_ = system.WriteFileAtomic(a.deployLogPath(), blob, 0640)
 }
 
 // readDeployLog returns every journal line in order.

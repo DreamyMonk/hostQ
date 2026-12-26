@@ -7,12 +7,14 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestProgramsInUploadsAreBlocked(t *testing.T) {
 	m := SiteMeta{Domain: "one.com", Root: "/var/www/one.com/htdocs"}
 	pattern := func(m SiteMeta) *regexp.Regexp {
-		return regexp.MustCompile("(?i)" + firstMatch(guardRules(m, WebRules{}, ""), `location ~\* "([^"]+)" \{ deny all; \}`))
+		return regexp.MustCompile("(?i)" + system.FirstMatch(guardRules(m, WebRules{}, ""), `location ~\* "([^"]+)" \{ deny all; \}`))
 	}
 	locked, laravel := m, m
 	locked.Locked, laravel.Root = true, "/var/www/one.com/htdocs/public"

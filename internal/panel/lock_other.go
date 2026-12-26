@@ -2,7 +2,11 @@
 
 package panel
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+)
 
 var configMu sync.Mutex
 
@@ -10,6 +14,6 @@ var configMu sync.Mutex
 func (a *App) lockConfig() (unlock func()) { configMu.Lock(); return configMu.Unlock }
 
 // lockHeld treats an existing file as a held lock (development builds only).
-func lockHeld(path string) bool { return fileExists(path) }
+func lockHeld(path string) bool { return system.FileExists(path) }
 
 func dpkgBusy() bool { return false }

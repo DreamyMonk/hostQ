@@ -15,13 +15,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // backupBase is the folder a backup holds. Apps such as Laravel serve only
 // their public/ folder; the app itself is one level up.
 func (a *App) backupBase(root string) string {
 	up := filepath.Dir(root)
-	if filepath.Base(root) == "public" && a.inWebRoot(up) && (fileExists(filepath.Join(up, "artisan")) || fileExists(filepath.Join(up, "composer.json"))) {
+	if filepath.Base(root) == "public" && a.inWebRoot(up) && (system.FileExists(filepath.Join(up, "artisan")) || system.FileExists(filepath.Join(up, "composer.json"))) {
 		return up
 	}
 	return root
@@ -172,7 +175,7 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 	if err := cmd.Wait(); copyErr != nil {
 		return dumpError{copyErr}
 	} else if err != nil {
-		return dumpError{commandError([]byte(errText.String()), err)}
+		return dumpError{system.CommandError([]byte(errText.String()), err)}
 	}
 	return nil
 }
@@ -362,7 +365,7 @@ func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 	cmd := exec.Command(mysqlBin())
 	cmd.Stdin = src
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("the database was not restored: %w", commandError(out, err))
+		return fmt.Errorf("the database was not restored: %w", system.CommandError(out, err))
 	}
 	return nil
 }
@@ -394,7 +397,7 @@ func (a *App) notInBackup(site Site, archivePath string) string {
 	code, other, count := []string{}, []string{}, 0
 	newFiles(dir, "files", known, func(name string) {
 		count++
-		name = strconv.Quote(tailCut(strings.TrimPrefix(name, "files/"), 80))
+		name = strconv.Quote(system.Shorten(strings.TrimPrefix(name, "files/"), 80))
 		if strings.Contains(strings.ToLower(name), ".ph") { // these can run
 			if len(code) < 3 {
 				code = append(code, name)
@@ -410,7 +413,7 @@ func (a *App) notInBackup(site Site, archivePath string) string {
 	if len(names) > 3 {
 		names = names[:3]
 	}
-	return ". " + plural(count, "file") + " not in this backup stayed in place, for example " + strings.Join(names, ", ") + ". If the website was hacked, check them"
+	return ". " + certs.Plural(count, "file") + " not in this backup stayed in place, for example " + strings.Join(names, ", ") + ". If the website was hacked, check them"
 }
 
 func newFiles(dir *safeDir, prefix string, known map[string]bool, found func(string)) {
@@ -450,7 +453,7 @@ func (a *App) restoreFiles(files []*zip.File, base string) error {
 	if !a.inWebRoot(base) || !a.staysInWebRoot(base) {
 		return fmt.Errorf("the website folder is outside %s", a.cfg.WebRoot)
 	}
-	if !pathTaken(base) {
+	if !system.PathTaken(base) {
 		if err := a.makeSiteFolder(base); err != nil {
 			return err
 		}
@@ -580,7 +583,7 @@ func backupDue(policy BackupPolicy, now time.Time) bool {
 func (a *App) noteBackup(domain string, err error) {
 	why := ""
 	if err != nil {
-		why = tailCut(err.Error(), 400)
+		why = system.Shorten(err.Error(), 400)
 	}
 	backupPolicyMu.Lock()
 	defer backupPolicyMu.Unlock()

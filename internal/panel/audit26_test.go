@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 func TestTheRightPasswordAloneIsNoSession(t *testing.T) {
@@ -42,11 +45,11 @@ func TestWrongCodesAreCountedForAllAddresses(t *testing.T) {
 	if !s.tooMany(now) || s.tooMany(now.Add(time.Hour)) {
 		t.Error("the limit must hold for an hour")
 	}
-	l := &loginLimiter{seen: map[string]loginCount{}}
-	for i := 0; i < loginTries; i++ {
-		l.try("203.0.113.7", now)
+	l := &web.LoginLimiter{Seen: map[string]web.LoginCount{}}
+	for i := 0; i < web.LoginTries; i++ {
+		l.Try("203.0.113.7", now)
 	}
-	if !l.firstRefusal("203.0.113.7") || l.firstRefusal("203.0.113.7") {
+	if !l.FirstRefusal("203.0.113.7") || l.FirstRefusal("203.0.113.7") {
 		t.Error("a refusal belongs into the activity log once")
 	}
 }
@@ -65,7 +68,7 @@ func TestLinksStayInTheirWebsite(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := a.pinFolder(filepath.Join(one, "other", "new")); err == nil || fileExists(filepath.Join(two, "htdocs", "new")) {
+	if _, err := a.pinFolder(filepath.Join(one, "other", "new")); err == nil || system.FileExists(filepath.Join(two, "htdocs", "new")) {
 		t.Error("a folder was made in the other website")
 	}
 }
@@ -94,26 +97,6 @@ func TestSettingsFilesAreNoWebsites(t *testing.T) {
 	put(t, a.siteMetaPath("one.com"), `{"headers":true}`)
 	if err := a.writeNginxSite("one.com", "/var/www/one.com/htdocs", false, "8.3"); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Errorf("a damaged record: %v", err)
-	}
-}
-
-func TestSlowExpressionsAreRefused(t *testing.T) {
-	for _, s := range []string{`a*a*[bc]`, `^a*a*` + strings.Repeat("a", 250) + "b", `(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)b`,
-		`a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?a?b`, `x|a*a*b`, `^x|a*a*b`, `a{1,900}a{1,900}b`, `[^/]*[^/]*/`, `.*.*x.*.*y.*.*zzzzzzzzz`, `/(.*)/x`, `^a*a*` + strings.Repeat("a", 50) + "b"} {
-		if _, err := buildNginxRules(`if ($args ~ "` + s + `") { return 403; }`); err == nil {
-			t.Errorf("%.60s: accepted, cost %g", s, expressionCost(s))
-		}
-	}
-	for _, s := range []string{`^/(.*)/(.*)/(.*)$`, `/shop/(.*)/index`, `^/([^/]+)/([^/]+)/([^/]+)/?$`, `/([^/]+)/([^/]+)/([^/]+)/$`, `(.*)\.php$`, `\.(jpg|jpeg|png|gif|webp|svg|ico|css|js|woff|woff2)$`,
-		`^/(en|de|fr|es|it)/(.*)$`, `(ahrefs|semrush|mj12bot|dotbot|petalbot)`, `^https?://([a-z0-9-]+)\.example\.com`, `(?i)^/old/(.+)$`, `^/product-([0-9]+)-(.*)\.html$`, `^/[0-9]{4}/[0-9]{2}/(.+)$`} {
-		if _, err := buildNginxRules(`if ($request_uri ~ "` + s + `") { return 403; }`); err != nil {
-			t.Errorf("%s: %v, cost %g", s, err, expressionCost(s))
-		}
-	}
-	for in, ok := range map[string]bool{`/x?/$arg_f =404`: false, `/x? /y`: false, `/a.html /b.html?$args`: true, `$uri /index.php?q=$uri&$args`: true} {
-		if _, err := buildNginxRules("location /x/ { try_files " + in + "; }"); (err == nil) != ok {
-			t.Errorf("try_files %s: %v", in, err)
-		}
 	}
 }
 
@@ -169,7 +152,7 @@ func TestNginxChecksThePanel(t *testing.T) {
 		r := httptest.NewRequest("GET", "https://panel.example.com/", nil)
 		r.RemoteAddr = "127.0.0.1:5000"
 		r.Header.Set("X-Forwarded-Proto", proto)
-		if isHTTPS(r) != want {
+		if web.IsHTTPS(r) != want {
 			t.Errorf("%q: %v", proto, !want)
 		}
 	}

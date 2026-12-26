@@ -1,20 +1,5 @@
 package panel
 
-// Off-site backup storage: Amazon S3 (and S3-compatible), Cloudflare R2,
-// Google Drive and Microsoft OneDrive.
-//
-// Transport is rclone (https://rclone.org), the standard tool for all four,
-// which also refreshes Google/Microsoft OAuth tokens for us — so hostQ needs
-// no OAuth app of its own. Credentials live only in <DataDir>/rclone.conf
-// (0600, root): the destination list in backup-destinations.json holds names
-// and paths, never secrets, and the UI never echoes a secret back.
-//
-// Flow: createSiteBackup writes the local zip as before; if the site's backup
-// policy names a destination, the zip is copied to
-//   <remote>:<bucket?>/<folder>/<domain>/<domain>-<timestamp>.zip
-// and remote copies beyond the policy's RemoteKeep are pruned. Any remote copy
-// can be fetched back to the server and restored like a local one.
-
 import (
 	"bytes"
 	"context"
@@ -31,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 type BackupDest struct {
@@ -117,7 +104,7 @@ func (a *App) saveDests(ds []BackupDest) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(ds, "", "  ")
-	return writeFileAtomic(a.destsPath(), data, 0600)
+	return system.WriteFileAtomic(a.destsPath(), data, 0600)
 }
 
 func (a *App) findDest(id string) (BackupDest, bool) {
@@ -216,7 +203,7 @@ func removeINISection(text, name string) string {
 
 func (a *App) writeRemote(name string, kv map[string]string) error {
 	cur, _ := os.ReadFile(a.rcloneConf())
-	return writeFileAtomic(a.rcloneConf(), []byte(setINISection(string(cur), name, kv)), 0600)
+	return system.WriteFileAtomic(a.rcloneConf(), []byte(setINISection(string(cur), name, kv)), 0600)
 }
 
 func (a *App) dropRemote(name string) error {
@@ -224,7 +211,7 @@ func (a *App) dropRemote(name string) error {
 	if err != nil {
 		return nil
 	}
-	return writeFileAtomic(a.rcloneConf(), []byte(removeINISection(string(cur), name)), 0600)
+	return system.WriteFileAtomic(a.rcloneConf(), []byte(removeINISection(string(cur), name)), 0600)
 }
 
 // ---- input validation -------------------------------------------------------

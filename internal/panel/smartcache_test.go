@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestOnlyChangedPagesAreCleared(t *testing.T) {
@@ -75,7 +77,7 @@ func TestSmartClearing(t *testing.T) {
 	left := func() string {
 		s := ""
 		for i, p := range []string{front, post, other, foreign} {
-			if fileExists(p) {
+			if system.FileExists(p) {
 				s += itoa(i + 1)
 			}
 		}
@@ -92,7 +94,7 @@ func TestSmartClearing(t *testing.T) {
 	if left() != "34" {
 		t.Error("not only the changed pages:", left())
 	}
-	if w := work["one.com"]; w == nil || len(w.paths) != 2 || fileExists(filepath.Join(smartFolder("one.com"), "x.go")) {
+	if w := work["one.com"]; w == nil || len(w.paths) != 2 || system.FileExists(filepath.Join(smartFolder("one.com"), "x.go")) {
 		t.Error("note not taken")
 	}
 	put(t, filepath.Join(smartFolder("one.com"), "y.go"), "all\n")
@@ -105,7 +107,7 @@ func TestSmartClearing(t *testing.T) {
 	if !a.smartUse(site).Missing {
 		t.Error("a changed plugin is not noticed")
 	}
-	if err := a.setSmart(site, false); err != nil || fileExists(plugin) || fileExists(smartFolder("one.com")) || a.smartUse(site).On {
+	if err := a.setSmart(site, false); err != nil || system.FileExists(plugin) || system.FileExists(smartFolder("one.com")) || a.smartUse(site).On {
 		t.Error("off leaves something behind", err)
 	}
 }

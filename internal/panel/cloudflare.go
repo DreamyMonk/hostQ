@@ -20,6 +20,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // Cloudflare for one website, with a limited API token that its owner made.
@@ -76,7 +79,7 @@ func (a *App) saveCF(domain string, c cfConn) error {
 	if err := os.MkdirAll(filepath.Dir(a.cfPath(domain)), 0700); err != nil {
 		return err
 	}
-	return writeFileAtomic(a.cfPath(domain), data, 0600)
+	return system.WriteFileAtomic(a.cfPath(domain), data, 0600)
 }
 
 // changeCF changes a connection that still exists.
@@ -153,7 +156,7 @@ func (c cfConn) call(method, path string, in, out any, need string) error {
 		if e.Code == 6003 || e.Code == 6111 {
 			return &cfError{"this is not a Cloudflare API token", resp.StatusCode}
 		}
-		return &cfError{"Cloudflare refused: " + tailCut(strings.Join(strings.Fields(e.Message), " "), 200), resp.StatusCode}
+		return &cfError{"Cloudflare refused: " + system.Shorten(strings.Join(strings.Fields(e.Message), " "), 200), resp.StatusCode}
 	}
 	return &cfError{fmt.Sprintf("Cloudflare answered with error %d. Try again in a minute", resp.StatusCode), resp.StatusCode}
 }
@@ -723,7 +726,7 @@ func (a *App) cfPurge(domain string) error {
 // through Cloudflare, and stays on this website's own two names.
 func loopsAtCloudflare(domain string) bool {
 	ips, _ := net.LookupHost(domain)
-	if len(ips) == 0 || !isCloudflare(ips[0]) {
+	if len(ips) == 0 || !web.IsCloudflare(ips[0]) {
 		return false
 	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

@@ -1,16 +1,12 @@
 package panel
 
-// WordPress publishes planned posts and does its housekeeping only while
-// somebody visits. With few visitors, or with the page cache answering them,
-// that can be hours late. So hostQ opens the file made for it, wp-cron.php, on
-// this server every five minutes. That uses the running PHP and costs about a
-// tenth of starting WP-CLI.
-
 import (
 	"path"
 	"path/filepath"
 	"sync/atomic"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 const wpCronMinutes = 5
@@ -20,7 +16,7 @@ var wpCronBusy int32
 // wpCronPath is the address of wp-cron.php on a website, "" without WordPress.
 func (a *App) wpCronPath(site Site) string {
 	root, ok := a.siteWP(site)
-	if !ok || !site.Enabled || !fileExists(filepath.Join(root, "wp-cron.php")) {
+	if !ok || !site.Enabled || !system.FileExists(filepath.Join(root, "wp-cron.php")) {
 		return ""
 	}
 	rel, err := filepath.Rel(site.Root, root)

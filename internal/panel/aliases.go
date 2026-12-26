@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Per-site alias list — stored at /etc/hostq/sites/<domain>.aliases.json.
@@ -58,7 +60,7 @@ func (a *App) saveAliases(domain string, list []string) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(out, "", "  ")
-	return writeFileAtomic(path, data, 0644)
+	return system.WriteFileAtomic(path, data, 0644)
 }
 
 func (a *App) addAlias(domain, alias string) error {

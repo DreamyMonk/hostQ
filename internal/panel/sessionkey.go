@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Session cookies are signed with this key, so anyone who knows it can forge an
@@ -50,7 +52,7 @@ func (a *App) ensureSessionSecret() {
 	a.cfg.JWTSecret = hex.EncodeToString(buf)
 	err := os.MkdirAll(a.cfg.DataDir, 0700)
 	if err == nil {
-		err = writeFileAtomic(path, []byte(a.cfg.JWTSecret+"\n"), 0600)
+		err = system.WriteFileAtomic(path, []byte(a.cfg.JWTSecret+"\n"), 0600)
 	}
 	if err != nil {
 		// Still safe: the key lives in memory, so logins just end on restart.

@@ -13,89 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
 )
-
-func TestLoginLimit(t *testing.T) {
-	l := &loginLimiter{seen: map[string]loginCount{}}
-	now := time.Now()
-	for i := 0; i < loginTries; i++ {
-		if l.try("203.0.113.1", now) != 0 {
-			t.Fatalf("try %d refused", i+1)
-		}
-	}
-	if l.try("203.0.113.1", now) == 0 {
-		t.Error("no limit")
-	}
-	if l.try("203.0.113.2", now) != 0 {
-		t.Error("another address is locked out too")
-	}
-	if l.try("203.0.113.1", now.Add(loginWindow)) != 0 {
-		t.Error("the limit never ends")
-	}
-	if loginKey("2001:db8::1") != loginKey("2001:db8::ffff") || loginKey("2001:db8::1") == loginKey("2001:db8:0:1::1") {
-		t.Error("IPv6 addresses are not grouped by /64")
-	}
-}
-
-func TestManyAddressesSlowDownTogether(t *testing.T) {
-	l := &loginLimiter{seen: map[string]loginCount{}}
-	now := time.Now()
-	for i := 0; i <= loginMany; i++ {
-		if done, ok := l.turn(time.Second); !ok {
-			t.Fatalf("try %d had to wait", i)
-		} else {
-			done()
-		}
-		if l.try("198.51."+strconv.Itoa(i/250)+"."+strconv.Itoa(i%250), now) != 0 {
-			t.Fatal("a new address is refused")
-		}
-	}
-	for i := 0; i < 2; i++ {
-		done, ok := l.turn(time.Second)
-		if !ok {
-			t.Fatal("nobody can sign in any more")
-		}
-		done()
-	}
-	if _, ok := l.turn(100 * time.Millisecond); ok {
-		t.Error("tries from many addresses are not slowed down")
-	}
-	done, ok := l.turn(3 * time.Second)
-	if !ok {
-		t.Fatal("waiting does not help")
-	}
-	done()
-	time.Sleep(1100 * time.Millisecond) // leave no slot taken for other tests
-}
-
-func TestForwardedAddressIsOnlyBelievedFromNginx(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
-	r.Header.Set("X-Real-IP", "198.51.100.1")
-	r.Header.Set("X-Forwarded-Proto", "https")
-	r.RemoteAddr = "203.0.113.5:1234"
-	if clientIP(r) != "203.0.113.5" || isHTTPS(r) {
-		t.Errorf("a visitor chose their own address: %s", clientIP(r))
-	}
-	r.RemoteAddr = "127.0.0.1:1234"
-	if clientIP(r) != "198.51.100.1" || !isHTTPS(r) {
-		t.Errorf("address behind Nginx = %s", clientIP(r))
-	}
-}
-
-func TestVisitorBehindCloudflare(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
-	r.RemoteAddr = "127.0.0.1:1"
-	r.Header.Set("CF-Connecting-IP", "198.51.100.9")
-	r.Header.Set("X-Real-IP", "172.68.1.1")
-	if got := clientIP(r); got != "198.51.100.9" {
-		t.Errorf("behind Cloudflare: %s", got)
-	}
-	r.Header.Set("X-Real-IP", "203.0.113.7")
-	if got := clientIP(r); got != "203.0.113.7" {
-		t.Errorf("a visitor pretended to be Cloudflare: %s", got)
-	}
-}
 
 func TestNewPasswordEndsOldSessions(t *testing.T) {
 	a := updateTestApp(t)
@@ -145,7 +65,7 @@ func TestPasswordFormReturnsTheNewSession(t *testing.T) {
 }
 
 func TestOnlyThePanelsOwnFormsWork(t *testing.T) {
-	h := ownFormsOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	h := web.OwnFormsOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
 	for _, c := range []struct {
 		name, method, origin, fetch string
 		ok                          bool
@@ -173,7 +93,7 @@ func TestOnlyThePanelsOwnFormsWork(t *testing.T) {
 			t.Errorf("%s: %d", c.name, w.Code)
 		}
 	}
-	if src := readFile(t, "run.go"); !strings.Contains(src, "ownFormsOnly(catchCrashes(mux))") {
+	if src := readFile(t, "run.go"); !strings.Contains(src, "web.OwnFormsOnly(catchCrashes(mux))") {
 		t.Error("the check is not in front of every page")
 	}
 }

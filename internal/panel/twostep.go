@@ -1,19 +1,15 @@
 package panel
 
 import (
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +17,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/totp"
+	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -28,41 +27,12 @@ import (
 // (RFC 6238, the standard 30 seconds and SHA-1), and sessions that really end
 // when somebody signs out.
 
-const totpStep = 30
-
-func totpCode(secret string, counter int64) string {
-	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
-	if err != nil || len(key) == 0 {
-		return ""
-	}
-	var msg [8]byte
-	binary.BigEndian.PutUint64(msg[:], uint64(counter))
-	mac := hmac.New(sha1.New, key)
-	mac.Write(msg[:])
-	sum := mac.Sum(nil)
-	at := sum[len(sum)-1] & 15
-	return fmt.Sprintf("%06d", (binary.BigEndian.Uint32(sum[at:])&0x7fffffff)%1000000)
-}
-
-// totpMatch returns the counter that a code belongs to, or 0. The clock of a
-// phone may be one step off.
-func totpMatch(secret, code string, now time.Time) int64 {
-	code = strings.Join(strings.Fields(code), "")
-	for _, off := range []int64{0, -1, 1} {
-		counter := now.Unix()/totpStep + off
-		if want := totpCode(secret, counter); want != "" && subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 {
-			return counter
-		}
-	}
-	return 0
-}
-
 type twoStepState struct {
 	mu      sync.Mutex
 	used    int64 // the last counter that signed somebody in: a code works once
 	pending string
 	until   time.Time
-	misses  loginCount
+	misses  web.LoginCount
 }
 
 const wrongCodesMax = 20 // in an hour, from all addresses together
@@ -70,16 +40,16 @@ const wrongCodesMax = 20 // in an hour, from all addresses together
 func (t *twoStepState) tooMany(now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.misses.n >= wrongCodesMax && now.Sub(t.misses.since) < time.Hour
+	return t.misses.N >= wrongCodesMax && now.Sub(t.misses.Since) < time.Hour
 }
 
 func (t *twoStepState) wrong(now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if now.Sub(t.misses.since) >= time.Hour {
-		t.misses = loginCount{since: now}
+	if now.Sub(t.misses.Since) >= time.Hour {
+		t.misses = web.LoginCount{Since: now}
 	}
-	t.misses.n++
+	t.misses.N++
 }
 
 var twoStep twoStepState // of the administrator
@@ -105,7 +75,7 @@ func twoStepOf(customer string) *twoStepState {
 func (t *twoStepState) accept(secret, code string, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	counter := totpMatch(secret, code, now)
+	counter := totp.Match(secret, code, now)
 	if counter == 0 || counter <= t.used {
 		return false
 	}
@@ -147,17 +117,13 @@ func groupKey(key string) string {
 	return strings.Join(append(parts, key), " ")
 }
 
-func totpLink(username, host, key string) string {
-	return "otpauth://totp/" + url.PathEscape("hostQ:"+username+"@"+host) + "?" + url.Values{"secret": {key}, "issuer": {"hostQ"}}.Encode()
-}
-
 func (a *App) saveAccount(acc *Account) error {
 	acc.UpdatedAt = time.Now().Format(time.RFC3339)
 	data, err := json.MarshalIndent(acc, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(filepath.Join(a.cfg.DataDir, "admin.json"), data, 0600)
+	return system.WriteFileAtomic(filepath.Join(a.cfg.DataDir, "admin.json"), data, 0600)
 }
 
 // twoStepOff is the way back in for an owner who lost the phone.
@@ -173,7 +139,7 @@ func (a *App) twoStepOff() error {
 // stepSetup gives a page the key that waits for its first code, if there is one.
 func stepSetup(data map[string]any, state *twoStepState, username, host string) {
 	if key := state.waiting(time.Now()); key != "" {
-		data["StepKey"], data["StepLink"] = groupKey(key), template.URL(totpLink(username, host, key)) // otpauth: opens the app on a phone
+		data["StepKey"], data["StepLink"] = groupKey(key), template.URL(totp.Link(username, host, key)) // otpauth: opens the app on a phone
 	}
 }
 
@@ -222,7 +188,7 @@ func (a *App) auditTwoStep(code, about, msg string) {
 
 // stayIn gives this browser a new session after the change that ended the others.
 func (a *App) stayIn(w http.ResponseWriter, r *http.Request, c *http.Cookie) {
-	c.Secure = isHTTPS(r)
+	c.Secure = web.IsHTTPS(r)
 	http.SetCookie(w, c)
 }
 
@@ -341,7 +307,7 @@ func (a *App) endSession(value string) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.endedPath(), data, 0600)
+	return system.WriteFileAtomic(a.endedPath(), data, 0600)
 }
 
 func (a *App) sessionEnded(value string) bool {

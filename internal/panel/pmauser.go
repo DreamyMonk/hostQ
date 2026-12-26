@@ -10,6 +10,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // phpMyAdmin runs as a Linux user of its own. Before v0.23.0 it was www-data, like
@@ -22,9 +25,9 @@ import (
 const (
 	pmaUser     = "hostq-pma"
 	pmaPoolName = "hostq-pma.conf"
-	pmaSocket   = "/run/php/hostq-pma.sock"
-	pmaHome     = "/var/lib/hostq-pma"
-	pmaOwnConf  = pmaConfDDir + "/hostq-user.php"
+
+	pmaHome    = "/var/lib/hostq-pma"
+	pmaOwnConf = pmaConfDDir + "/hostq-user.php"
 )
 
 // pmaSecrets are the files with phpMyAdmin's own passwords. The packages give them
@@ -42,7 +45,7 @@ func pmaPoolConf() string {
 [hostq-pma]
 user = ` + pmaUser + `
 group = ` + pmaUser + `
-listen = ` + pmaSocket + `
+listen = ` + phpmyadmin.Socket + `
 listen.owner = root
 listen.group = root
 listen.mode = 0600
@@ -71,16 +74,16 @@ const pmaOwnSettings = "<?php\n// hostQ managed: phpMyAdmin runs as its own user
 func (a *App) pmaVersion() string {
 	had, installed := "", ""
 	for _, v := range a.pmaVersions() {
-		if !fileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) || !fileExists(filepath.Dir(pmaPoolPath(v))) {
+		if !system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) || !system.FileExists(filepath.Dir(pmaPoolPath(v))) {
 			continue
 		}
-		if pathTaken(phpSocket(v, "")) {
+		if system.PathTaken(phpSocket(v, "")) {
 			return v
 		}
 		if out, _ := tuneRun("systemctl", "is-enabled", "php"+v+"-fpm"); out == "enabled" {
 			return v
 		}
-		if had == "" && fileExists(pmaPoolPath(v)) {
+		if had == "" && system.FileExists(pmaPoolPath(v)) {
 			had = v
 		}
 		if installed == "" {
@@ -146,7 +149,7 @@ func (a *App) ensurePMAPool() error {
 		return err
 	}
 	if old, _ := os.ReadFile(pmaOwnConf); string(old) != pmaOwnSettings {
-		if err := writeFileAtomic(pmaOwnConf, []byte(pmaOwnSettings), 0644); err != nil {
+		if err := system.WriteFileAtomic(pmaOwnConf, []byte(pmaOwnSettings), 0644); err != nil {
 			return err
 		}
 	}
@@ -155,15 +158,15 @@ func (a *App) ensurePMAPool() error {
 	}
 	path, want, unit := pmaPoolPath(version), pmaPoolConf(), "php"+version+"-fpm"
 	old, err := os.ReadFile(path)
-	if err != nil || string(old) != want || !pathTaken(pmaSocket) {
+	if err != nil || string(old) != want || !system.PathTaken(phpmyadmin.Socket) {
 		dropPMAPools(version) // two versions cannot have the same socket
 		had := err == nil
-		if err := writeFileAtomic(path, []byte(want), confMode); err != nil {
+		if err := system.WriteFileAtomic(path, []byte(want), confMode); err != nil {
 			return err
 		}
 		undo := func() {
 			if had {
-				_ = writeFileAtomic(path, old, confMode)
+				_ = system.WriteFileAtomic(path, old, confMode)
 			} else {
 				_ = os.Remove(path)
 			}
@@ -175,12 +178,12 @@ func (a *App) ensurePMAPool() error {
 		if out, err := exec.Command("systemctl", "reload-or-restart", unit).CombinedOutput(); err != nil {
 			undo()
 			_ = exec.Command("systemctl", "restart", unit).Run()
-			return commandError(out, err)
+			return system.CommandError(out, err)
 		}
-		for i := 0; i < 50 && !pathTaken(pmaSocket); i++ {
+		for i := 0; i < 50 && !system.PathTaken(phpmyadmin.Socket); i++ {
 			time.Sleep(100 * time.Millisecond)
 		}
-		if !pathTaken(pmaSocket) {
+		if !system.PathTaken(phpmyadmin.Socket) {
 			return fmt.Errorf("PHP did not start for phpMyAdmin. Look at: journalctl -u %s", unit)
 		}
 		a.audit("pma.user", "success", "phpMyAdmin runs as "+pmaUser+" with PHP "+version)
@@ -217,7 +220,7 @@ var pmaSetup struct {
 // readyPMA repairs phpMyAdmin when somebody opens it: it can be installed after the
 // panel started, lose its PHP version, or get its files' rights reset by an update.
 func (a *App) readyPMA() {
-	if pathTaken(pmaSocket) {
+	if system.PathTaken(phpmyadmin.Socket) {
 		if err := closePMASecrets(); err != nil {
 			log.Printf("phpMyAdmin's passwords: %v", err)
 		}
@@ -225,7 +228,7 @@ func (a *App) readyPMA() {
 	}
 	pmaSetup.Lock()
 	defer pmaSetup.Unlock()
-	if pathTaken(pmaSocket) || time.Since(pmaSetup.tried) < 10*time.Second {
+	if system.PathTaken(phpmyadmin.Socket) || time.Since(pmaSetup.tried) < 10*time.Second {
 		return
 	}
 	if err := a.ensurePMADefaultVhost(); err != nil && pmaInstalled() {
@@ -246,5 +249,5 @@ func writePMASnippet() error {
 		return nil
 	}
 	_ = os.MkdirAll(filepath.Dir(path), 0755)
-	return writeFileAtomic(path, []byte(pmaSnippet), 0644)
+	return system.WriteFileAtomic(path, []byte(pmaSnippet), 0644)
 }

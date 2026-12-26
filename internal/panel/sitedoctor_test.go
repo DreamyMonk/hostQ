@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // TestMain lets a copy of the test program play WP-CLI: see fakeWP.
@@ -241,7 +243,7 @@ func TestSiteDoctorReportAndFixes(t *testing.T) {
 		t.Error("WP-CLI did not get the password")
 	}
 	if _, err := exec.LookPath("sh"); err == nil {
-		if _, _, err := a.doctorFix(site, "maintenance", ""); err != nil || fileExists(filepath.Join(root, ".maintenance")) {
+		if _, _, err := a.doctorFix(site, "maintenance", ""); err != nil || system.FileExists(filepath.Join(root, ".maintenance")) {
 			t.Error("the maintenance file is still there: ", err)
 		}
 	}
@@ -288,7 +290,7 @@ func TestOneTimeSignIn(t *testing.T) {
 		t.Error("the file has to delete itself first")
 	}
 	// A second one replaces it.
-	if _, err := a.wpLoginURL(site, "9"); err != nil || fileExists(filepath.Join(root, name)) {
+	if _, err := a.wpLoginURL(site, "9"); err != nil || system.FileExists(filepath.Join(root, name)) {
 		t.Error("the unused sign-in is still there", err)
 	}
 	if _, err := a.wpLoginURL(site, "5"); err == nil {
@@ -323,12 +325,12 @@ func TestPurgeKeepsOtherSites(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range gone {
-		if fileExists(p) {
+		if system.FileExists(p) {
 			t.Errorf("%s is still stored", filepath.Base(p))
 		}
 	}
 	for _, p := range kept {
-		if !fileExists(p) {
+		if !system.FileExists(p) {
 			t.Errorf("%s of another website was deleted", filepath.Base(p))
 		}
 	}
@@ -360,7 +362,7 @@ func TestWebsiteTabsAndCustomerMenus(t *testing.T) {
 		a.siteManager(w, httptest.NewRequest("GET", "/site?domain=one.com&tab="+tab, nil))
 		body := w.Body.String()
 		if w.Code != http.StatusOK || !strings.Contains(body, "</html>") {
-			t.Fatalf("%s: %d ends in %q", tab, w.Code, tailCut(body[len(body)-min(len(body), 200):], 200))
+			t.Fatalf("%s: %d ends in %q", tab, w.Code, system.Shorten(body[len(body)-min(len(body), 200):], 200))
 		}
 		// The menu holds this website only, with one page marked.
 		menu := body[strings.Index(body, `<div class="side-scroll">`):strings.Index(body, `<div class="side-foot">`)]

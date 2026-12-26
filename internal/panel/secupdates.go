@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // securityUpdates serves /security-updates: the web-stack CVE report and the
@@ -25,7 +27,7 @@ func (a *App) securityUpdates(w http.ResponseWriter, r *http.Request) {
 			var buf bytes.Buffer
 			a.withConfigLock(func() { a.runHarden(&buf) })
 			a.audit("security.harden", "success", "panel")
-			msg = strings.TrimSpace(tail(buf.String(), 400))
+			msg = strings.TrimSpace(system.Tail(buf.String(), 400))
 			if msg == "" {
 				msg = "Hardening already in place."
 			}
@@ -44,7 +46,7 @@ func (a *App) securityUpdates(w http.ResponseWriter, r *http.Request) {
 
 	logText := ""
 	if data, err := os.ReadFile(a.secJobLog()); err == nil {
-		logText = tail(string(data), 12000)
+		logText = system.Tail(string(data), 12000)
 	}
 	a.render(w, "secupdates", map[string]any{
 		"Title":    "Security Updates",

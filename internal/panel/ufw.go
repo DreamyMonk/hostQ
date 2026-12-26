@@ -8,6 +8,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // UFWRule is one rule from `ufw show added`. Raw is the exact text ufw printed;
@@ -263,7 +266,7 @@ func sshPorts() (ports []int, known bool) {
 		}
 	}
 	if len(ports) == 0 {
-		return []int{22}, !fileExists("/usr/sbin/sshd")
+		return []int{22}, !system.FileExists("/usr/sbin/sshd")
 	}
 	return ports, true
 }
@@ -283,7 +286,7 @@ func portsToOpen(rules []UFWRule, public, own []int, ip string) ([]int, error) {
 			if !r.keepsOpen(port) {
 				continue
 			}
-			if r.From == "Anywhere" || !mine || ipMatchesEntry(ip, r.From) {
+			if r.From == "Anywhere" || !mine || web.AddressMatches(ip, r.From) {
 				open = true
 			} else {
 				limited = r.From
@@ -332,13 +335,13 @@ func ufwState() UFWState {
 	}
 	out, err := exec.Command("ufw", "status").CombinedOutput()
 	if err != nil {
-		s.Error = tail(string(out), 200)
+		s.Error = system.Tail(string(out), 200)
 		return s
 	}
 	s.Active = strings.Contains(string(out), "Status: active")
 	out, err = exec.Command("ufw", "show", "added").CombinedOutput()
 	if err != nil {
-		s.Error = tail(string(out), 200)
+		s.Error = system.Tail(string(out), 200)
 		return s
 	}
 	s.Rules = parseUFWRules(string(out))
@@ -400,8 +403,8 @@ func blockIPArgs(ip string, r *http.Request) ([]string, error) {
 		return nil, err
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	for _, own := range []string{"127.0.0.1", "::1", clientIP(r), r.Header.Get("X-Real-IP"), host} {
-		if own != "" && ipMatchesEntry(own, addr) {
+	for _, own := range []string{"127.0.0.1", "::1", web.ClientIP(r), r.Header.Get("X-Real-IP"), host} {
+		if own != "" && web.AddressMatches(own, addr) {
 			return nil, fmt.Errorf("%s includes your own address or this server, so it was not blocked", addr)
 		}
 	}
@@ -411,7 +414,7 @@ func blockIPArgs(ip string, r *http.Request) ([]string, error) {
 func runUFW(args ...string) error {
 	out, err := exec.Command("ufw", args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("%s", strings.TrimSpace(tail(string(out), 200)))
+		return fmt.Errorf("%s", strings.TrimSpace(system.Tail(string(out), 200)))
 	}
 	return nil
 }
@@ -430,7 +433,7 @@ func (a *App) ufwAction(r *http.Request) string {
 	if action == "ufw-install" {
 		out, err := aptInstall("ufw")
 		if err != nil {
-			err = fmt.Errorf("install failed: %s", tail(string(out), 200))
+			err = fmt.Errorf("install failed: %s", system.Tail(string(out), 200))
 		}
 		return done("", "Firewall installed. Turn it on when you are ready.", err)
 	}
@@ -473,7 +476,7 @@ func (a *App) ufwAction(r *http.Request) string {
 		if p := portOf(a.cfg.Addr); p != 0 {
 			own = append(own, p)
 		}
-		missing, err := portsToOpen(ufwState().Rules, []int{80, 443}, own, clientIP(r))
+		missing, err := portsToOpen(ufwState().Rules, []int{80, 443}, own, web.ClientIP(r))
 		if err != nil {
 			return done("", "", err)
 		}

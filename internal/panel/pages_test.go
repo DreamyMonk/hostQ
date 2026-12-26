@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/DreamyMonk/hostQ/internal/ui"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 func TestSharedFilesAreCached(t *testing.T) {
@@ -21,7 +22,7 @@ func TestSharedFilesAreCached(t *testing.T) {
 			t.Errorf("%q is on the page %d times", address, strings.Count(page, address))
 		}
 	}
-	h := gzipMiddleware(securityHeaders(http.HandlerFunc(ui.ServeAsset)))
+	h := web.Gzip(securityHeaders(http.HandlerFunc(ui.ServeAsset)))
 	get := func(path string, head ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
 		for i := 0; i < len(head); i += 2 {

@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // webPath cleans a path that a browser sent. Web paths always use forward
@@ -29,8 +31,8 @@ func webPath(p string) string {
 // folder, or in one folder below it.
 func (a *App) siteWP(site Site) (root string, ok bool) {
 	is := func(dir string) bool {
-		return a.staysInWebRoot(dir) && fileExists(filepath.Join(dir, "wp-load.php")) &&
-			(fileExists(filepath.Join(dir, "wp-config.php")) || fileExists(filepath.Join(filepath.Dir(dir), "wp-config.php")))
+		return a.staysInWebRoot(dir) && system.FileExists(filepath.Join(dir, "wp-load.php")) &&
+			(system.FileExists(filepath.Join(dir, "wp-config.php")) || system.FileExists(filepath.Join(filepath.Dir(dir), "wp-config.php")))
 	}
 	if site.Root == "" || !a.inWebRoot(site.Root) {
 		return "", false
@@ -49,7 +51,7 @@ func (a *App) siteWP(site Site) (root string, ok bool) {
 
 func (a *App) wpVersion(root string) string {
 	data, _ := a.readSmall(filepath.Join(root, "wp-includes", "version.php"))
-	return firstMatch(string(data), `\$wp_version\s*=\s*'([^']+)'`)
+	return system.FirstMatch(string(data), `\$wp_version\s*=\s*'([^']+)'`)
 }
 
 // siteHosts lists every name a website answers to.
@@ -122,7 +124,7 @@ func asWebShell(dir, stdin, script string, args ...string) (string, error) {
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := siteOutput(cmd, true)
 	if err != nil {
-		return "", commandError(out, err)
+		return "", system.CommandError(out, err)
 	}
 	return string(out), nil
 }
@@ -214,7 +216,7 @@ func (a *App) purgeSiteCache(site Site) (string, error) {
 	}
 	if root, ok := a.siteWP(site); ok {
 		if out, err := wpExec(root, "cache", "flush"); err != nil {
-			return "", fmt.Errorf("WordPress did not clear its cache: %w", commandError([]byte(cleanWPOutput(out)), err))
+			return "", fmt.Errorf("WordPress did not clear its cache: %w", system.CommandError([]byte(cleanWPOutput(out)), err))
 		}
 		done = append(done, "WordPress objects, also those in Redis")
 	}

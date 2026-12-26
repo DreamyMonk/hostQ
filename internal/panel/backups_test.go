@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestBackupSchedule(t *testing.T) {
@@ -103,7 +105,7 @@ func TestRestoreRefusesUnsafeNames(t *testing.T) {
 		if a.restoreBackup(site, archive, "files") == nil {
 			t.Errorf("%s was restored", name)
 		}
-		if fileExists(filepath.Join(site.Root, "fine.php")) {
+		if system.FileExists(filepath.Join(site.Root, "fine.php")) {
 			t.Errorf("%s: files were written before the check", name)
 		}
 	}

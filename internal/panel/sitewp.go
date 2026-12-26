@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The WordPress manager of one website. Every command is WP-CLI, run as the
@@ -225,7 +227,7 @@ func (a *App) wpTool(r *http.Request, site Site, customer bool, action string) (
 		return res, errors.New("no WordPress was found on this website")
 	}
 	failed := func(out string, err error) error {
-		return commandError([]byte(cleanWPOutput(out)), err)
+		return system.CommandError([]byte(cleanWPOutput(out)), err)
 	}
 	switch action {
 	case "wp-user-password":
@@ -275,7 +277,7 @@ func (a *App) wpMove(root string, to *url.URL) error {
 	}
 	for _, step := range append(steps, []string{"cache", "flush"}) {
 		if out, err := wpExec(root, step...); err != nil {
-			return commandError([]byte(cleanWPOutput(out)), err)
+			return system.CommandError([]byte(cleanWPOutput(out)), err)
 		}
 	}
 	return nil
@@ -300,7 +302,7 @@ func (a *App) wpInstallTool(r *http.Request, site Site) (res toolResult, err err
 	installMu.Lock()
 	defer installMu.Unlock()
 	if out, err := a.installWordPress(p); err != nil {
-		return res, commandError([]byte(out), err)
+		return res, system.CommandError([]byte(out), err)
 	}
 	return toolResult{msg: "WordPress is installed. Sign in with the username and password you chose."}, nil
 }

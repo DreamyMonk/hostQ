@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/totp"
+	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -17,7 +19,7 @@ func TestTOTPMatchesTheStandard(t *testing.T) {
 	// RFC 6238, appendix B: the key is "12345678901234567890".
 	key := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 	for at, want := range map[int64]string{59: "287082", 1111111109: "081804", 1234567890: "005924", 2000000000: "279037"} {
-		if got := totpCode(key, at/totpStep); got != want {
+		if got := totp.Code(key, at/totp.Step); got != want {
 			t.Errorf("at %d: %s, want %s", at, got, want)
 		}
 	}
@@ -55,13 +57,13 @@ func TestTwoStepLogin(t *testing.T) {
 	key := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 	hash, _ := bcrypt.GenerateFromPassword([]byte("right password"), bcrypt.MinCost)
 	put(t, filepath.Join(a.cfg.DataDir, "admin.json"), `{"username":"admin","passwordHash":"`+string(hash)+`","totpSecret":"`+key+`"}`)
-	defer logins.succeeded("192.0.2.1")
+	defer web.Logins.Succeeded("192.0.2.1")
 	try := func(form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		a.login(w, post("/login", form, cookies...))
 		return w
 	}
-	code := func() string { return totpCode(key, time.Now().Unix()/totpStep) }
+	code := func() string { return totp.Code(key, time.Now().Unix()/totp.Step) }
 
 	w := try(url.Values{"username": {"admin"}, "password": {"right password"}})
 	step := cookieNamed(w, stepCookieName)
@@ -81,7 +83,7 @@ func TestTwoStepLogin(t *testing.T) {
 	if w := try(url.Values{"code": {"000"}}, step); cookieNamed(w, "hostq_session") != nil {
 		t.Error("a wrong code signed in")
 	}
-	logins.succeeded("192.0.2.1")
+	web.Logins.Succeeded("192.0.2.1")
 	w = try(url.Values{"code": {code()}}, step)
 	session := cookieNamed(w, "hostq_session")
 	if session == nil {
@@ -106,11 +108,11 @@ func TestTwoStepLogin(t *testing.T) {
 func TestTwoStepLoginOfACustomer(t *testing.T) {
 	a, c := customerTestApp(t)
 	put(t, filepath.Join(a.cfg.DataDir, "admin.json"), `{"username":"admin","passwordHash":"x"}`)
-	defer logins.succeeded("192.0.2.1")
+	defer web.Logins.Succeeded("192.0.2.1")
 	admin := a.adminTag()
 	key := func() string { cc, _ := a.findCustomer(c.Username); return cc.TOTPSecret }
 	try := func(form url.Values, cookies ...*http.Cookie) *httptest.ResponseRecorder {
-		logins.succeeded("192.0.2.1")
+		web.Logins.Succeeded("192.0.2.1")
 		w := httptest.NewRecorder()
 		a.login(w, post("/login", form, cookies...))
 		return w
@@ -138,7 +140,7 @@ func TestTwoStepLoginOfACustomer(t *testing.T) {
 	if key() != "" {
 		t.Error("a wrong code turned it on")
 	}
-	w, _ := ask(a, old, "POST", "/account", url.Values{"action": {"2fa-confirm"}, "code": {totpCode(waiting, time.Now().Unix()/totpStep)}})
+	w, _ := ask(a, old, "POST", "/account", url.Values{"action": {"2fa-confirm"}, "code": {totp.Code(waiting, time.Now().Unix()/totp.Step)}})
 	if key() != waiting {
 		t.Fatalf("it was not saved: %s", w.Header().Get("Location"))
 	}
@@ -154,7 +156,7 @@ func TestTwoStepLoginOfACustomer(t *testing.T) {
 		t.Fatal("the password alone must lead to the second step")
 	}
 	twoStepOf(c.Username).used = 0
-	good := url.Values{"code": {totpCode(key(), time.Now().Unix()/totpStep)}}
+	good := url.Values{"code": {totp.Code(key(), time.Now().Unix()/totp.Step)}}
 	for name, value := range map[string]string{
 		"another customer":  step.Value + "x",
 		"the administrator": strings.TrimSuffix(step.Value, c.Username),

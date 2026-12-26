@@ -24,6 +24,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // The panel's own port speaks HTTPS from the first start, with a certificate
@@ -57,7 +62,7 @@ func (p *panelCert) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	}
 	certPath, keyPath := filepath.Join(p.dir, panelCertFile), filepath.Join(p.dir, panelKeyFile)
 	if c, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
-		if c.Leaf, err = x509.ParseCertificate(c.Certificate[0]); err == nil && certFits(c.Leaf, publicIPs(), now) {
+		if c.Leaf, err = x509.ParseCertificate(c.Certificate[0]); err == nil && certFits(c.Leaf, certs.PublicIPs(), now) {
 			p.cert = &c
 			return p.cert, nil
 		}
@@ -75,8 +80,8 @@ func (p *panelCert) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return nil, err
 	}
 	if err = os.MkdirAll(p.dir, 0700); err == nil {
-		if err = writeFileAtomic(keyPath, keyPEM, 0600); err == nil {
-			err = writeFileAtomic(certPath, certPEM, 0644)
+		if err = system.WriteFileAtomic(keyPath, keyPEM, 0600); err == nil {
+			err = system.WriteFileAtomic(certPath, certPEM, 0644)
 		}
 	}
 	if err != nil {
@@ -249,7 +254,7 @@ func (c *peekedConn) Read(b []byte) (int, error) {
 // The redirect is temporary on purpose: browsers remember permanent ones.
 func (a *App) encryptedOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS != nil || fromProxy(r) || r.URL.Path == "/healthz" {
+		if r.TLS != nil || web.FromProxy(r) || r.URL.Path == "/healthz" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -320,10 +325,10 @@ const pmaUpstream = "hostq-default.invalid"
 // one address, encrypted, and the sign-in from the Databases page keeps working.
 func (a *App) pmaProxy() http.HandlerFunc {
 	proxy := &httputil.ReverseProxy{
-		Transport: newPMATransport(),
+		Transport: phpmyadmin.New(),
 		Director: func(r *http.Request) {
 			proto := "http"
-			if isHTTPS(r) {
+			if web.IsHTTPS(r) {
 				proto = "https"
 			}
 			r.URL.Scheme, r.URL.Host, r.Host = "http", "127.0.0.1", pmaUpstream

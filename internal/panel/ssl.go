@@ -9,12 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +28,7 @@ func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
 		"Title":        "SSL/TLS Certificates",
 		"Certificates": a.listCertificates(),
 		"Sites":        a.listSites(),
-		"SSLResult":    sslResultFor(site),
+		"SSLResult":    certs.ResultFor(site),
 		"NeedEmail":    !letsEncryptAccount(),
 		"Prefill":      site,
 	})
@@ -62,7 +63,7 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ssl?output="+queryEscape("Invalid domain name: "+domain), http.StatusSeeOther)
 		return
 	}
-	res := SSLResult{Domain: domain}
+	res := certs.Result{Domain: domain}
 	switch {
 	case action == "issue" && domain != "":
 		a.withConfigLock(func() { res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email"))) })
@@ -81,15 +82,15 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit("ssl."+action, status, domain)
 	a.cache.invalidate("certs", "sites")
-	setSSLResult(res)
+	certs.SetResult(res)
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // issueCert requests a certificate and installs it in Nginx. Problems that are
 // certain to make Let's Encrypt refuse are caught first, because every refusal
 // counts towards its limit of five an hour.
-func (a *App) issueCert(domain, email string) SSLResult {
-	res := SSLResult{Domain: domain, Title: "The certificate was not issued"}
+func (a *App) issueCert(domain, email string) certs.Result {
+	res := certs.Result{Domain: domain, Title: "The certificate was not issued"}
 	if _, err := exec.LookPath("certbot"); err != nil {
 		res.Reason = "Certbot is not installed on this server."
 		res.Steps = []string{"Install Certbot on the Services page, then try again."}
@@ -106,19 +107,19 @@ func (a *App) issueCert(domain, email string) SSLResult {
 	ips, err := net.LookupHost(domain)
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
-		res.Reason, res.Steps = explainCertbot(domain, "NXDOMAIN", "")
+		res.Reason, res.Steps = certs.Explain(domain, "NXDOMAIN", "")
 		return res
 	}
 	a.cache.invalidate("sites")
 	repair := a.removeBrokenNginxSSL(domain)
-	names := certHostnames(domain, a.loadAliases(domain), net.LookupHost)
+	names := certs.Hostnames(domain, a.loadAliases(domain), net.LookupHost)
 	for _, name := range names {
 		args = append(args, "-d", name)
 	}
 	out, err := runCertbot(args...)
 	res.Log = repair + out
 	if err != nil {
-		res.Reason, res.Steps = explainCertbot(domain, out, describeDNS(domain, ips, publicIPs()))
+		res.Reason, res.Steps = certs.Explain(domain, out, certs.DescribeDNS(domain, ips, certs.PublicIPs()))
 		return res
 	}
 	res.OK = true
@@ -135,8 +136,8 @@ func (a *App) issueCert(domain, email string) SSLResult {
 	return res
 }
 
-func renewCert(domain string) SSLResult {
-	res := SSLResult{Domain: domain, Title: "The certificate was not renewed"}
+func renewCert(domain string) certs.Result {
+	res := certs.Result{Domain: domain, Title: "The certificate was not renewed"}
 	// Without a terminal Certbot first waits up to eight minutes.
 	args := []string{"renew", "--no-random-sleep-on-renew"}
 	if domain != "" {
@@ -145,7 +146,7 @@ func renewCert(domain string) SSLResult {
 	out, err := runCertbot(args...)
 	res.Log = out
 	if err != nil {
-		res.Reason, res.Steps = explainCertbot(domain, out, "")
+		res.Reason, res.Steps = certs.Explain(domain, out, "")
 		return res
 	}
 	res.OK = true
@@ -168,60 +169,23 @@ func letsEncryptAccount() bool {
 	return len(found) > 0
 }
 
-// certHostnames lists the names one certificate should cover: the domain, plus
-// its www name and aliases when their DNS points at the same server. Nginx
-// serves all of them over HTTPS, so any name left out shows visitors a
-// certificate warning; but one name without working DNS would make Let's
-// Encrypt refuse the whole request.
-func certHostnames(domain string, aliases []string, lookup func(string) ([]string, error)) []string {
-	names := []string{domain}
-	main, err := lookup(domain)
-	if err != nil {
-		return names
-	}
-	same := map[string]bool{}
-	for _, ip := range main {
-		same[ip] = true
-	}
-	seen := map[string]bool{domain: true}
-	for _, name := range append([]string{"www." + domain}, aliases...) {
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		ips, err := lookup(name)
-		if err != nil {
-			continue
-		}
-		for _, ip := range ips {
-			if same[ip] {
-				names = append(names, name)
-				break
-			}
-		}
-	}
-	return names
-}
-
 func (a *App) certExists(domain string) bool {
 	_, certErr := os.Stat(filepath.Join("/etc/letsencrypt/live", domain, "fullchain.pem"))
 	_, keyErr := os.Stat(filepath.Join("/etc/letsencrypt/live", domain, "privkey.pem"))
 	return certErr == nil && keyErr == nil
 }
 
-var certLineRe = regexp.MustCompile(`(?m)^\s*ssl_certificate(_key)?\s+"?([^;"\s]+)"?\s*;`)
-
 // ownCertificate returns the certificate and key a configuration names, when
 // both are there: a bought certificate, one from Cloudflare, or one that Certbot
 // saved under another name.
 func ownCertificate(conf string) []string {
 	files := []string{"", ""}
-	for _, m := range certLineRe.FindAllStringSubmatch(conf, -1) {
+	for _, m := range certs.LineRe.FindAllStringSubmatch(conf, -1) {
 		i := 0
 		if m[1] != "" {
 			i = 1
 		}
-		if files[i] == "" && fileExists(m[2]) {
+		if files[i] == "" && system.FileExists(m[2]) {
 			files[i] = m[2]
 		}
 	}
@@ -247,7 +211,7 @@ func (a *App) siteCert(domain string) (cert, key string) {
 
 func (a *App) hasCert(domain string) bool {
 	cert, key := a.siteCert(domain)
-	return fileExists(cert) && fileExists(key)
+	return system.FileExists(cert) && system.FileExists(key)
 }
 
 func (a *App) removeBrokenNginxSSL(domain string) string {
@@ -264,7 +228,7 @@ func (a *App) removeBrokenNginxSSL(domain string) string {
 		return ""
 	}
 	backupPath := fmt.Sprintf("%s.broken-ssl-%d.bak", configPath, time.Now().Unix())
-	_ = copyFile(configPath, backupPath)
+	_ = system.CopyFile(configPath, backupPath)
 	a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion)
 	return fmt.Sprintf("Removed stale SSL references from %s. Backup: %s\n", configPath, backupPath)
 }
@@ -274,7 +238,7 @@ func (a *App) listCertificates() []CertInfo {
 		return v.([]CertInfo)
 	}
 	out, _ := exec.Command("certbot", "certificates").CombinedOutput()
-	certs := []CertInfo{}
+	list := []CertInfo{}
 	for _, block := range strings.Split(string(out), "Certificate Name:") {
 		block = strings.TrimSpace(block)
 		if block == "" || strings.HasPrefix(block, "Saving debug log") {
@@ -284,49 +248,12 @@ func (a *App) listCertificates() []CertInfo {
 		if len(name) == 0 {
 			continue
 		}
-		expiry := strings.TrimSpace(firstMatch(block, `Expiry Date:\s*([^\n(]+)`))
-		days := daysLeftFromCertbot(block, expiry)
-		status := certStatus(days)
-		certs = append(certs, CertInfo{Domain: name[0], Expiry: expiry, Days: days, Status: status})
+		expiry := strings.TrimSpace(system.FirstMatch(block, `Expiry Date:\s*([^\n(]+)`))
+		days := certs.DaysLeft(block, expiry)
+		status := certs.Status(days)
+		list = append(list, CertInfo{Domain: name[0], Expiry: expiry, Days: days, Status: status})
 	}
-	sort.Slice(certs, func(i, j int) bool { return certs[i].Domain < certs[j].Domain })
-	a.cache.set("certs", certs, 15*time.Second)
-	return certs
-}
-
-func daysLeftFromCertbot(block, expiry string) int {
-	if match := regexp.MustCompile(`(?i)\((?:VALID:\s*)?(\d+)\s+days?\)`).FindStringSubmatch(block); len(match) > 1 {
-		days, _ := strconv.Atoi(match[1])
-		return days
-	}
-	match := regexp.MustCompile(`(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}:\d{2}))?`).FindStringSubmatch(expiry)
-	if len(match) < 2 {
-		return 0
-	}
-	stamp := match[1] + "T23:59:59Z"
-	if len(match) > 2 && match[2] != "" {
-		stamp = match[1] + "T" + match[2] + "Z"
-	}
-	expiresAt, err := time.Parse(time.RFC3339, stamp)
-	if err != nil {
-		return 0
-	}
-	days := int(time.Until(expiresAt).Hours() / 24)
-	if time.Until(expiresAt) > 0 && time.Until(expiresAt).Hours() > float64(days*24) {
-		days++
-	}
-	if days < 0 {
-		return 0
-	}
-	return days
-}
-
-func certStatus(days int) string {
-	if days < 7 {
-		return "critical"
-	}
-	if days < 30 {
-		return "expiring"
-	}
-	return "valid"
+	sort.Slice(list, func(i, j int) bool { return list[i].Domain < list[j].Domain })
+	a.cache.set("certs", list, 15*time.Second)
+	return list
 }

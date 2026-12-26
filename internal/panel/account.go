@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -49,7 +52,7 @@ func (a *App) savePanelHostState(s PanelHostState) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(s, "", "  ")
-	return writeFileAtomic(filepath.Join(a.cfg.DataDir, panelHostStateFile), data, 0600)
+	return system.WriteFileAtomic(filepath.Join(a.cfg.DataDir, panelHostStateFile), data, 0600)
 }
 
 // panelProxyVhost renders the nginx vhost that proxies <hostname> to the
@@ -141,8 +144,8 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 		return err
 	}
 	old, readErr := os.ReadFile(panelVhostPath)
-	linked := pathTaken(panelVhostLink)
-	if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(hostname, ssl, a.sslOverIPv6(filepath.Base(panelVhostPath)))), confMode); err != nil {
+	linked := system.PathTaken(panelVhostLink)
+	if err := system.WriteFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(hostname, ssl, a.sslOverIPv6(filepath.Base(panelVhostPath)))), confMode); err != nil {
 		return err
 	}
 	var err error
@@ -154,7 +157,7 @@ func (a *App) applyPanelVhost(hostname string, ssl bool) error {
 	}
 	if err != nil {
 		if readErr == nil {
-			_ = writeFileAtomic(panelVhostPath, old, confMode)
+			_ = system.WriteFileAtomic(panelVhostPath, old, confMode)
 		} else {
 			_ = os.Remove(panelVhostPath)
 		}
@@ -206,7 +209,7 @@ func (a *App) setupPanelHostname(hostname, email string, withSSL bool) (string, 
 			_ = a.savePanelHostState(state)
 			a.audit("panel.host-ssl", "failure", hostname)
 			ips, _ := net.LookupHost(hostname)
-			reason, steps := explainCertbot(hostname, out, describeDNS(hostname, ips, publicIPs()))
+			reason, steps := certs.Explain(hostname, out, certs.DescribeDNS(hostname, ips, certs.PublicIPs()))
 			return "The hostname works, but only without encryption, because the certificate failed. Keep using https://your-server-ip:port until this is fixed. " + reason + " " + strings.Join(steps, " "), err
 		}
 		// Write the vhost in our own shape again, over certbot's edits.
@@ -231,7 +234,7 @@ func (a *App) removePanelHostname() (string, error) {
 	_ = os.Remove(panelVhostPath)
 	_ = os.Remove(filepath.Join(a.cfg.DataDir, panelHostStateFile))
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
-		return "nginx -t failed after removal: " + tail(string(out), 240), err
+		return "nginx -t failed after removal: " + system.Tail(string(out), 240), err
 	}
 	_ = exec.Command("systemctl", "reload", "nginx").Run()
 	a.audit("panel.host-remove", "success", "")
@@ -253,7 +256,7 @@ func (a *App) account(w http.ResponseWriter, r *http.Request) {
 		"Output":    r.URL.Query().Get("output"),
 		"PanelHost": a.loadPanelHostState(),
 		"Allowlist": a.loadAdminAllowlist(),
-		"ClientIP":  clientIP(r),
+		"ClientIP":  web.ClientIP(r),
 		"StepOn":    acc != nil && acc.TOTPSecret != "",
 	}
 	if acc != nil {
@@ -319,7 +322,7 @@ func (a *App) accountAction(w http.ResponseWriter, r *http.Request) {
 			if err := a.saveAccount(acc); err == nil {
 				// Other browsers are signed out; this one gets a new session.
 				c := a.sessionCookie(acc.Username)
-				c.Secure = isHTTPS(r)
+				c.Secure = web.IsHTTPS(r)
 				http.SetCookie(w, c)
 				output = "Password updated. Every other browser is signed out."
 				a.audit("account.changepw", "success", acc.Username)

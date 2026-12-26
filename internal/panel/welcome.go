@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Two sliders for the administrator. "What's new" opens by itself once after an
@@ -38,7 +40,7 @@ func (a *App) saveWelcome(change func(*welcomeState)) error {
 		return nil
 	}
 	data, _ := json.Marshal(s)
-	return writeFileAtomic(a.welcomePath(), data, 0600)
+	return system.WriteFileAtomic(a.welcomePath(), data, 0600)
 }
 
 func newsSeen(s *welcomeState) { s.News = newsFor }

@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Laravel support mirrors the one-shot WordPress installer: scaffold the app
@@ -220,7 +222,7 @@ var laravelDebugRe = regexp.MustCompile(`(?mi)^\s*APP_DEBUG\s*=\s*["'(]?(?:true|
 func (a *App) laravelDebug(site Site) string {
 	for _, dir := range []string{site.Root, filepath.Dir(site.Root)} {
 		env := filepath.Join(dir, ".env")
-		if !a.inWebRoot(dir) || !fileExists(filepath.Join(dir, "artisan")) {
+		if !a.inWebRoot(dir) || !system.FileExists(filepath.Join(dir, "artisan")) {
 			continue
 		}
 		if data, err := a.readSmall(env); err == nil && laravelDebugRe.Match(data) {
@@ -238,9 +240,9 @@ func (a *App) hideLaravelErrors(site Site) error {
 	if err := setLaravelEnv(env, map[string]string{"APP_DEBUG": "false"}); err != nil {
 		return err
 	}
-	if fileExists(filepath.Join(filepath.Dir(env), "bootstrap", "cache", "config.php")) {
+	if system.FileExists(filepath.Join(filepath.Dir(env), "bootstrap", "cache", "config.php")) {
 		if out, err := runAsSite(filepath.Dir(env), "php", "artisan", "config:clear"); err != nil {
-			return commandError([]byte(out), err)
+			return system.CommandError([]byte(out), err)
 		}
 	}
 	return nil
@@ -284,7 +286,7 @@ func editLaravelEnv(path string, kv map[string]string) error {
 			lines = append(lines, key+"="+envQuote(v))
 		}
 	}
-	if err := writeFileAtomic(path, []byte(strings.Join(lines, "\n")), 0640); err != nil {
+	if err := system.WriteFileAtomic(path, []byte(strings.Join(lines, "\n")), 0640); err != nil {
 		return err
 	}
 	own(path)
@@ -309,7 +311,7 @@ func (a *App) listLaravel() []LaravelInfo {
 	installs := []LaravelInfo{}
 	a.walkApps("artisan", func(domain, root string) {
 		// Confirm it's really a Laravel app root, not a stray file.
-		if !fileExists(filepath.Join(root, "composer.json")) {
+		if !system.FileExists(filepath.Join(root, "composer.json")) {
 			return
 		}
 		installs = append(installs, LaravelInfo{Domain: domain, Path: root, Public: filepath.Join(root, "public"), Version: a.laravelVersion(root)})

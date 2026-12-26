@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
@@ -135,7 +136,7 @@ func upload(a *App, cookie *http.Cookie, path string, size int) *httptest.Respon
 func TestCustomerUploadAndDiskLimit(t *testing.T) {
 	a, c := toolsApp(t)
 	cookie := a.signedSession(c.Username, a.customerTag(c))
-	there := func(d string) bool { return fileExists(filepath.Join(a.cfg.WebRoot, d, "htdocs", "up.txt")) }
+	there := func(d string) bool { return system.FileExists(filepath.Join(a.cfg.WebRoot, d, "htdocs", "up.txt")) }
 	if w := upload(a, cookie, "/other.com/htdocs", 5); w.Code != http.StatusForbidden || there("other.com") {
 		t.Errorf("upload to another website: %d", w.Code)
 	}

@@ -16,6 +16,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // sleepMillis pauses for the given number of milliseconds. Wrapped so the
@@ -62,37 +64,6 @@ func isBlankConf(b []byte) bool {
 	return len(bytes.TrimSpace(b)) == 0
 }
 
-// writeFileAtomic writes data to a sibling temp file, fsyncs it, and renames it
-// over path. rename(2) is atomic on the same filesystem, so a concurrent reader
-// (or Nginx) sees either the complete old file or the complete new one — never
-// a half-written or truncated file.
-func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".hostq-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	// Best-effort cleanup if we bail before the rename.
-	defer func() { _ = os.Remove(tmpName) }()
-
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(tmpName, perm); err != nil {
-		return err
-	}
-	return os.Rename(tmpName, path)
-}
-
 // enabledLinkPath returns the sites-enabled symlink path for a domain. The
 // enabled dir is a fixed Debian/Ubuntu location alongside NginxSitesDir.
 func (a *App) enabledLinkPath(domain string) string {
@@ -126,7 +97,7 @@ func (a *App) saveGoodConf(domain string, conf []byte) {
 		log.Printf("nginx backup: mkdir %s: %v", dir, err)
 		return
 	}
-	if err := writeFileAtomic(filepath.Join(dir, domain), conf, 0600); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(dir, domain), conf, 0600); err != nil {
 		log.Printf("nginx backup: write %s: %v", domain, err)
 	}
 	// Also append to the rolling revision history (last N kept per domain).
@@ -159,17 +130,17 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	if hadPrev {
 		// Guarantee 3: keep the previous config as a .prev sibling for instant
 		// rollback (isSidecarName keeps it out of the site listing).
-		if err := writeFileAtomic(live+".prev", prev, confMode); err != nil {
+		if err := system.WriteFileAtomic(live+".prev", prev, confMode); err != nil {
 			log.Printf("nginx: could not write %s.prev: %v", live, err)
 		}
 	}
 
 	// Guarantees 2: atomic write — the live file is never truncated in place.
-	if err := writeFileAtomic(live, conf, confMode); err != nil {
+	if err := system.WriteFileAtomic(live, conf, confMode); err != nil {
 		a.deployLog(domain, "apply", "write-failed", err.Error())
 		return fmt.Errorf("write nginx config for %s: %w", domain, err)
 	}
-	linked := pathTaken(a.enabledLinkPath(domain))
+	linked := system.PathTaken(a.enabledLinkPath(domain))
 	if !hadPrev || linked || relink {
 		a.ensureEnabledLink(domain)
 	}
@@ -178,7 +149,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	// re-establishes the enabled link accordingly.
 	rollback := func() {
 		if hadPrev {
-			_ = writeFileAtomic(live, prev, confMode)
+			_ = system.WriteFileAtomic(live, prev, confMode)
 			if !linked {
 				_ = os.Remove(a.enabledLinkPath(domain))
 			}
@@ -192,7 +163,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	// server config, so a syntactically bad vhost is caught here.
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
 		rollback()
-		msg := strings.TrimSpace(tail(string(out), 400))
+		msg := strings.TrimSpace(system.Tail(string(out), 400))
 		a.deployLog(domain, "apply", "validate-failed", msg)
 		return fmt.Errorf("nginx -t rejected config for %s (rolled back): %s", domain, msg)
 	}
@@ -219,7 +190,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	// still take the server down at runtime (bad upstream, port clash). Probe
 	// that Nginx is still serving; if not, roll back and reload the good config.
 	// A suspended site has nothing to probe.
-	if pathTaken(a.enabledLinkPath(domain)) && !verifyNginxServing(domain, bytes.Contains(conf, []byte("listen 443"))) {
+	if system.PathTaken(a.enabledLinkPath(domain)) && !verifyNginxServing(domain, bytes.Contains(conf, []byte("listen 443"))) {
 		rollback()
 		_ = exec.Command("systemctl", "reload", "nginx").Run()
 		a.deployLog(domain, "apply", "serve-failed", "nginx not serving after reload; rolled back")
@@ -399,7 +370,7 @@ func (a *App) restoreConfigs(domains []string) []string {
 			continue
 		}
 		live := filepath.Join(a.cfg.NginxSitesDir, domain)
-		if err := writeFileAtomic(live, backup, confMode); err != nil {
+		if err := system.WriteFileAtomic(live, backup, confMode); err != nil {
 			log.Printf("doctor: restore %s: %v", domain, err)
 			continue
 		}
@@ -436,7 +407,7 @@ func (a *App) runDoctor() DoctorResult {
 	// Validate whatever we ended up with. Startup safety: if the test fails we
 	// keep the existing files and do NOT reload/restart Nginx.
 	out, err := exec.Command("nginx", "-t").CombinedOutput()
-	res.NginxTest = strings.TrimSpace(tail(string(out), 600))
+	res.NginxTest = strings.TrimSpace(system.Tail(string(out), 600))
 	res.NginxOK = err == nil
 	if !res.NginxOK {
 		res.Notes = append(res.Notes, "nginx -t failed — leaving Nginx untouched so the running state is preserved")
@@ -527,7 +498,7 @@ func (a *App) nginxStartupHeal() {
 	}
 	log.Printf("nginx self-heal: restored %d zero-byte vhost(s) from backup: %s", len(restored), strings.Join(restored, ", "))
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
-		log.Printf("nginx self-heal: nginx -t still failing, not reloading: %s", strings.TrimSpace(tail(string(out), 300)))
+		log.Printf("nginx self-heal: nginx -t still failing, not reloading: %s", strings.TrimSpace(system.Tail(string(out), 300)))
 		return
 	}
 	if isNginxActive() {

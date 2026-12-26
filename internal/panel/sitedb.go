@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 var (
@@ -26,7 +28,7 @@ func runSQL(sql string) (string, error) {
 	cmd.Stderr = &errText
 	out, err := cmd.Output()
 	if err != nil {
-		return "", commandError([]byte(errText.String()), err)
+		return "", system.CommandError([]byte(errText.String()), err)
 	}
 	return string(out), nil
 }

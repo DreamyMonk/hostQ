@@ -1,4 +1,7 @@
-package panel
+// Package nginxrules checks the Nginx rules that customers write for their website. Only
+// rules that cannot reach another website, and that cannot keep the server busy,
+// are built into its configuration.
+package nginxrules
 
 import (
 	"math"

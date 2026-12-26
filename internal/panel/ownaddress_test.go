@@ -7,12 +7,14 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 func TestWebsiteCannotMakeUpVisitors(t *testing.T) {
-	old := logins
-	logins = &loginLimiter{seen: map[string]loginCount{}}
-	defer func() { logins = old }()
+	old := web.Logins
+	web.Logins = &web.LoginLimiter{Seen: map[string]web.LoginCount{}}
+	defer func() { web.Logins = old }()
 	a, _ := customerTestApp(t)
 	if err := a.saveAccount(&Account{Username: "admin", PasswordHash: "x"}); err != nil {
 		t.Fatal(err)
@@ -28,14 +30,14 @@ func TestWebsiteCannotMakeUpVisitors(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	for i := 1; i <= loginTries+2; i++ {
+	for i := 1; i <= web.LoginTries+2; i++ {
 		if code := try(i, a.proxyProof()); code != 200 {
 			t.Errorf("visitor %d behind Nginx: %d", i, code)
 		}
 	}
-	for i := 1; i <= loginTries+2; i++ {
+	for i := 1; i <= web.LoginTries+2; i++ {
 		want := 200
-		if i > loginTries {
+		if i > web.LoginTries {
 			want = 429
 		}
 		if code := try(100+i, "guess"); code != want {

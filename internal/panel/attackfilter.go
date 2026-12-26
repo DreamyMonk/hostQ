@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // The basic attack filter. Nginx refuses addresses that only an attacker opens,
@@ -128,7 +131,7 @@ func (a *App) loadFilter() (s filterState) {
 
 func (a *App) saveFilter(s filterState) error {
 	data, _ := json.Marshal(s)
-	return writeFileAtomic(a.filterFile(), data, 0600)
+	return system.WriteFileAtomic(a.filterFile(), data, 0600)
 }
 
 // filterConf adds the addresses that are blocked now.
@@ -152,7 +155,7 @@ func (a *App) ensureFilter() {
 
 // filterLines are for the server block of a website.
 func filterLines(web WebRules, extra string) string {
-	if !web.Filter || !fileExists(filterPath) {
+	if !web.Filter || !system.FileExists(filterPath) {
 		return ""
 	}
 	lines := `    if ($hostq_blocked) { return 403; }
@@ -161,7 +164,7 @@ func filterLines(web WebRules, extra string) string {
 `
 	if !strings.Contains(extra, "limit_req_status") {
 		lines += "    limit_req zone=HOSTQ_FLOOD burst=100 nodelay;\n"
-		if web.FreeLogins || !fileExists(loginLimitPath) { // otherwise loginRules says it
+		if web.FreeLogins || !system.FileExists(loginLimitPath) { // otherwise loginRules says it
 			lines += "    limit_req_status 429;\n"
 		}
 	}
@@ -190,7 +193,7 @@ func blockRange(ip string) (string, bool) {
 // whatever stands in front of it.
 func (a *App) neverBlocked(ip string, s filterState, now time.Time) bool {
 	addr, err := netip.ParseAddr(ip)
-	if err != nil || addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsUnspecified() || isCloudflare(ip) {
+	if err != nil || addr.IsLoopback() || addr.IsPrivate() || addr.IsLinkLocalUnicast() || addr.IsUnspecified() || web.IsCloudflare(ip) {
 		return true
 	}
 	mine, _ := blockRange(ip)
@@ -200,7 +203,7 @@ func (a *App) neverBlocked(ip string, s filterState, now time.Time) bool {
 		}
 	}
 	for _, e := range a.loadAdminAllowlist().Entries {
-		if ipMatchesEntry(ip, e.CIDR) {
+		if web.AddressMatches(ip, e.CIDR) {
 			return true
 		}
 	}
@@ -289,7 +292,7 @@ func (a *App) applyFilter(s filterState, now time.Time) error {
 	if err := a.saveFilter(s); err != nil {
 		return err
 	}
-	if !fileExists(filterPath) {
+	if !system.FileExists(filterPath) {
 		return nil
 	}
 	return ensureNginxPart(filterPath, a.filterConf(s, now))
@@ -431,7 +434,7 @@ func (a *App) filterLook(now time.Time) error {
 		s.Blocks = kept
 		if changed {
 			err = a.applyFilter(s, now)
-		} else if fileExists(filterPath) { // some may have ended
+		} else if system.FileExists(filterPath) { // some may have ended
 			err = ensureNginxPart(filterPath, a.filterConf(s, now))
 		}
 	})
@@ -473,7 +476,7 @@ func (h filterHit) Means() string { return filterKinds[h.Kind] }
 
 func (a *App) filterView(site Site, web WebRules) FilterView {
 	domain := site.Domain
-	v, now := FilterView{On: web.Filter, Ready: fileExists(filterPath)}, time.Now()
+	v, now := FilterView{On: web.Filter, Ready: system.FileExists(filterPath)}, time.Now()
 	if !v.On {
 		return v
 	}
@@ -496,7 +499,7 @@ func (a *App) filterView(site Site, web WebRules) FilterView {
 			if t, err := time.Parse(time.RFC3339, h.When); err == nil {
 				h.When = t.Local().Format("2 Jan, 15:04")
 			}
-			h.What = tailCut(h.What, 160)
+			h.What = system.Shorten(h.What, 160)
 			v.Hits = append(v.Hits, h)
 		}
 	}

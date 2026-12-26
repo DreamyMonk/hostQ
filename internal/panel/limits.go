@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Limits of a customer count for each of their websites. hostQ stops everything
@@ -299,7 +301,7 @@ func (a *App) saveTraffic() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(a.trafficPath(), data, 0600)
+	return system.WriteFileAtomic(a.trafficPath(), data, 0600)
 }
 
 func (a *App) loadTraffic() {

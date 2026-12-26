@@ -1,4 +1,4 @@
-package panel
+package certs
 
 import (
 	"fmt"
@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// SSLResult is the outcome of the latest certificate action for one domain,
+// Result is the outcome of the latest certificate action for one domain,
 // in words the site owner can act on.
-type SSLResult struct {
+type Result struct {
 	Domain string
 	OK     bool
 	Title  string
@@ -22,20 +22,20 @@ type SSLResult struct {
 	When   time.Time
 }
 
-func (r SSLResult) Ago() string {
+func (r Result) Ago() string {
 	m := int(time.Since(r.When).Minutes())
 	switch {
 	case m < 1:
 		return "just now"
 	case m < 60:
-		return plural(m, "minute") + " ago"
+		return Plural(m, "minute") + " ago"
 	case m < 48*60:
-		return plural(m/60, "hour") + " ago"
+		return Plural(m/60, "hour") + " ago"
 	}
 	return r.When.Format("2 Jan 15:04")
 }
 
-func plural(n int, unit string) string {
+func Plural(n int, unit string) string {
 	if n == 1 {
 		return "1 " + unit
 	}
@@ -44,19 +44,19 @@ func plural(n int, unit string) string {
 
 var sslResults = struct {
 	sync.Mutex
-	m map[string]SSLResult
-}{m: map[string]SSLResult{}}
+	m map[string]Result
+}{m: map[string]Result{}}
 
-func setSSLResult(r SSLResult) {
+func SetResult(r Result) {
 	r.When = time.Now()
 	sslResults.Lock()
 	sslResults.m[r.Domain] = r
 	sslResults.Unlock()
 }
 
-// sslResultFor returns the last result to show for a domain: failures for a
+// ResultFor returns the last result to show for a domain: failures for a
 // day, successes only right after they happen.
-func sslResultFor(domain string) *SSLResult {
+func ResultFor(domain string) *Result {
 	sslResults.Lock()
 	defer sslResults.Unlock()
 	r, ok := sslResults.m[domain]
@@ -76,9 +76,9 @@ var (
 	certbotRetryRe  = regexp.MustCompile(`(?i)retry after ([0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9:]{5,8})`)
 )
 
-// explainCertbot turns Certbot's output into a reason and steps. where says
+// Explain turns Certbot's output into a reason and steps. where says
 // how the domain's DNS compares with this server and may be empty.
-func explainCertbot(domain, out, where string) (reason string, steps []string) {
+func Explain(domain, out, where string) (reason string, steps []string) {
 	low := strings.ToLower(out)
 	has := func(words ...string) bool {
 		for _, w := range words {
@@ -186,9 +186,9 @@ func parseNets(list string) []*net.IPNet {
 	return nets
 }
 
-// publicIPs lists this server's own public addresses. It is empty behind NAT,
+// PublicIPs lists this server's own public addresses. It is empty behind NAT,
 // where the server cannot know its public address.
-func publicIPs() []string {
+func PublicIPs() []string {
 	ips := []string{}
 	addrs, _ := net.InterfaceAddrs()
 	for _, addr := range addrs {
@@ -201,8 +201,8 @@ func publicIPs() []string {
 	return ips
 }
 
-// describeDNS says where a name points when that is not this server.
-func describeDNS(name string, dns, own []string) string {
+// DescribeDNS says where a name points when that is not this server.
+func DescribeDNS(name string, dns, own []string) string {
 	mine := map[string]bool{}
 	for _, ip := range own {
 		mine[ip] = true

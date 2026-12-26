@@ -1,31 +1,5 @@
 package panel
 
-// Web-stack security check + explicit updater for Nginx and PHP.
-//
-// Background (researched 2026-12-25 from nginx.org/en/security_advisories.html
-// and php.net/ChangeLog-8.php): nginx shipped ~40 CVE fixes in 2026, including
-// heap overflows in ngx_http_rewrite_module that may allow code execution
-// (CVE-2026-42945, CVE-2026-9256) and HTTP/2 / TLS 1.3 bugs that hit default
-// configs. PHP's 19 Nov 2026 releases fixed RCE-class bugs in sessions, date,
-// FPM and CGI PATH_INFO handling (CVE-2026-126714, -115560, -129496, -129291,
-// -129538 …), and those of 17 Dec 2026 fixed more.
-//
-// The real fix for those is running patched packages, so this file does three
-// things, none of them automatic:
-//
-//   1. stackReport()      read-only: installed vs. first-fixed versions, apt
-//                         candidates, and risky directives found in the live
-//                         Nginx config (`hostq security`, Security Updates page).
-//   2. runSecurityUpdate  explicit only (`sudo hostq security-update` or the
-//                         Apply button): apt upgrade of the installed nginx /
-//                         PHP / OpenSSL packages, keeping existing config files.
-//   3. hardening files    written by runSecurityUpdate: server_tokens off for
-//                         Nginx, and a PHP-FPM ini that disables the PATH_INFO
-//                         "fix" (CVE-2026-129538) and hides the PHP version.
-//
-// Nothing here runs on boot, on a timer, or pulls hostQ itself from GitHub:
-// the operator decides when the stack is upgraded.
-
 import (
 	"bufio"
 	"bytes"
@@ -41,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/scripts"
 )
 
@@ -627,12 +602,12 @@ func ensureNginxHardening(w io.Writer) error {
 		return nil
 	}
 	conf := "# hostQ security hardening (managed by hostq security-update).\n# Hide the exact nginx version from responses and error pages.\nserver_tokens off;\n"
-	if err := writeFileAtomic(nginxHardeningPath, []byte(conf), 0644); err != nil {
+	if err := system.WriteFileAtomic(nginxHardeningPath, []byte(conf), 0644); err != nil {
 		return err
 	}
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
 		_ = os.Remove(nginxHardeningPath)
-		return fmt.Errorf("nginx -t rejected hardening, removed it: %s", strings.TrimSpace(tail(string(out), 300)))
+		return fmt.Errorf("nginx -t rejected hardening, removed it: %s", strings.TrimSpace(system.Tail(string(out), 300)))
 	}
 	fmt.Fprintln(w, "nginx: wrote "+nginxHardeningPath+" (server_tokens off)")
 	return nil
@@ -647,14 +622,14 @@ func ensurePHPHardening(w io.Writer) []string {
 		if data, err := os.ReadFile(path); err == nil && string(data) == phpHardeningIni {
 			continue
 		}
-		if err := writeFileAtomic(path, []byte(phpHardeningIni), 0644); err != nil {
+		if err := system.WriteFileAtomic(path, []byte(phpHardeningIni), 0644); err != nil {
 			fmt.Fprintf(w, "php%s: could not write hardening ini: %v\n", br, err)
 			continue
 		}
 		if _, err := exec.LookPath("php-fpm" + br); err == nil {
 			if out, err := exec.Command("php-fpm"+br, "-t").CombinedOutput(); err != nil {
 				_ = os.Remove(path)
-				fmt.Fprintf(w, "php%s: config test failed, hardening removed: %s\n", br, strings.TrimSpace(tail(string(out), 200)))
+				fmt.Fprintf(w, "php%s: config test failed, hardening removed: %s\n", br, strings.TrimSpace(system.Tail(string(out), 200)))
 				continue
 			}
 		}
@@ -673,7 +648,7 @@ func (a *App) runHarden(w io.Writer) {
 		if out, err := exec.Command("nginx", "-t").CombinedOutput(); err == nil {
 			_ = runLogged(w, "systemctl", "reload", "nginx")
 		} else {
-			fmt.Fprintln(w, "nginx -t failed, not reloading: "+strings.TrimSpace(tail(string(out), 300)))
+			fmt.Fprintln(w, "nginx -t failed, not reloading: "+strings.TrimSpace(system.Tail(string(out), 300)))
 		}
 	}
 	for _, br := range ensurePHPHardening(w) {
@@ -835,7 +810,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 	if len(pkgs) == 0 {
 		fmt.Fprintln(w, "No nginx/PHP/OpenSSL packages installed.")
 	} else {
-		args := append([]string{"-o", aptWait, "install", "-y", "--only-upgrade",
+		args := append([]string{"-o", system.AptWait, "install", "-y", "--only-upgrade",
 			"-o", "Dpkg::Options::=--force-confdef",
 			"-o", "Dpkg::Options::=--force-confold"}, pkgs...)
 		err := upgradeWithoutNewPHP(w, pkgs, args)
@@ -867,7 +842,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 			continue
 		}
 		if out, err := exec.Command(bin, "-t").CombinedOutput(); err != nil {
-			fmt.Fprintf(w, "%s -t FAILED — not restarting: %s\n", bin, strings.TrimSpace(tail(string(out), 200)))
+			fmt.Fprintf(w, "%s -t FAILED — not restarting: %s\n", bin, strings.TrimSpace(system.Tail(string(out), 200)))
 			continue
 		}
 		restartPHP(w, br)

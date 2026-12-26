@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // PackageDef describes an apt package that hostQ knows how to install/uninstall
@@ -92,15 +94,11 @@ func aptInstall(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"-o", aptWait, "install", "-y", "-qq"}, strings.Fields(apt)...)
+	args := append([]string{"-o", system.AptWait, "install", "-y", "-qq"}, strings.Fields(apt)...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
 }
-
-// aptWait makes apt wait while another program, such as Ubuntu's own automatic
-// updates, installs something. By default it gives up at once.
-const aptWait = "DPkg::Lock::Timeout=600"
 
 // realPackages returns the installed packages that hold the program itself. On
 // Ubuntu 22.04 nginx and mariadb-server are only empty packages that point at
@@ -126,7 +124,7 @@ func aptRemove(apt string) ([]byte, error) {
 	names := strings.Fields(apt)
 	out, _ := exec.Command("dpkg-query", "-W", "-f=${Package}\t${Status}\n").Output()
 	names = append(names, realPackages(names[0], string(out))...)
-	args := append([]string{"-o", aptWait, "purge", "-y", "-qq"}, names...)
+	args := append([]string{"-o", system.AptWait, "purge", "-y", "-qq"}, names...)
 	cmd := exec.Command("apt-get", args...)
 	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
 	return cmd.CombinedOutput()
@@ -226,7 +224,7 @@ func (a *App) packagesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err := aptInstall(def.Apt)
 		if err != nil {
-			output = "Install failed: " + tail(string(out), 240)
+			output = "Install failed: " + system.Tail(string(out), 240)
 			a.audit("packages.install", "failure", id)
 		} else {
 			output = def.Name + " installed."
@@ -244,7 +242,7 @@ func (a *App) packagesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err := aptRemove(def.Apt)
 		if err != nil {
-			output = "Uninstall failed: " + tail(string(out), 240)
+			output = "Uninstall failed: " + system.Tail(string(out), 240)
 			a.audit("packages.uninstall", "failure", id)
 		} else {
 			output = def.Name + " uninstalled."
@@ -274,12 +272,4 @@ phpmyadmin phpmyadmin/mysql/admin-user string root
 	cmd := exec.Command("debconf-set-selections")
 	cmd.Stdin = strings.NewReader(script)
 	_ = cmd.Run()
-}
-
-func tail(s string, n int) string {
-	s = strings.TrimSpace(s)
-	if len(s) <= n {
-		return s
-	}
-	return "…" + s[len(s)-n:]
 }

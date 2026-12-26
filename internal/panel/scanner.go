@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // ScanFinding is a single suspicious result in a site scan.
@@ -332,7 +334,7 @@ func (a *App) quarantineFile(domain, abs string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = writeStream(dst, src, 0600)
+	err = system.WriteStream(dst, src, 0600)
 	src.Close()
 	if err == nil {
 		if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {

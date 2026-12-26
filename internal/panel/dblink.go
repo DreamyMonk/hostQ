@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // site → list of explicitly attached DBs, persisted at
@@ -56,7 +58,7 @@ func (a *App) writeAttachedDBs(domain string, set map[string]bool) error {
 		return err
 	}
 	data, _ := json.MarshalIndent(list, "", "  ")
-	return writeFileAtomic(path, data, 0600)
+	return system.WriteFileAtomic(path, data, 0600)
 }
 
 func (a *App) attachDBToSite(domain, db string) error {

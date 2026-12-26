@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Every new website gets a Linux user of its own, so that a hacked one cannot
@@ -128,12 +130,12 @@ func (a *App) closeServerFiles() {
 	pools, _ := filepath.Glob(poolPath("*", "*"))
 	confs, _ := filepath.Glob(filepath.Join(a.cfg.NginxSitesDir, "*"))
 	for _, p := range append(confs, pools...) {
-		if data, err := os.ReadFile(p); err == nil && bytes.Contains(data[:minInt(len(data), 200)], []byte("hostQ managed")) {
+		if data, err := os.ReadFile(p); err == nil && bytes.Contains(data[:system.Min(len(data), 200)], []byte("hostQ managed")) {
 			_ = os.Chmod(p, confMode)
 		}
 	}
 	for _, p := range []string{hostqCronFile, "/etc/cron.d/hostq-backups"} {
-		if fileExists(p) {
+		if system.FileExists(p) {
 			_ = os.Chmod(p, cronMode)
 		}
 	}

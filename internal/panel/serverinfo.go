@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
 )
 
 // Fact is one row of the server details on the Monitoring page.
@@ -35,7 +37,7 @@ func (a *App) serverFacts() (machine, software []Fact) {
 	}
 	s := a.systemStats()
 	add(&machine, "Hostname", s.Hostname)
-	add(&machine, "IP address", strings.Join(publicIPs(), ", "))
+	add(&machine, "IP address", strings.Join(certs.PublicIPs(), ", "))
 	add(&machine, "Operating system", parseOSName(read("/etc/os-release")))
 	add(&machine, "Kernel", strings.TrimSpace(read("/proc/sys/kernel/osrelease")))
 	cores := strconv.Itoa(s.CPUCount) + " core"

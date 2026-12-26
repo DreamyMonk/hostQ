@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func TestDatabasesBelongToOneSite(t *testing.T) {
@@ -62,7 +64,7 @@ func TestCopyOfASiteDoesNotOwnTheDatabase(t *testing.T) {
 	if err := a.restoreBackup(site, archive, "full"); err == nil || !strings.Contains(err.Error(), "shop.com") {
 		t.Errorf("restoring the copy would overwrite the live database: %v", err)
 	}
-	if fileExists(filepath.Join(site.Root, "new.php")) {
+	if system.FileExists(filepath.Join(site.Root, "new.php")) {
 		t.Error("files were restored although nothing should be")
 	}
 	if err := a.attachDBToSite("staging.shop.com", "livedb"); err != nil {

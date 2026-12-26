@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Smart clearing. A small plugin in WordPress names the pages that changed, so all
@@ -78,7 +79,7 @@ func (a *App) placeSmartPlugin(site Site) error {
 	var err error
 	if e := asFileOwner(filepath.Dir(p), func() {
 		if err = os.MkdirAll(filepath.Dir(p), 0755); err == nil {
-			err = writeFileAtomic(p, []byte(smartPluginText(site.Domain)), 0644)
+			err = system.WriteFileAtomic(p, []byte(smartPluginText(site.Domain)), 0644)
 		}
 	}); e != nil {
 		return e
@@ -99,7 +100,7 @@ func removeSmartFolder(name string) { dropFolderForSite(smartDir, name) }
 // link in it cannot lead hostQ to other files. Root only removes the empty folder.
 func dropFolderForSite(base, name string) {
 	dir := filepath.Join(base, name)
-	if name == "" || filepath.Base(name) != name || !fileExists(dir) {
+	if name == "" || filepath.Base(name) != name || !system.FileExists(dir) {
 		return
 	}
 	_ = asFolderOwner(dir, func() {

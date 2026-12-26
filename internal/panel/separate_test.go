@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 func TestSeparatedWebsiteUsesItsOwnPHP(t *testing.T) {
@@ -45,7 +47,7 @@ func TestNoWebsiteTakesThePHPOfAnother(t *testing.T) {
 	tuneRoot = t.TempDir()
 	defer func() { tuneRoot = old }()
 	pool, _, _ := phpTuneFiles("8.4")
-	clean := makePlan(tuneInput{MemMB: 961, CPUs: 1}).phpPoolConf("8.4", false)
+	clean := tuner.Make(tuner.Input{MemMB: 961, CPUs: 1}).PHPPoolConf("8.4", false)
 	if strings.Contains(clean, "process.max") {
 		t.Error("one limit for all websites is back")
 	}

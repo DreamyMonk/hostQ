@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // siteRunner is the account a website's code and files belong to: a user of its
@@ -277,7 +279,7 @@ func chownTree(real string, run siteRunner) error {
 	out, err := cmd.CombinedOutput()
 	closeTop(real, run)
 	if err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	return nil
 }

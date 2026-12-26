@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Source of truth. Before this file, the only record that a site existed with a
@@ -77,7 +79,7 @@ func (a *App) saveSiteMeta(m SiteMeta) error {
 		return err
 	}
 	// Atomic write so a crash mid-save never leaves a truncated metadata file.
-	return writeFileAtomic(p, data, 0640)
+	return system.WriteFileAtomic(p, data, 0640)
 }
 
 // loadSiteMeta reads a single site's record.
@@ -102,7 +104,7 @@ func (a *App) loadSiteMeta(domain string) (SiteMeta, bool) {
 // its protections.
 func (a *App) knownMeta(domain string) (SiteMeta, error) {
 	m, ok := a.loadSiteMeta(domain)
-	if p := a.siteMetaPath(domain); !ok && p != "" && fileExists(p) {
+	if p := a.siteMetaPath(domain); !ok && p != "" && system.FileExists(p) {
 		return m, fmt.Errorf("the settings of %s in %s are damaged. Nothing was changed", domain, p)
 	}
 	return m, nil
@@ -222,8 +224,8 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 	ssl6 := a.sslOverIPv6(names...)
 	if host := a.loadPanelHostState().Hostname; host != "" {
 		if old, err := os.ReadFile(panelVhostPath); err == nil {
-			undo = append(undo, func() { _ = writeFileAtomic(panelVhostPath, old, confMode) })
-			if err := writeFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(host, a.certExists(host), ssl6)), confMode); err != nil {
+			undo = append(undo, func() { _ = system.WriteFileAtomic(panelVhostPath, old, confMode) })
+			if err := system.WriteFileAtomic(panelVhostPath, []byte(a.panelProxyVhost(host, a.certExists(host), ssl6)), confMode); err != nil {
 				return fail(err)
 			}
 		}
@@ -232,10 +234,10 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 	for _, m := range metas {
 		live, link := filepath.Join(a.cfg.NginxSitesDir, m.Domain), a.enabledLinkPath(m.Domain)
 		old, readErr := os.ReadFile(live)
-		linked := pathTaken(link)
+		linked := system.PathTaken(link)
 		undo = append(undo, func() {
 			if readErr == nil {
-				_ = writeFileAtomic(live, old, 0644)
+				_ = system.WriteFileAtomic(live, old, 0644)
 			} else {
 				_ = os.Remove(live)
 			}
@@ -249,7 +251,7 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 			}
 		}
 		conf := []byte(a.renderSite(m, a.hasCert(m.Domain), ssl6))
-		if err := writeFileAtomic(live, conf, 0644); err != nil {
+		if err := system.WriteFileAtomic(live, conf, 0644); err != nil {
 			return fail(err)
 		}
 		if relink || linked || readErr != nil || isBlankConf(old) {
@@ -258,11 +260,11 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 		confs[m.Domain] = conf
 	}
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
-		return fail(commandError(out, err))
+		return fail(system.CommandError(out, err))
 	}
 	if isNginxActive() { // a repair may run while Nginx is down
 		if out, err := exec.Command("systemctl", "reload", "nginx").CombinedOutput(); err != nil {
-			return fail(commandError(out, err))
+			return fail(system.CommandError(out, err))
 		}
 	}
 	for domain, conf := range confs {

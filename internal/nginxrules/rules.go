@@ -1,8 +1,9 @@
-package panel
+package nginxrules
 
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,8 +18,8 @@ import (
 // is made of what the visitor sent, because Nginx does not clean ".." from it.
 
 const (
-	maxRuleText  = 20000
-	maxRuleCount = 300
+	MaxText  = 20000
+	MaxCount = 300
 )
 
 type ruleToken struct {
@@ -137,9 +138,9 @@ var (
 	fileTestVar  = "$request_filename"
 )
 
-// buildNginxRules turns the text into rules that are safe to include.
-func buildNginxRules(text string) (string, error) {
-	if len(text) > maxRuleText {
+// Build turns the text into rules that are safe to include.
+func Build(text string) (string, error) {
+	if len(text) > MaxText {
 		return "", errors.New("the rules are too long")
 	}
 	tokens, err := ruleTokens(text)
@@ -170,7 +171,7 @@ func (p *ruleParser) block(where string) error {
 			}
 			return nil
 		}
-		if p.count++; p.count > maxRuleCount {
+		if p.count++; p.count > MaxCount {
 			return errors.New("there are too many rules")
 		}
 		p.at++
@@ -281,7 +282,7 @@ func (p *ruleParser) directive(where string, name ruleToken, args []ruleToken, o
 		ip := "all"
 		if args[0].text != "all" {
 			var err error
-			if ip, err = blockedAddress(args[0].text); err != nil {
+			if ip, err = BlockedAddress(args[0].text); err != nil {
 				return ruleError(name.line, "%s", err)
 			}
 		}
@@ -426,4 +427,30 @@ func (p *ruleParser) condition(where string, name ruleToken, args []ruleToken, b
 		return bad(example)
 	}
 	return p.inside("if", "if ("+line+")")
+}
+
+// BlockedAddress checks an address or a range of visitors.
+func BlockedAddress(s string) (string, error) {
+	bad := errors.New(s + " is not an address like 203.0.113.7 or 203.0.113.0/24")
+	if !strings.Contains(s, "/") {
+		ip, err := netip.ParseAddr(s)
+		if err != nil || ip.Zone() != "" {
+			return "", bad
+		}
+		if ip.IsLoopback() {
+			return "", errors.New(s + " is this server itself")
+		}
+		return ip.String(), nil
+	}
+	p, err := netip.ParsePrefix(s)
+	if err != nil {
+		return "", bad
+	}
+	if p.Bits() < 8 {
+		return "", errors.New(s + " would block a large part of the internet")
+	}
+	if p.Overlaps(netip.MustParsePrefix("127.0.0.0/8")) || p.Contains(netip.MustParseAddr("::1")) {
+		return "", errors.New(s + " is this server itself")
+	}
+	return p.Masked().String(), nil
 }

@@ -1,4 +1,4 @@
-package panel
+package web
 
 import (
 	"net"
@@ -8,52 +8,71 @@ import (
 	"time"
 )
 
+// AddressMatches returns true if ip is inside cidr, where cidr may be a bare
+// IP ("203.0.113.4"), a CIDR ("203.0.113.0/24"), or an IPv6 form. Bare IPs
+// are matched as /32 (or /128 for v6).
+func AddressMatches(ip, cidr string) bool {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return false
+	}
+	if !strings.Contains(cidr, "/") {
+		other := net.ParseIP(cidr)
+		return other != nil && other.Equal(parsed)
+	}
+	_, network, err := net.ParseCIDR(cidr)
+	if err != nil {
+		return false
+	}
+	return network.Contains(parsed)
+}
+
 const (
-	loginTries  = 10
+	LoginTries  = 10
 	loginWindow = 15 * time.Minute
 	loginMany   = 200 // tries of all addresses together, then each takes a second
 )
 
-type loginLimiter struct {
+type LoginLimiter struct {
 	mu   sync.Mutex
-	seen map[string]loginCount
-	all  loginCount
+	Seen map[string]LoginCount
+	all  LoginCount
 }
 
-type loginCount struct {
-	n     int
+type LoginCount struct {
+	N     int
 	told  bool // its first refusal is in the activity log
-	since time.Time
+	Since time.Time
 }
 
-var logins = &loginLimiter{seen: map[string]loginCount{}}
+var Logins = &LoginLimiter{Seen: map[string]LoginCount{}}
 
 // try counts one attempt and returns how long the address has to wait. Attempts
 // are counted before the password check, so parallel ones count too.
-func (l *loginLimiter) try(ip string, now time.Time) time.Duration {
+func (l *LoginLimiter) Try(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.seen) > 5000 {
-		for k, c := range l.seen {
-			if now.Sub(c.since) >= loginWindow {
-				delete(l.seen, k)
+	if len(l.Seen) > 5000 {
+		for k, c := range l.Seen {
+			if now.Sub(c.Since) >= loginWindow {
+				delete(l.Seen, k)
 			}
 		}
 	}
 	key := loginKey(ip)
-	c, ok := l.seen[key]
-	if !ok || now.Sub(c.since) >= loginWindow {
-		c = loginCount{since: now}
+	c, ok := l.Seen[key]
+	if !ok || now.Sub(c.Since) >= loginWindow {
+		c = LoginCount{Since: now}
 	}
-	if c.n >= loginTries {
-		return loginWindow - now.Sub(c.since)
+	if c.N >= LoginTries {
+		return loginWindow - now.Sub(c.Since)
 	}
-	c.n++
-	l.seen[key] = c
-	if now.Sub(l.all.since) >= loginWindow {
-		l.all = loginCount{since: now}
+	c.N++
+	l.Seen[key] = c
+	if now.Sub(l.all.Since) >= loginWindow {
+		l.all = LoginCount{Since: now}
 	}
-	l.all.n++
+	l.all.N++
 	return 0
 }
 
@@ -62,7 +81,7 @@ var checking = make(chan struct{}, 2)
 
 // turn waits until a password may be checked. Many tries from many addresses
 // are slowed down together, but nobody is locked out by them.
-func (l *loginLimiter) turn(patience time.Duration) (done func(), ok bool) {
+func (l *LoginLimiter) Turn(patience time.Duration) (done func(), ok bool) {
 	timer := time.NewTimer(patience)
 	defer timer.Stop()
 	select {
@@ -71,7 +90,7 @@ func (l *loginLimiter) turn(patience time.Duration) (done func(), ok bool) {
 		return nil, false
 	}
 	l.mu.Lock()
-	many := l.all.n > loginMany && time.Since(l.all.since) < loginWindow
+	many := l.all.N > loginMany && time.Since(l.all.Since) < loginWindow
 	l.mu.Unlock()
 	free := func() { <-checking }
 	if many {
@@ -82,22 +101,22 @@ func (l *loginLimiter) turn(patience time.Duration) (done func(), ok bool) {
 
 // firstRefusal is true once for each address that has to wait. One line for every
 // try would push everything else out of the activity log.
-func (l *loginLimiter) firstRefusal(ip string) bool {
+func (l *LoginLimiter) FirstRefusal(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	key := loginKey(ip)
-	c := l.seen[key]
+	c := l.Seen[key]
 	if c.told {
 		return false
 	}
 	c.told = true
-	l.seen[key] = c
+	l.Seen[key] = c
 	return true
 }
 
-func (l *loginLimiter) succeeded(ip string) {
+func (l *LoginLimiter) Succeeded(ip string) {
 	l.mu.Lock()
-	delete(l.seen, loginKey(ip))
+	delete(l.Seen, loginKey(ip))
 	l.mu.Unlock()
 }
 
@@ -110,9 +129,9 @@ func loginKey(ip string) string {
 	return p.Mask(net.CIDRMask(64, 128)).String()
 }
 
-// fromProxy reports whether the request came through Nginx on this server. Only
+// FromProxy reports whether the request came through Nginx on this server. Only
 // then are the forwarding headers to be believed: everybody can send them.
-func fromProxy(r *http.Request) bool {
+func FromProxy(r *http.Request) bool {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
@@ -121,21 +140,21 @@ func fromProxy(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func isHTTPS(r *http.Request) bool {
+func IsHTTPS(r *http.Request) bool {
 	// Nginx always speaks HTTPS with the panel and says what the visitor uses.
-	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" && fromProxy(r) {
+	if proto := r.Header.Get("X-Forwarded-Proto"); proto != "" && FromProxy(r) {
 		return strings.EqualFold(proto, "https")
 	}
 	return r.TLS != nil
 }
 
-// clientIP returns the visitor's address: what Nginx saw when the request came
+// ClientIP returns the visitor's address: what Nginx saw when the request came
 // through it, otherwise the connection's own address.
-func clientIP(r *http.Request) string {
-	if fromProxy(r) {
+func ClientIP(r *http.Request) string {
+	if FromProxy(r) {
 		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); net.ParseIP(ip) != nil {
 			// Cloudflare names the visitor. Only its own servers are believed.
-			if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); net.ParseIP(v) != nil && isCloudflare(ip) {
+			if v := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); net.ParseIP(v) != nil && IsCloudflare(ip) {
 				return v
 			}
 			return ip
@@ -153,17 +172,17 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// cloudflareRanges is the list on https://www.cloudflare.com/ips/.
-var cloudflareRanges = strings.Fields(`
+// CloudflareRanges is the list on https://www.cloudflare.com/ips/.
+var CloudflareRanges = strings.Fields(`
 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18
 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17
 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22
 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32
 2a06:98c0::/29 2c0f:f248::/32`)
 
-func isCloudflare(ip string) bool {
-	for _, r := range cloudflareRanges {
-		if ipMatchesEntry(ip, r) {
+func IsCloudflare(ip string) bool {
+	for _, r := range CloudflareRanges {
+		if AddressMatches(ip, r) {
 			return true
 		}
 	}

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) wordpress(w http.ResponseWriter, r *http.Request) {
@@ -36,7 +38,7 @@ func (a *App) wordpress(w http.ResponseWriter, r *http.Request) {
 func (a *App) listWordPress() []WordPressInfo {
 	installs := []WordPressInfo{}
 	a.walkApps("wp-config.php", func(domain, root string) {
-		if !fileExists(filepath.Join(root, "wp-load.php")) && !fileExists(filepath.Join(root, "wp-settings.php")) {
+		if !system.FileExists(filepath.Join(root, "wp-load.php")) && !system.FileExists(filepath.Join(root, "wp-settings.php")) {
 			return // a stray copy, not an install
 		}
 		installs = append(installs, WordPressInfo{
@@ -324,7 +326,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 	if !a.canMutateWebPath(p.Root) {
 		return fail("WordPress was not installed", errors.New("the website folder is outside the web root"))
 	}
-	if pathTaken(filepath.Join(p.Root, "wp-config.php")) {
+	if system.PathTaken(filepath.Join(p.Root, "wp-config.php")) {
 		return fail("WordPress was not installed", errors.New("this website already has WordPress"))
 	}
 	// WP-CLI runs as the website's user, so the folder has to be the website's.

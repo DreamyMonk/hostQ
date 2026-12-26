@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The file rights of a locked website. Everything is done on open files, never by
@@ -260,7 +262,7 @@ done`, "sh", wp, config)
 	cmd.Dir = "/"
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uint32(run.UID), Gid: uint32(run.GID)}}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return commandError(out, err)
+		return system.CommandError(out, err)
 	}
 	return nil
 }

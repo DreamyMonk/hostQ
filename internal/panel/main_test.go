@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func readRepoFile(t *testing.T, parts ...string) string {
@@ -68,14 +70,14 @@ func TestPanelIncludesCoreHostingModules(t *testing.T) {
 func TestShortName(t *testing.T) {
 	dir := t.TempDir()
 	program, link := filepath.Join(dir, "hostq-panel"), filepath.Join(dir, "hostq")
-	if err := shortName(program, link); err != nil || fileExists(link) {
+	if err := shortName(program, link); err != nil || system.FileExists(link) {
 		t.Error("a name for nothing", err)
 	}
 	put(t, program, "x")
 	if err := os.Symlink(program, filepath.Join(dir, "try")); err != nil {
 		t.Skip("no links here")
 	}
-	if err := shortName(program, link); err != nil || !fileExists(link) {
+	if err := shortName(program, link); err != nil || !system.FileExists(link) {
 		t.Error("no short name", err)
 	}
 	_ = os.Remove(link)

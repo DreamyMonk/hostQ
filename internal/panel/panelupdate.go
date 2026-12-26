@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/scripts"
 )
 
@@ -174,7 +175,7 @@ func (s UpdateState) FinishedAt() time.Time { return time.Unix(s.Finished, 0) }
 
 // checksForUpdates reports whether an administrator asked hostQ to look for
 // releases by itself. Without that, it asks GitHub only when the button is pressed.
-func (a *App) checksForUpdates() bool { return fileExists(a.checkUpdatesPath()) }
+func (a *App) checksForUpdates() bool { return system.FileExists(a.checkUpdatesPath()) }
 
 func (a *App) checkUpdatesPath() string { return filepath.Join(a.cfg.DataDir, "check-updates") }
 
@@ -185,7 +186,7 @@ func (a *App) setChecksForUpdates(on bool) error {
 		}
 		return nil
 	}
-	return writeFileAtomic(a.checkUpdatesPath(), []byte("on\n"), 0600)
+	return system.WriteFileAtomic(a.checkUpdatesPath(), []byte("on\n"), 0600)
 }
 
 func (a *App) updateDir() string { return filepath.Join(a.cfg.DataDir, "update") }
@@ -214,12 +215,12 @@ func (a *App) writeUpdateState(s UpdateState) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(filepath.Join(a.updateDir(), "state.json"), data, 0600)
+	return system.WriteFileAtomic(filepath.Join(a.updateDir(), "state.json"), data, 0600)
 }
 
 func (a *App) updateLog() string {
 	data, _ := os.ReadFile(filepath.Join(a.updateDir(), "update.log"))
-	return tail(string(data), 12000)
+	return system.Tail(string(data), 12000)
 }
 
 // activeWork counts the actions that are being carried out right now.
@@ -276,7 +277,7 @@ func (a *App) startPanelUpdate(tag string) error {
 
 func (a *App) launchUpdate(tag string) error {
 	script := filepath.Join(a.updateDir(), "run.sh")
-	if err := writeFileAtomic(script, []byte(updateScript), 0700); err != nil {
+	if err := system.WriteFileAtomic(script, []byte(updateScript), 0700); err != nil {
 		return err
 	}
 	logPath := filepath.Join(a.updateDir(), "update.log")
@@ -293,7 +294,7 @@ func (a *App) launchUpdate(tag string) error {
 	args = append(args, "/bin/bash", script, "--yes", tag)
 	out, err := exec.Command("systemd-run", args...).CombinedOutput()
 	if err != nil {
-		return errors.New(strings.TrimSpace(tail(string(out), 300) + " " + err.Error()))
+		return errors.New(strings.TrimSpace(system.Tail(string(out), 300) + " " + err.Error()))
 	}
 	return nil
 }
@@ -393,5 +394,5 @@ func (a *App) panelUpdates(w http.ResponseWriter, r *http.Request) {
 // patches. That is the system's setting. hostQ does not change it.
 func osUpdatesItself() bool {
 	out, err := exec.Command("apt-config", "dump", "APT::Periodic::Unattended-Upgrade").Output()
-	return err == nil && strings.Contains(string(out), `"1"`) && fileExists("/usr/bin/unattended-upgrade")
+	return err == nil && strings.Contains(string(out), `"1"`) && system.FileExists("/usr/bin/unattended-upgrade")
 }

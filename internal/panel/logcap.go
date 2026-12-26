@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The system rotates the logs of Nginx, Apache and PHP once a day, whatever
@@ -69,11 +71,11 @@ func (a *App) capLogs() {
 		return
 	}
 	conf := filepath.Join(a.cfg.DataDir, "logrotate.conf")
-	err := writeFileAtomic(conf, []byte(logCapConf), 0600)
+	err := system.WriteFileAtomic(conf, []byte(logCapConf), 0600)
 	if err == nil {
 		var out []byte
 		if out, err = exec.Command("logrotate", "-s", filepath.Join(a.cfg.DataDir, "logrotate.state"), conf).CombinedOutput(); err != nil {
-			err = commandError(out, err)
+			err = system.CommandError(out, err)
 		}
 	}
 	if err != nil {

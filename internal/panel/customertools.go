@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // The website tools of a customer: files, databases, WordPress, PHP and
@@ -271,7 +273,7 @@ func (a *App) customerUpload(w http.ResponseWriter, r *http.Request, site Site, 
 		w.Header().Set(resultHeader, "failed")
 		http.Redirect(w, r, "/files?path="+url.QueryEscape(webPath(path))+"&output="+queryEscape("Failed: "+err.Error()), http.StatusSeeOther)
 	}
-	if err := a.roomFor(site.Domain, maxInt64(r.ContentLength, 0)); err != nil {
+	if err := a.roomFor(site.Domain, system.Max(r.ContentLength, 0)); err != nil {
 		back(err)
 		return
 	}
@@ -291,13 +293,6 @@ func (a *App) customerUpload(w http.ResponseWriter, r *http.Request, site Site, 
 	a.fileUpload(w, r)
 }
 
-func maxInt64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
 // ---- New websites ------------------------------------------------------------
 
 // checkCustomerName refuses names that would let a customer stand in for another
@@ -312,7 +307,7 @@ func (a *App) checkCustomerName(c Customer, domain string) error {
 		}
 	}
 	left := errors.New("files, a backup or a database of an earlier website with this name are still here. Ask your hosting provider")
-	if pathTaken(siteFolder(a.cfg.WebRoot, domain)) || len(a.listBackups(domain)) > 0 {
+	if system.PathTaken(siteFolder(a.cfg.WebRoot, domain)) || len(a.listBackups(domain)) > 0 {
 		return left
 	}
 	names, err := databaseNames()

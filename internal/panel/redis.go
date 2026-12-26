@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) redis(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +45,7 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 		if !isAptInstalled("redis-server") {
 			out, err := aptInstall("redis-server")
 			if err != nil {
-				output = "auto-install failed: " + tail(string(out), 200)
+				output = "auto-install failed: " + system.Tail(string(out), 200)
 				a.audit("redis.install", "failure", "")
 				break
 			}

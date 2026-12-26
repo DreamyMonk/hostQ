@@ -7,12 +7,15 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/nginxrules"
+	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // Web server settings of one website that are safe in anybody's hands. Free
@@ -63,7 +66,7 @@ func (a *App) ownRulesPath(domain string) string {
 }
 
 func (a *App) saveWebRules(domain string, r WebRules) error {
-	built, err := buildNginxRules(r.Rules)
+	built, err := nginxrules.Build(r.Rules)
 	if err == nil {
 		err = a.noSiteAt(domain + ".web")
 	}
@@ -75,7 +78,7 @@ func (a *App) saveWebRules(domain string, r WebRules) error {
 	}
 	if built == "" {
 		_ = os.Remove(a.ownRulesPath(domain))
-	} else if err := writeFileAtomic(a.ownRulesPath(domain), []byte("# Written by hostQ. Change it on the Web server page.\n"+built), 0600); err != nil {
+	} else if err := system.WriteFileAtomic(a.ownRulesPath(domain), []byte("# Written by hostQ. Change it on the Web server page.\n"+built), 0600); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(r, "", "  ")
@@ -88,7 +91,7 @@ func (a *App) saveWebRules(domain string, r WebRules) error {
 		}
 		return nil
 	}
-	return writeFileAtomic(a.webRulesPath(domain), data, 0600)
+	return system.WriteFileAtomic(a.webRulesPath(domain), data, 0600)
 }
 
 // recheckRules runs once at the start. Rules that an older release accepted and
@@ -96,13 +99,13 @@ func (a *App) saveWebRules(domain string, r WebRules) error {
 func (a *App) recheckRules() {
 	for _, m := range a.listSiteMeta() {
 		path := a.ownRulesPath(m.Domain)
-		if !fileExists(path) {
+		if !system.FileExists(path) {
 			continue
 		}
 		text := a.loadWebRules(m.Domain).Rules
-		if _, err := buildNginxRules(text); err == nil {
+		if _, err := nginxrules.Build(text); err == nil {
 			continue
-		} else if e := writeFileAtomic(path, []byte("# Switched off by hostQ: "+strings.ReplaceAll(err.Error(), "\n", " ")+"\n"), 0600); e == nil {
+		} else if e := system.WriteFileAtomic(path, []byte("# Switched off by hostQ: "+strings.ReplaceAll(err.Error(), "\n", " ")+"\n"), 0600); e == nil {
 			a.audit("site.rules", "failure", m.Domain+": the Nginx rules are no longer allowed and were switched off: "+err.Error())
 			if e = testAndReloadNginx(); e != nil {
 				log.Printf("rules of %s: %v", m.Domain, e)
@@ -127,32 +130,6 @@ func checkRedirect(from, to string) error {
 	return nil
 }
 
-// blockedAddress checks an address or a range of visitors.
-func blockedAddress(s string) (string, error) {
-	bad := errors.New(s + " is not an address like 203.0.113.7 or 203.0.113.0/24")
-	if !strings.Contains(s, "/") {
-		ip, err := netip.ParseAddr(s)
-		if err != nil || ip.Zone() != "" {
-			return "", bad
-		}
-		if ip.IsLoopback() {
-			return "", errors.New(s + " is this server itself")
-		}
-		return ip.String(), nil
-	}
-	p, err := netip.ParsePrefix(s)
-	if err != nil {
-		return "", bad
-	}
-	if p.Bits() < 8 {
-		return "", errors.New(s + " would block a large part of the internet")
-	}
-	if p.Overlaps(netip.MustParsePrefix("127.0.0.0/8")) || p.Contains(netip.MustParseAddr("::1")) {
-		return "", errors.New(s + " is this server itself")
-	}
-	return p.Masked().String(), nil
-}
-
 func (r WebRules) headerLines(ssl bool) []string {
 	lines := []string{}
 	if r.Headers {
@@ -169,7 +146,7 @@ func (r WebRules) headerLines(ssl bool) []string {
 func (r WebRules) nginx(ssl bool) string {
 	lines := []string{}
 	for _, ip := range r.Blocked {
-		if ip, err := blockedAddress(ip); err == nil {
+		if ip, err := nginxrules.BlockedAddress(ip); err == nil {
 			lines = append(lines, "deny "+ip+";")
 		}
 	}
@@ -320,7 +297,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 		if rules.Filter = action == "web-filter-on"; !rules.Filter {
 			return "The attack filter is off.", nil
 		}
-		if !fileExists(filterPath) {
+		if !system.FileExists(filterPath) {
 			return "", errors.New("the web server of this server does not support the attack filter")
 		}
 		return "The attack filter is on.", nil
@@ -351,7 +328,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 		return "The redirect of " + from + " was removed.", nil
 	case "web-rules":
 		text := strings.TrimSpace(strings.ReplaceAll(r.FormValue("rules"), "\r\n", "\n"))
-		if _, err := buildNginxRules(text); err != nil {
+		if _, err := nginxrules.Build(text); err != nil {
 			return "", err
 		}
 		rules.Rules = text
@@ -359,7 +336,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 	case "web-save":
 		blocked := []string{}
 		for _, line := range strings.Fields(strings.ReplaceAll(r.FormValue("blocked"), ",", " ")) {
-			ip, err := blockedAddress(line)
+			ip, err := nginxrules.BlockedAddress(line)
 			if err != nil {
 				return "", err
 			}
@@ -387,7 +364,7 @@ func (a *App) webTab(r *http.Request, site Site, data map[string]any) {
 	if c, ok := customerOf(r); ok {
 		data["MaySwitch"] = c.Apache
 	}
-	if ip := net.ParseIP(clientIP(r)); ip != nil && !ip.IsLoopback() {
+	if ip := net.ParseIP(web.ClientIP(r)); ip != nil && !ip.IsLoopback() {
 		data["YourIP"] = ip.String()
 	}
 }

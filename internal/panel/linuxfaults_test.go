@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Faults that a review of the commands for Ubuntu found.
@@ -107,11 +109,11 @@ func TestDeleteNeedsTheName(t *testing.T) {
 		return w.Header().Get("Location")
 	}
 	for _, wrong := range []string{"", "one", "two.com", "www.one.com"} {
-		if to := remove(wrong); !pathTaken(home) || !strings.Contains(to, "Failed") {
+		if to := remove(wrong); !system.PathTaken(home) || !strings.Contains(to, "Failed") {
 			t.Fatalf("typing %q: %s", wrong, to)
 		}
 	}
-	if remove("One.com "); pathTaken(home) {
+	if remove("One.com "); system.PathTaken(home) {
 		t.Error("the right name does not delete the website")
 	}
 }
@@ -245,7 +247,7 @@ func TestWordPressInAFolder(t *testing.T) {
 		a.wordpress(httptest.NewRecorder(), r)
 	}
 	for _, wrong := range []string{"", "one", "two.com"} {
-		if remove(wrong); !pathTaken(filepath.Join(root, "blog", "wp-config.php")) {
+		if remove(wrong); !system.PathTaken(filepath.Join(root, "blog", "wp-config.php")) {
 			t.Fatalf("deleted after typing %q", wrong)
 		}
 	}

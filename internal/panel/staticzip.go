@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // Nginx compresses a style sheet or script again for every visitor. Here it does
@@ -36,18 +38,18 @@ map $fastcgi_script_name:$hostq_zip $hostq_zipped { default Off; "/index.php:On"
 // their settings are written.
 func ensureStaticZip() {
 	old, err := os.ReadFile(staticZipPath)
-	if err == nil && string(old) == staticZipConf || !fileExists("/etc/nginx/conf.d") {
+	if err == nil && string(old) == staticZipConf || !system.FileExists("/etc/nginx/conf.d") {
 		return
 	}
 	had := err == nil
 	err = os.MkdirAll("/var/cache/nginx", 0755)
 	if err == nil {
-		err = writeFileAtomic(staticZipPath, []byte(staticZipConf), 0644)
+		err = system.WriteFileAtomic(staticZipPath, []byte(staticZipConf), 0644)
 	}
 	if err == nil {
 		if err = testAndReloadNginx(); err != nil {
 			if had {
-				_ = writeFileAtomic(staticZipPath, old, 0644)
+				_ = system.WriteFileAtomic(staticZipPath, old, 0644)
 			} else {
 				_ = os.Remove(staticZipPath)
 			}
@@ -115,7 +117,7 @@ func staticZipServer(domain, root, guard string) string {
 
 // withStaticZip replaces the plain rule in the rules of a website.
 func withStaticZip(rules, domain string) (string, bool) {
-	if !fileExists(staticZipPath) || !strings.Contains(rules, staticZipLocation) {
+	if !system.FileExists(staticZipPath) || !strings.Contains(rules, staticZipLocation) {
 		return rules, false
 	}
 	return strings.Replace(rules, staticZipLocation, staticZipRules(domain), 1), true

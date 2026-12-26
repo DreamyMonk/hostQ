@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/certs"
 )
 
 // More pages that customers with website tools share with the administrator:
@@ -153,7 +155,7 @@ func (a *App) mayExtendCert(site Site) error {
 	if len(missing) == 0 {
 		return errors.New("HTTPS is already on")
 	}
-	reach := certHostnames(site.Domain, missing, net.LookupHost)
+	reach := certs.Hostnames(site.Domain, missing, net.LookupHost)
 	for _, n := range missing {
 		if hasString(reach, n) {
 			return nil

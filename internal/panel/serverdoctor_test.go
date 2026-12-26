@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // sickServer is a server whose services have the states in units.
@@ -325,14 +327,14 @@ func TestServerDoctorFolders(t *testing.T) {
 			needFolders = append(needFolders, f)
 		}
 	}
-	if r := a.checkServer(repairNothing, false, time.Now()); !hasCheck(r, "Folders of the system are missing or closed") || fileExists(onServer("/var/log/nginx")) {
+	if r := a.checkServer(repairNothing, false, time.Now()); !hasCheck(r, "Folders of the system are missing or closed") || system.FileExists(onServer("/var/log/nginx")) {
 		t.Error("without permission it only says so")
 	}
 	a.checkServer(repairAll, false, time.Now())
-	if !fileExists(onServer("/var/log/nginx")) || did(calls, "chown root:adm "+onServer("/var/log/nginx")) != 1 || did(calls, "chmod 755 "+onServer("/var/log/nginx")) != 1 {
+	if !system.FileExists(onServer("/var/log/nginx")) || did(calls, "chown root:adm "+onServer("/var/log/nginx")) != 1 || did(calls, "chmod 755 "+onServer("/var/log/nginx")) != 1 {
 		t.Errorf("%v", *calls)
 	}
-	if fileExists(onServer("/run/php")) {
+	if system.FileExists(onServer("/run/php")) {
 		t.Error("a folder for PHP although there is none")
 	}
 }
@@ -381,7 +383,7 @@ func TestNginxStartsAgain(t *testing.T) {
 	mine := filepath.Join(filepath.Dir(path), "mine.conf")
 	put(t, mine, "[Service]\nLimitNOFILE=9\n")
 	a.checkIfOn(time.Now())
-	if fileExists(path) {
+	if system.FileExists(path) {
 		t.Error("written although there is no Nginx")
 	}
 	put(t, onServer("/etc/nginx/nginx.conf"), "")
@@ -394,11 +396,11 @@ func TestNginxStartsAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		a.checkIfOn(time.Now())
-		if n := did(calls, "systemctl daemon-reload"); fileExists(path) != c.there || n != c.reloads {
-			t.Errorf("%s: there %v, %d reloads", c.mode, fileExists(path), n)
+		if n := did(calls, "systemctl daemon-reload"); system.FileExists(path) != c.there || n != c.reloads {
+			t.Errorf("%s: there %v, %d reloads", c.mode, system.FileExists(path), n)
 		}
 	}
-	if !fileExists(mine) {
+	if !system.FileExists(mine) {
 		t.Error("somebody else's settings are gone")
 	}
 }

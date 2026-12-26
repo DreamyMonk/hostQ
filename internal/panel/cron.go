@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 var hostqCronFile = "/etc/cron.d/hostq-user-jobs"
@@ -132,7 +134,7 @@ func editCronJobs(change func([]CronJob) []CronJob) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return writeFileAtomic(hostqCronFile, []byte(renderCronJobs(change(parseCronJobs(string(data), "managed")))), cronMode)
+	return system.WriteFileAtomic(hostqCronFile, []byte(renderCronJobs(change(parseCronJobs(string(data), "managed")))), cronMode)
 }
 
 func (a *App) addCronJob(job CronJob) error {
@@ -166,7 +168,7 @@ func (a *App) deleteCronJob(id string) error {
 }
 
 func dropCronJobs(gone func(CronJob) bool) error {
-	if !fileExists(hostqCronFile) {
+	if !system.FileExists(hostqCronFile) {
 		return nil
 	}
 	return editCronJobs(func(jobs []CronJob) []CronJob {
