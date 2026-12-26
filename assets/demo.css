@@ -1,0 +1,9 @@
+.demo-bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:850;display:flex;align-items:center;gap:4px;max-width:calc(100vw - 24px);padding:6px 8px 6px 16px;border-radius:12px;background:#12263f;color:#dbe7f5;font-size:13px;box-shadow:0 6px 24px rgba(8,18,34,.35)}
+.demo-bar span{margin-right:10px}
+.demo-bar a{padding:6px 10px;border-radius:7px;color:#fff;text-decoration:none;white-space:nowrap}
+.demo-bar a:hover{background:rgba(255,255,255,.12)}
+.demo-bar a[aria-current]{background:#1c69c4}
+.has-demo .content,.has-demo .side-scroll{padding-bottom:84px}
+.has-demo .jobdock{bottom:76px}
+@media (max-width:760px){.demo-bar{left:12px;right:12px;transform:none;flex-wrap:wrap;padding:10px 12px}.demo-bar span{flex-basis:100%;margin:0 0 4px}.has-demo .content{padding-bottom:130px}}
+@media print{.demo-bar{display:none}}
