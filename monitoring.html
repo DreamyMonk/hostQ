@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — Monitoring</title>
 <link rel="stylesheet" href="assets/683de97554cfc993/panel.css">
-<script nonce="svUD2lpdExNsKz8GWzMCrnOL_UpY08EPfApj5TdJK54">
+<script nonce="wW9hsp_CQ-IBSfg4j_xz6i1TmGBofmdNrTDABcMNpTU">
 
 (function(d){
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
@@ -48,6 +48,7 @@
       <a href="security-setup.html" title="Security setup"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Security setup</span></a>
       <a href="security-updates.html" title="Security Updates"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Security Updates</span></a>
       <a href="firewall.html" title="Firewall"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Firewall</span></a>
+      <a href="attacks.html" title="Attacks"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Attacks</span></a>
       <a href="audit.html" title="Activity Log"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Activity Log</span></a>
     </nav>
     <div class="navgroup">hostQ</div>
@@ -57,7 +58,7 @@
       <a href="#" data-demo="1" title="Send a report"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Send a report</span></a>
     </nav>
     </div>
-    <div class="side-foot"><span>hostQ v0.24.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
+    <div class="side-foot"><span>hostQ v0.25.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">
@@ -127,7 +128,7 @@
 .viz details{margin-top:6px}.viz summary{cursor:pointer;color:var(--ink-muted);font-size:12px}
 .viz details div{max-height:220px;overflow:auto}
 </style>
-<script nonce="svUD2lpdExNsKz8GWzMCrnOL_UpY08EPfApj5TdJK54">
+<script nonce="wW9hsp_CQ-IBSfg4j_xz6i1TmGBofmdNrTDABcMNpTU">
 (function(){
   var root=document.getElementById('viz'), grid=document.getElementById('viz-grid'), state=document.getElementById('viz-state');
   var domain=root.dataset.domain, range='1h', last=null, req=0, NS='http://www.w3.org/2000/svg';
@@ -224,8 +225,8 @@
 </script>
 
 <div class="grid-2 srv">
-  <div class="pk-box"><div class="pk-box-h">Server details</div><div class="pk-box-b"><table class="kv"><tbody><tr><td>Hostname</td><td>web-1</td></tr><tr><td>Operating system</td><td>Debian GNU/Linux 13 (trixie)</td></tr><tr><td>Kernel</td><td>6.8.0-155-generic</td></tr><tr><td>Processor</td><td>DO-Regular, 1 core (amd64)</td></tr><tr><td>Memory</td><td>487.7 MB of 961.5 MB used</td></tr><tr><td>Swap</td><td>320.5 MB of 2.0 GB used</td></tr><tr><td>Disk</td><td>10.4 GB of 23.2 GB used</td></tr><tr><td>Load average</td><td>0.23 0.13 0.17</td></tr><tr><td>Running for</td><td>4h 58m</td></tr><tr><td>Server time</td><td>Dec 26, 2026 13:58 UTC</td></tr></tbody></table></div></div>
-  <div class="pk-box"><div class="pk-box-h">Software</div><div class="pk-box-b"><table class="kv"><tbody><tr><td>hostQ</td><td>v0.24.0</td></tr><tr><td>Nginx</td><td>1.26.3</td></tr><tr><td>PHP</td><td>8.2, 8.3, 8.4, 8.5</td></tr><tr><td>Database</td><td>MariaDB 12.3.4</td></tr><tr><td>Certbot</td><td>4.0.0</td></tr></tbody></table></div></div>
+  <div class="pk-box"><div class="pk-box-h">Server details</div><div class="pk-box-b"><table class="kv"><tbody><tr><td>Hostname</td><td>web-1</td></tr><tr><td>Operating system</td><td>Debian GNU/Linux 13 (trixie)</td></tr><tr><td>Kernel</td><td>6.8.0-155-generic</td></tr><tr><td>Processor</td><td>DO-Regular, 1 core (amd64)</td></tr><tr><td>Memory</td><td>488.0 MB of 961.5 MB used</td></tr><tr><td>Swap</td><td>535.3 MB of 2.0 GB used</td></tr><tr><td>Disk</td><td>10.7 GB of 23.2 GB used</td></tr><tr><td>Load average</td><td>0.66 0.48 0.31</td></tr><tr><td>Running for</td><td>7h 51m</td></tr><tr><td>Server time</td><td>Dec 26, 2026 16:50 UTC</td></tr></tbody></table></div></div>
+  <div class="pk-box"><div class="pk-box-h">Software</div><div class="pk-box-b"><table class="kv"><tbody><tr><td>hostQ</td><td>v0.25.0</td></tr><tr><td>Nginx</td><td>1.26.3</td></tr><tr><td>PHP</td><td>8.2, 8.3, 8.4, 8.5</td></tr><tr><td>Database</td><td>MariaDB 12.3.4</td></tr><tr><td>Certbot</td><td>4.0.0</td></tr></tbody></table></div></div>
 </div>
 <div class="card" style="padding:0">
   <table>
@@ -284,7 +285,7 @@
   <a data-cat="Websites" data-icon="globe" href="site-domain-harbour-bakery-example.html">harbour-bakery.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-mia-photos-example.html">mia-photos.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-oakandstone-example.html">oakandstone.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-staging-oakandstone-example.html">staging.oakandstone.example</a>
 </div>
 
-<script nonce="svUD2lpdExNsKz8GWzMCrnOL_UpY08EPfApj5TdJK54" src="assets/aa35337d5cef7e8e/panel.js"></script>
+<script nonce="wW9hsp_CQ-IBSfg4j_xz6i1TmGBofmdNrTDABcMNpTU" src="assets/aa35337d5cef7e8e/panel.js"></script>
 
 
 

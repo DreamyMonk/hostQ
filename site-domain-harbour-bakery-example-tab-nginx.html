@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — harbour-bakery.example</title>
 <link rel="stylesheet" href="assets/683de97554cfc993/panel.css">
-<script nonce="37YWcBSoH9HsxvHsEsH_mLLpuj8kAgaErJ2wvSoZaI8">
+<script nonce="ABR1xAUbe3pSry7dyej_rfYFWAyWR6tY3rb5bvw6qUk">
 
 (function(d){
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
@@ -47,7 +47,7 @@
       <a href="site-domain-harbour-bakery-example-tab-security.html" title="Malware scan"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Malware scan</span></a>
     </nav>
     </div>
-    <div class="side-foot"><span>hostQ v0.24.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
+    <div class="side-foot"><span>hostQ v0.25.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">
@@ -123,6 +123,24 @@
   <label class="pk-check"><input type="checkbox" name="hotlink" value="1" > <span><b>Protect images and videos</b><br><span class="muted">Other websites cannot show them in their pages and use up your traffic.</span></span></label>
   <div class="field" style="margin-top:14px"><label for="wr-ips">Blocked visitors</label><textarea class="input mono" id="wr-ips" name="blocked" rows="3" spellcheck="false" placeholder="203.0.113.7"></textarea><p class="muted" style="margin:6px 0 0">One address or range in each line.</p></div>
   <button class="btn primary" name="action" value="web-save"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save</button></div></form>
+<div class="card"><h3>Attack filter <span class="badge ok"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> on</span></h3>
+  <p>Refuses addresses that only attackers open, slows down visitors who open far too many pages, and blocks those who keep trying: for one hour, or for a day if they go on. It does not make the website slower.</p>
+  <p class="muted">It is a basic protection. It does not see what is sent in forms and does not replace updates of WordPress and plugins. Your own address and those of Google and Bing are never blocked.</p>
+  <form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="harbour-bakery.example">
+  <button class="btn" name="action" value="web-filter-off">Turn off</button></form>
+  
+  <hr class="sep"><p><b>Very many visitors at once</b> <span class="badge">watching</span></p>
+  <p class="muted">When the website can no longer keep up, new visitors see a check for about a second. Simple attack programs do not pass it. Stored pages stay open to everybody. It ends by itself after ten calm minutes.</p>
+  <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="harbour-bakery.example">
+  <button class="btn" name="action" value="web-wave-on" data-confirm="Check every new visitor of harbour-bakery.example for one hour?">Check visitors now</button></form>
+  <hr class="sep"><p><b>Blocked now</b></p>
+  <div style="overflow-x:auto"><table><thead><tr><th>Address</th><th>Why</th><th>Until</th><th></th></tr></thead><tbody>
+  <tr><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td>26 Dec, 17:46</td><td class="right-col"><form method="post" action="/site-tool"><input type="hidden" name="domain" value="harbour-bakery.example"><input type="hidden" name="addr" value="203.0.113.45/32"><button class="btn mini" name="action" value="web-unblock">Unblock</button></form></td></tr></tbody></table></div>
+  
+  <p><b>Refused last</b></p>
+  <div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Address</th><th>What it was</th><th>Request</th></tr></thead><tbody>
+  <tr><td>26 Dec, 16:46</td><td class="mono">198.51.100.61</td><td>Tried to read files of the server</td><td class="mono" style="overflow-wrap:anywhere">GET /?file=../../../wp-config.php</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">198.51.100.61</td><td>Tried to read files of the server</td><td class="mono" style="overflow-wrap:anywhere">GET /?file=../../../../etc/passwd</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.env</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /dump.sql</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /backup.sql</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.env</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /nginx.conf</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.git/HEAD</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.env.bak</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /db.sql</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /wp-config.php.bak</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /backup.sql</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.git/config</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.45</td><td>Looked for backups or passwords</td><td class="mono" style="overflow-wrap:anywhere">GET /.env</td></tr></tbody></table></div>
+  </div>
 <div class="card"><h3>If somebody breaks in</h3>
   <form method="post" action="/site-tool" data-busy="Working…" data-hint="Large websites take a minute."><input type="hidden" name="domain" value="harbour-bakery.example">
   <p><b>Lock code</b> <span class="badge">off</span><br>
@@ -221,6 +239,22 @@ server {
     limit_req zone=HOSTQ_LOGIN burst=9 nodelay;
     limit_req zone=HOSTQ_XMLRPC burst=30 nodelay;
     limit_req_status 429;
+    if ($hostq_blocked) { return 403; }
+    if ($hostq_probe) { return 403; }
+    access_log /var/log/nginx/hostq-filter.log hostq_filter if=$hostq_probe;
+    limit_req zone=HOSTQ_FLOOD burst=100 nodelay;
+    access_log /var/log/nginx/hostq-visits.log hostq_visit if=$hostq_page_visitor;
+    set $hostq_php unix:/run/php/hqs-50849211fee0-8.4.sock;
+    if ($hostq_unknown) { set $hostq_php hostq_nobody; }
+    error_page 502 = @hostq_check;
+    location @hostq_check {
+        default_type text/html;
+        add_header Cache-Control no-store always;
+        add_header Retry-After 30 always;
+        if ($hostq_unknown) { return 503 &#39;&lt;!doctype html&gt;&lt;html lang=en&gt;&lt;meta charset=utf-8&gt;&lt;meta name=viewport content=&#34;width=device-width&#34;&gt;&lt;meta name=robots content=noindex&gt;&lt;title&gt;One moment&lt;/title&gt;&lt;style&gt;body{font:17px/1.5 system-ui,sans-serif;margin:20vh auto;max-width:26em;padding:0 1.5em;text-align:center;color:#223;background:#fff}@media(prefers-color-scheme:dark){body{color:#dde;background:#141a22}}&lt;/style&gt;&lt;h1&gt;One moment&lt;/h1&gt;&lt;p id=m&gt;This website has very many visitors right now. Your page opens in a second.&lt;/p&gt;&lt;noscript&gt;&lt;p&gt;Please turn on JavaScript for this website.&lt;/p&gt;&lt;/noscript&gt;&lt;script&gt;document.cookie=&#34;hostq_visitor=$hostq_wave;path=/;max-age=7200;samesite=lax&#34;;if(document.cookie.indexOf(&#34;hostq_visitor=$hostq_wave&#34;)&lt;0)document.getElementById(&#34;m&#34;).textContent=&#34;Please allow cookies for this website, then load the page again.&#34;;else setTimeout(function(){location.reload()},700)&lt;/script&gt;&lt;/html&gt;&#39;; }
+        return 502;
+    }
+    limit_req zone=HOSTQ_API burst=20 nodelay;
     disable_symlinks if_not_owner from=/var/www/harbour-bakery.example;
     set $hostq_skip &#34;&#34;;
     if ($http_cookie !~ &#34;^(?:(?:_ga|_gid|_gat|_gcl_|_gac_|__utm|_fbp|_fbc|_clck|_clsk|_pk_|_hj|_uet|_ttp|_tt_|_pin_unauth|_scid|_ym_|__hs|hubspotutk|tk_ai|sbjs_|__cf|cf_clearance|_cfuvid|__stripe_|cookieyes|cookielawinfo|viewed_cookie_policy|cookie_notice_accepted|cmplz_|moove_gdpr|borlabs-cookie|OptanonConsent|OptanonAlertBoxClosed|CookieConsent|euconsent|wordpress_test_cookie)[^=;]*=[^;]*(?:; *|$))*$&#34;) { set $hostq_skip 1; }
@@ -241,7 +275,7 @@ server {
     location ~ \.php$ {
         disable_symlinks off;
         include snippets/fastcgi-php.conf;
-        fastcgi_pass unix:/run/php/hqs-50849211fee0-8.4.sock;
+        fastcgi_pass $hostq_php;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
         fastcgi_cache HOSTQ_FASTCGI;
@@ -384,7 +418,7 @@ server {
   <a data-cat="Websites" data-icon="globe" href="site-domain-harbour-bakery-example.html">harbour-bakery.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-mia-photos-example.html">mia-photos.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-oakandstone-example.html">oakandstone.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-staging-oakandstone-example.html">staging.oakandstone.example</a>
 </div>
 
-<script nonce="37YWcBSoH9HsxvHsEsH_mLLpuj8kAgaErJ2wvSoZaI8" src="assets/aa35337d5cef7e8e/panel.js"></script>
+<script nonce="ABR1xAUbe3pSry7dyej_rfYFWAyWR6tY3rb5bvw6qUk" src="assets/aa35337d5cef7e8e/panel.js"></script>
 
 
 

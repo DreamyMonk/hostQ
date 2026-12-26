@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — PHP</title>
 <link rel="stylesheet" href="assets/683de97554cfc993/panel.css">
-<script nonce="hGaS0N2kebgoc3A0b8y5yebuVK9CGAkbI9wGOxsyI7s">
+<script nonce="mC8bx2m8zUuSh-vB3-fN18e0wduMJnnKtEI3m402ucE">
 
 (function(d){
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
@@ -48,6 +48,7 @@
       <a href="security-setup.html" title="Security setup"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>Security setup</span></a>
       <a href="security-updates.html" title="Security Updates"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Security Updates</span></a>
       <a href="firewall.html" title="Firewall"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg><span>Firewall</span></a>
+      <a href="attacks.html" title="Attacks"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><span>Attacks</span></a>
       <a href="audit.html" title="Activity Log"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg><span>Activity Log</span></a>
     </nav>
     <div class="navgroup">hostQ</div>
@@ -57,7 +58,7 @@
       <a href="#" data-demo="1" title="Send a report"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Send a report</span></a>
     </nav>
     </div>
-    <div class="side-foot"><span>hostQ v0.24.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
+    <div class="side-foot"><span>hostQ v0.25.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">
@@ -112,10 +113,10 @@
     <tr><td><b class="mono">bcmath</b></td>
       <td><input type="radio" name="ext_bcmath" value="all" aria-label="bcmath for every website" checked></td>
       <td><input type="radio" name="ext_bcmath" value="choose" aria-label="Websites may choose bcmath"></td>
-      <td><input type="radio" name="ext_bcmath" value="off" aria-label="bcmath off"></td></tr><tr><td><b class="mono">bz2</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_bz2" value="all" aria-label="bz2 for every website"></td>
+      <td><input type="radio" name="ext_bcmath" value="off" aria-label="bcmath off"></td></tr><tr><td><b class="mono">bz2</b></td>
+      <td><input type="radio" name="ext_bz2" value="all" aria-label="bz2 for every website" checked></td>
       <td><input type="radio" name="ext_bz2" value="choose" aria-label="Websites may choose bz2"></td>
-      <td><input type="radio" name="ext_bz2" value="off" aria-label="bz2 off" checked></td></tr><tr><td><b class="mono">calendar</b></td>
+      <td><input type="radio" name="ext_bz2" value="off" aria-label="bz2 off"></td></tr><tr><td><b class="mono">calendar</b></td>
       <td><input type="radio" name="ext_calendar" value="all" aria-label="calendar for every website" checked></td>
       <td><input type="radio" name="ext_calendar" value="choose" aria-label="Websites may choose calendar"></td>
       <td><input type="radio" name="ext_calendar" value="off" aria-label="calendar off"></td></tr><tr><td><b class="mono">ctype</b></td>
@@ -145,34 +146,40 @@
       <td><input type="radio" name="ext_gd" value="off" aria-label="gd off"></td></tr><tr><td><b class="mono">gettext</b></td>
       <td><input type="radio" name="ext_gettext" value="all" aria-label="gettext for every website" checked></td>
       <td><input type="radio" name="ext_gettext" value="choose" aria-label="Websites may choose gettext"></td>
-      <td><input type="radio" name="ext_gettext" value="off" aria-label="gettext off"></td></tr><tr><td><b class="mono">gmp</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_gmp" value="all" aria-label="gmp for every website"></td>
+      <td><input type="radio" name="ext_gettext" value="off" aria-label="gettext off"></td></tr><tr><td><b class="mono">gmp</b></td>
+      <td><input type="radio" name="ext_gmp" value="all" aria-label="gmp for every website" checked></td>
       <td><input type="radio" name="ext_gmp" value="choose" aria-label="Websites may choose gmp"></td>
-      <td><input type="radio" name="ext_gmp" value="off" aria-label="gmp off" checked></td></tr><tr><td><b class="mono">iconv</b></td>
+      <td><input type="radio" name="ext_gmp" value="off" aria-label="gmp off"></td></tr><tr><td><b class="mono">iconv</b></td>
       <td><input type="radio" name="ext_iconv" value="all" aria-label="iconv for every website" checked></td>
       <td><input type="radio" name="ext_iconv" value="choose" aria-label="Websites may choose iconv"></td>
-      <td><input type="radio" name="ext_iconv" value="off" aria-label="iconv off"></td></tr><tr><td><b class="mono">imagick</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_imagick" value="all" aria-label="imagick for every website"></td>
+      <td><input type="radio" name="ext_iconv" value="off" aria-label="iconv off"></td></tr><tr><td><b class="mono">igbinary</b></td>
+      <td><input type="radio" name="ext_igbinary" value="all" aria-label="igbinary for every website" checked></td>
+      <td><input type="radio" name="ext_igbinary" value="choose" aria-label="Websites may choose igbinary"></td>
+      <td><input type="radio" name="ext_igbinary" value="off" aria-label="igbinary off"></td></tr><tr><td><b class="mono">imagick</b></td>
+      <td><input type="radio" name="ext_imagick" value="all" aria-label="imagick for every website" checked></td>
       <td><input type="radio" name="ext_imagick" value="choose" aria-label="Websites may choose imagick"></td>
-      <td><input type="radio" name="ext_imagick" value="off" aria-label="imagick off" checked></td></tr><tr><td><b class="mono">imap</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_imap" value="all" aria-label="imap for every website"></td>
+      <td><input type="radio" name="ext_imagick" value="off" aria-label="imagick off"></td></tr><tr><td><b class="mono">imap</b></td>
+      <td><input type="radio" name="ext_imap" value="all" aria-label="imap for every website" checked></td>
       <td><input type="radio" name="ext_imap" value="choose" aria-label="Websites may choose imap"></td>
-      <td><input type="radio" name="ext_imap" value="off" aria-label="imap off" checked></td></tr><tr><td><b class="mono">intl</b></td>
+      <td><input type="radio" name="ext_imap" value="off" aria-label="imap off"></td></tr><tr><td><b class="mono">intl</b></td>
       <td><input type="radio" name="ext_intl" value="all" aria-label="intl for every website" checked></td>
       <td><input type="radio" name="ext_intl" value="choose" aria-label="Websites may choose intl"></td>
-      <td><input type="radio" name="ext_intl" value="off" aria-label="intl off"></td></tr><tr><td><b class="mono">ldap</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_ldap" value="all" aria-label="ldap for every website"></td>
+      <td><input type="radio" name="ext_intl" value="off" aria-label="intl off"></td></tr><tr><td><b class="mono">ldap</b></td>
+      <td><input type="radio" name="ext_ldap" value="all" aria-label="ldap for every website" checked></td>
       <td><input type="radio" name="ext_ldap" value="choose" aria-label="Websites may choose ldap"></td>
-      <td><input type="radio" name="ext_ldap" value="off" aria-label="ldap off" checked></td></tr><tr><td><b class="mono">mbstring</b></td>
+      <td><input type="radio" name="ext_ldap" value="off" aria-label="ldap off"></td></tr><tr><td><b class="mono">mbstring</b></td>
       <td><input type="radio" name="ext_mbstring" value="all" aria-label="mbstring for every website" checked></td>
       <td><input type="radio" name="ext_mbstring" value="choose" aria-label="Websites may choose mbstring"></td>
-      <td><input type="radio" name="ext_mbstring" value="off" aria-label="mbstring off"></td></tr><tr><td><b class="mono">memcached</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_memcached" value="all" aria-label="memcached for every website"></td>
+      <td><input type="radio" name="ext_mbstring" value="off" aria-label="mbstring off"></td></tr><tr><td><b class="mono">memcached</b></td>
+      <td><input type="radio" name="ext_memcached" value="all" aria-label="memcached for every website" checked></td>
       <td><input type="radio" name="ext_memcached" value="choose" aria-label="Websites may choose memcached"></td>
-      <td><input type="radio" name="ext_memcached" value="off" aria-label="memcached off" checked></td></tr><tr><td><b class="mono">mongodb</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_mongodb" value="all" aria-label="mongodb for every website"></td>
+      <td><input type="radio" name="ext_memcached" value="off" aria-label="memcached off"></td></tr><tr><td><b class="mono">mongodb</b></td>
+      <td><input type="radio" name="ext_mongodb" value="all" aria-label="mongodb for every website" checked></td>
       <td><input type="radio" name="ext_mongodb" value="choose" aria-label="Websites may choose mongodb"></td>
-      <td><input type="radio" name="ext_mongodb" value="off" aria-label="mongodb off" checked></td></tr><tr><td><b class="mono">mysqli</b></td>
+      <td><input type="radio" name="ext_mongodb" value="off" aria-label="mongodb off"></td></tr><tr><td><b class="mono">msgpack</b></td>
+      <td><input type="radio" name="ext_msgpack" value="all" aria-label="msgpack for every website" checked></td>
+      <td><input type="radio" name="ext_msgpack" value="choose" aria-label="Websites may choose msgpack"></td>
+      <td><input type="radio" name="ext_msgpack" value="off" aria-label="msgpack off"></td></tr><tr><td><b class="mono">mysqli</b></td>
       <td><input type="radio" name="ext_mysqli" value="all" aria-label="mysqli for every website" checked></td>
       <td><input type="radio" name="ext_mysqli" value="choose" aria-label="Websites may choose mysqli"></td>
       <td><input type="radio" name="ext_mysqli" value="off" aria-label="mysqli off"></td></tr><tr><td><b class="mono">mysqlnd</b></td>
@@ -187,10 +194,16 @@
       <td><input type="radio" name="ext_pdo" value="off" aria-label="pdo off"></td></tr><tr><td><b class="mono">pdo_mysql</b></td>
       <td><input type="radio" name="ext_pdo_mysql" value="all" aria-label="pdo_mysql for every website" checked></td>
       <td><input type="radio" name="ext_pdo_mysql" value="choose" aria-label="Websites may choose pdo_mysql"></td>
-      <td><input type="radio" name="ext_pdo_mysql" value="off" aria-label="pdo_mysql off"></td></tr><tr><td><b class="mono">pgsql</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_pgsql" value="all" aria-label="pgsql for every website"></td>
+      <td><input type="radio" name="ext_pdo_mysql" value="off" aria-label="pdo_mysql off"></td></tr><tr><td><b class="mono">pdo_pgsql</b></td>
+      <td><input type="radio" name="ext_pdo_pgsql" value="all" aria-label="pdo_pgsql for every website" checked></td>
+      <td><input type="radio" name="ext_pdo_pgsql" value="choose" aria-label="Websites may choose pdo_pgsql"></td>
+      <td><input type="radio" name="ext_pdo_pgsql" value="off" aria-label="pdo_pgsql off"></td></tr><tr><td><b class="mono">pdo_sqlite</b></td>
+      <td><input type="radio" name="ext_pdo_sqlite" value="all" aria-label="pdo_sqlite for every website" checked></td>
+      <td><input type="radio" name="ext_pdo_sqlite" value="choose" aria-label="Websites may choose pdo_sqlite"></td>
+      <td><input type="radio" name="ext_pdo_sqlite" value="off" aria-label="pdo_sqlite off"></td></tr><tr><td><b class="mono">pgsql</b></td>
+      <td><input type="radio" name="ext_pgsql" value="all" aria-label="pgsql for every website" checked></td>
       <td><input type="radio" name="ext_pgsql" value="choose" aria-label="Websites may choose pgsql"></td>
-      <td><input type="radio" name="ext_pgsql" value="off" aria-label="pgsql off" checked></td></tr><tr><td><b class="mono">phar</b></td>
+      <td><input type="radio" name="ext_pgsql" value="off" aria-label="pgsql off"></td></tr><tr><td><b class="mono">phar</b></td>
       <td><input type="radio" name="ext_phar" value="all" aria-label="phar for every website" checked></td>
       <td><input type="radio" name="ext_phar" value="choose" aria-label="Websites may choose phar"></td>
       <td><input type="radio" name="ext_phar" value="off" aria-label="phar off"></td></tr><tr><td><b class="mono">posix</b></td>
@@ -199,25 +212,25 @@
       <td><input type="radio" name="ext_posix" value="off" aria-label="posix off"></td></tr><tr><td><b class="mono">readline</b></td>
       <td><input type="radio" name="ext_readline" value="all" aria-label="readline for every website" checked></td>
       <td><input type="radio" name="ext_readline" value="choose" aria-label="Websites may choose readline"></td>
-      <td><input type="radio" name="ext_readline" value="off" aria-label="readline off"></td></tr><tr><td><b class="mono">redis</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_redis" value="all" aria-label="redis for every website"></td>
+      <td><input type="radio" name="ext_readline" value="off" aria-label="readline off"></td></tr><tr><td><b class="mono">redis</b></td>
+      <td><input type="radio" name="ext_redis" value="all" aria-label="redis for every website" checked></td>
       <td><input type="radio" name="ext_redis" value="choose" aria-label="Websites may choose redis"></td>
-      <td><input type="radio" name="ext_redis" value="off" aria-label="redis off" checked></td></tr><tr><td><b class="mono">shmop</b></td>
+      <td><input type="radio" name="ext_redis" value="off" aria-label="redis off"></td></tr><tr><td><b class="mono">shmop</b></td>
       <td><input type="radio" name="ext_shmop" value="all" aria-label="shmop for every website" checked></td>
       <td><input type="radio" name="ext_shmop" value="choose" aria-label="Websites may choose shmop"></td>
       <td><input type="radio" name="ext_shmop" value="off" aria-label="shmop off"></td></tr><tr><td><b class="mono">simplexml</b></td>
       <td><input type="radio" name="ext_simplexml" value="all" aria-label="simplexml for every website" checked></td>
       <td><input type="radio" name="ext_simplexml" value="choose" aria-label="Websites may choose simplexml"></td>
-      <td><input type="radio" name="ext_simplexml" value="off" aria-label="simplexml off"></td></tr><tr><td><b class="mono">soap</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_soap" value="all" aria-label="soap for every website"></td>
+      <td><input type="radio" name="ext_simplexml" value="off" aria-label="simplexml off"></td></tr><tr><td><b class="mono">soap</b></td>
+      <td><input type="radio" name="ext_soap" value="all" aria-label="soap for every website" checked></td>
       <td><input type="radio" name="ext_soap" value="choose" aria-label="Websites may choose soap"></td>
-      <td><input type="radio" name="ext_soap" value="off" aria-label="soap off" checked></td></tr><tr><td><b class="mono">sockets</b></td>
+      <td><input type="radio" name="ext_soap" value="off" aria-label="soap off"></td></tr><tr><td><b class="mono">sockets</b></td>
       <td><input type="radio" name="ext_sockets" value="all" aria-label="sockets for every website" checked></td>
       <td><input type="radio" name="ext_sockets" value="choose" aria-label="Websites may choose sockets"></td>
-      <td><input type="radio" name="ext_sockets" value="off" aria-label="sockets off"></td></tr><tr><td><b class="mono">sqlite3</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_sqlite3" value="all" aria-label="sqlite3 for every website"></td>
+      <td><input type="radio" name="ext_sockets" value="off" aria-label="sockets off"></td></tr><tr><td><b class="mono">sqlite3</b></td>
+      <td><input type="radio" name="ext_sqlite3" value="all" aria-label="sqlite3 for every website" checked></td>
       <td><input type="radio" name="ext_sqlite3" value="choose" aria-label="Websites may choose sqlite3"></td>
-      <td><input type="radio" name="ext_sqlite3" value="off" aria-label="sqlite3 off" checked></td></tr><tr><td><b class="mono">sysvmsg</b></td>
+      <td><input type="radio" name="ext_sqlite3" value="off" aria-label="sqlite3 off"></td></tr><tr><td><b class="mono">sysvmsg</b></td>
       <td><input type="radio" name="ext_sysvmsg" value="all" aria-label="sysvmsg for every website" checked></td>
       <td><input type="radio" name="ext_sysvmsg" value="choose" aria-label="Websites may choose sysvmsg"></td>
       <td><input type="radio" name="ext_sysvmsg" value="off" aria-label="sysvmsg off"></td></tr><tr><td><b class="mono">sysvsem</b></td>
@@ -226,16 +239,16 @@
       <td><input type="radio" name="ext_sysvsem" value="off" aria-label="sysvsem off"></td></tr><tr><td><b class="mono">sysvshm</b></td>
       <td><input type="radio" name="ext_sysvshm" value="all" aria-label="sysvshm for every website" checked></td>
       <td><input type="radio" name="ext_sysvshm" value="choose" aria-label="Websites may choose sysvshm"></td>
-      <td><input type="radio" name="ext_sysvshm" value="off" aria-label="sysvshm off"></td></tr><tr><td><b class="mono">tidy</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_tidy" value="all" aria-label="tidy for every website"></td>
+      <td><input type="radio" name="ext_sysvshm" value="off" aria-label="sysvshm off"></td></tr><tr><td><b class="mono">tidy</b></td>
+      <td><input type="radio" name="ext_tidy" value="all" aria-label="tidy for every website" checked></td>
       <td><input type="radio" name="ext_tidy" value="choose" aria-label="Websites may choose tidy"></td>
-      <td><input type="radio" name="ext_tidy" value="off" aria-label="tidy off" checked></td></tr><tr><td><b class="mono">tokenizer</b></td>
+      <td><input type="radio" name="ext_tidy" value="off" aria-label="tidy off"></td></tr><tr><td><b class="mono">tokenizer</b></td>
       <td><input type="radio" name="ext_tokenizer" value="all" aria-label="tokenizer for every website" checked></td>
       <td><input type="radio" name="ext_tokenizer" value="choose" aria-label="Websites may choose tokenizer"></td>
-      <td><input type="radio" name="ext_tokenizer" value="off" aria-label="tokenizer off"></td></tr><tr><td><b class="mono">xdebug</b> <span class="badge">not downloaded</span></td>
-      <td><input type="radio" name="ext_xdebug" value="all" aria-label="xdebug for every website"></td>
+      <td><input type="radio" name="ext_tokenizer" value="off" aria-label="tokenizer off"></td></tr><tr><td><b class="mono">xdebug</b></td>
+      <td><input type="radio" name="ext_xdebug" value="all" aria-label="xdebug for every website" checked></td>
       <td><span class="muted" title="This one can only be on or off for all websites">not possible</span></td>
-      <td><input type="radio" name="ext_xdebug" value="off" aria-label="xdebug off" checked></td></tr><tr><td><b class="mono">xml</b></td>
+      <td><input type="radio" name="ext_xdebug" value="off" aria-label="xdebug off"></td></tr><tr><td><b class="mono">xml</b></td>
       <td><input type="radio" name="ext_xml" value="all" aria-label="xml for every website" checked></td>
       <td><input type="radio" name="ext_xml" value="choose" aria-label="Websites may choose xml"></td>
       <td><input type="radio" name="ext_xml" value="off" aria-label="xml off"></td></tr><tr><td><b class="mono">xmlreader</b></td>
@@ -326,7 +339,7 @@
   <a data-cat="Websites" data-icon="globe" href="site-domain-harbour-bakery-example.html">harbour-bakery.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-mia-photos-example.html">mia-photos.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-oakandstone-example.html">oakandstone.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-staging-oakandstone-example.html">staging.oakandstone.example</a>
 </div>
 
-<script nonce="hGaS0N2kebgoc3A0b8y5yebuVK9CGAkbI9wGOxsyI7s" src="assets/aa35337d5cef7e8e/panel.js"></script>
+<script nonce="mC8bx2m8zUuSh-vB3-fN18e0wduMJnnKtEI3m402ucE" src="assets/aa35337d5cef7e8e/panel.js"></script>
 
 
 

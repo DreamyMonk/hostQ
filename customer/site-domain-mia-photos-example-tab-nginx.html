@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — mia-photos.example</title>
 <link rel="stylesheet" href="../assets/683de97554cfc993/panel.css">
-<script nonce="fjcqwpYymgLhc9OC8VDr0jnf3lkJK4SpRGtbWp37TyI">
+<script nonce="-fdG-PLRe4REFZb5h47UyXaadS-GDmf4klwTAEb1AZg">
 
 (function(d){
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
@@ -70,7 +70,7 @@
         <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
         <details class="menu">
           <summary class="pk-user"><span class="av">a</span><span>anna</span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></summary>
-          <div class="menu-pop"><a href="account-site-mia-photos-example.html"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> Change password</a><hr><a href="../index.html"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out</a></div>
+          <div class="menu-pop"><a href="account-site-mia-photos-example.html"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg> Password &amp; login</a><hr><a href="../index.html"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg> Sign out</a></div>
         </details>
       </div>
     </header>
@@ -104,6 +104,22 @@
   <label class="pk-check"><input type="checkbox" name="hotlink" value="1" > <span><b>Protect images and videos</b><br><span class="muted">Other websites cannot show them in their pages and use up your traffic.</span></span></label>
   <div class="field" style="margin-top:14px"><label for="wr-ips">Blocked visitors</label><textarea class="input mono" id="wr-ips" name="blocked" rows="3" spellcheck="false" placeholder="203.0.113.7"></textarea><p class="muted" style="margin:6px 0 0">One address or range in each line.</p></div>
   <button class="btn primary" name="action" value="web-save"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save</button></div></form>
+<div class="card"><h3>Attack filter <span class="badge ok"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> on</span></h3>
+  <p>Refuses addresses that only attackers open, slows down visitors who open far too many pages, and blocks those who keep trying: for one hour, or for a day if they go on. It does not make the website slower.</p>
+  <p class="muted">It is a basic protection. It does not see what is sent in forms and does not replace updates of WordPress and plugins. Your own address and those of Google and Bing are never blocked.</p>
+  <form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="mia-photos.example">
+  <button class="btn" name="action" value="web-filter-off">Turn off</button></form>
+  
+  <hr class="sep"><p><b>Very many visitors at once</b> <span class="badge">watching</span></p>
+  <p class="muted">When the website can no longer keep up, new visitors see a check for about a second. Simple attack programs do not pass it. Stored pages stay open to everybody. It ends by itself after ten calm minutes.</p>
+  <form method="post" action="/site-tool" data-busy="Working…"><input type="hidden" name="domain" value="mia-photos.example">
+  <button class="btn" name="action" value="web-wave-on" data-confirm="Check every new visitor of mia-photos.example for one hour?">Check visitors now</button></form>
+  <hr class="sep"><p><b>Blocked now</b></p>
+  <p class="muted">Nobody.</p>
+  <p><b>Refused last</b></p>
+  <div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Address</th><th>What it was</th><th>Request</th></tr></thead><tbody>
+  <tr><td>26 Dec, 16:46</td><td class="mono">203.0.113.12</td><td>Tried to run a program</td><td class="mono" style="overflow-wrap:anywhere">GET /?c=php://input</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">198.51.100.23</td><td>Tried to put a script into a page</td><td class="mono" style="overflow-wrap:anywhere">GET /?s=%3Cscript%3Ealert(3)%3C/script%3E</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">198.51.100.23</td><td>Tried to put a script into a page</td><td class="mono" style="overflow-wrap:anywhere">GET /?s=%3Cscript%3Ealert(2)%3C/script%3E</td></tr><tr><td>26 Dec, 16:46</td><td class="mono">198.51.100.23</td><td>Tried to put a script into a page</td><td class="mono" style="overflow-wrap:anywhere">GET /?s=%3Cscript%3Ealert(1)%3C/script%3E</td></tr></tbody></table></div>
+  </div>
 <div class="card"><h3>If somebody breaks in</h3>
   <form method="post" action="/site-tool" data-busy="Working…" data-hint="Large websites take a minute."><input type="hidden" name="domain" value="mia-photos.example">
   <p><b>Lock code</b> <span class="badge">off</span><br>
@@ -148,11 +164,11 @@ location /downloads/ {
 </div>
 <div id="palette-data" hidden>
 <a data-cat="mia-photos.example" href="site-domain-mia-photos-example.html">Overview</a><a data-cat="mia-photos.example" href="files-path-2fmia-photos-example-2fhtdocs.html">Files</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-sftp.html">SFTP &amp; FTP</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-database.html">Databases</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-wordpress.html">WordPress</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-backups.html">Backups</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-domains.html">Domains &amp; HTTPS</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-cloudflare.html">Cloudflare</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-php.html">PHP</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-cache.html">Caching</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-cron.html">Scheduled tasks</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-nginx.html">Web server</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-analytics.html">Statistics</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-logs.html">Logs</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-doctor.html">Site Doctor</a><a data-cat="mia-photos.example" href="site-domain-mia-photos-example-tab-security.html">Malware scan</a>
-  <a data-cat="Pages" data-icon="key" href="account.html">Change password</a>
+  <a data-cat="Pages" data-icon="key" href="account.html">Password &amp; Login</a>
   <a data-cat="Websites" data-icon="globe" href="site-domain-harbour-bakery-example.html">harbour-bakery.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-mia-photos-example.html">mia-photos.example</a>
 </div>
 
-<script nonce="fjcqwpYymgLhc9OC8VDr0jnf3lkJK4SpRGtbWp37TyI" src="../assets/aa35337d5cef7e8e/panel.js"></script>
+<script nonce="-fdG-PLRe4REFZb5h47UyXaadS-GDmf4klwTAEb1AZg" src="../assets/aa35337d5cef7e8e/panel.js"></script>
 
 
 
