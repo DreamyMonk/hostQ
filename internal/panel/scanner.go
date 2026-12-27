@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -112,10 +113,10 @@ func (a *App) runSiteScan(site Site) (report ScanReport) {
 	scanMu.Lock()
 	defer scanMu.Unlock()
 	if a.ownUser(site.Domain) {
-		relock(site.Root) // or folders that somebody hid in the uploads stay closed
+		siteuser.Relock(site.Root) // or folders that somebody hid in the uploads stay closed
 		// With the website's own rights: it could swap a folder for a link while
 		// the scan runs, and its customer reads the report.
-		if err := asFileOwner(site.Root, func() {
+		if err := siteuser.AsFileOwner(site.Root, func() {
 			goLast() // not gently: it would start another thread, with root's rights
 			report = a.scanSite(site)
 		}); err != nil {
@@ -323,7 +324,7 @@ func (a *App) quarantineFile(domain, abs string) (string, error) {
 	// Read and removed with the website's own rights: it could swap a folder
 	// for a link meanwhile. The copy belongs to root.
 	var src *os.File
-	if e := asFileOwner(abs, func() {
+	if e := siteuser.AsFileOwner(abs, func() {
 		var info os.FileInfo
 		if info, err = os.Lstat(abs); err == nil {
 			src, err = openRegular(abs, info)
@@ -337,7 +338,7 @@ func (a *App) quarantineFile(domain, abs string) (string, error) {
 	err = system.WriteStream(dst, src, 0600)
 	src.Close()
 	if err == nil {
-		if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
+		if e := siteuser.AsFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
 			err = e
 		}
 	}

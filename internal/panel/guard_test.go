@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -87,13 +88,13 @@ func TestProtectionSwitches(t *testing.T) {
 
 func TestPoolProtections(t *testing.T) {
 	a := siteTestApp(t)
-	m := SiteMeta{Domain: "one.com", PHPVersion: "8.4", User: siteUserName("one.com")}
+	m := SiteMeta{Domain: "one.com", PHPVersion: "8.4", User: siteuser.Name("one.com")}
 	plain := a.poolFor(m)
 	if strings.Contains(plain, "disable_functions") || !strings.Contains(plain, "\nuser = "+m.User+"\n") {
 		t.Error(plain)
 	}
 	m.NoPrograms, m.Locked = true, true
-	s, reader := a.poolFor(m), readerName("one.com")
+	s, reader := a.poolFor(m), siteuser.ReaderName("one.com")
 	if !strings.Contains(s, "\nuser = "+reader+"\ngroup = "+reader+"\nlisten = "+phpSocket("8.4", m.User)+"\n") || !strings.HasSuffix(s, noProgramsLine) {
 		t.Error(s)
 	}
@@ -122,12 +123,12 @@ func TestLockCodeNeedsWordPressAndItsOwnUser(t *testing.T) {
 		t.Error("counts as locked")
 	}
 	for _, dir := range []string{"wp-content/uploads", "sub/wp-content/cache", "htdocs/wp-content/uploads"} {
-		if !openFolderRe.MatchString(dir) {
+		if !siteuser.OpenFolderRe.MatchString(dir) {
 			t.Error(dir, "is closed")
 		}
 	}
 	for _, dir := range []string{"wp-content", "wp-content/plugins", "wp-content/plugins/uploads", "xwp-content/uploads", "wp-content/uploads2"} {
-		if openFolderRe.MatchString(dir) {
+		if siteuser.OpenFolderRe.MatchString(dir) {
 			t.Error(dir, "is open")
 		}
 	}

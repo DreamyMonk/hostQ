@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 func keepCrashes(t *testing.T) {
@@ -96,7 +98,7 @@ func TestEveryCustomerButtonWorks(t *testing.T) {
 	put(t, filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs", "bad.php"), "<?php eval(base64_decode($_POST['x'])); system($_GET['c']);")
 	_ = a.saveAliases("mine.com", []string{"extra.org"})
 	_ = a.saveWebRules("mine.com", WebRules{Redirects: []WebRedirect{{"/a", "/b"}}})
-	addTestSite(t, a, SiteMeta{Domain: "mine.com", PHPVersion: "8.4", User: siteUserName("mine.com"), Root: filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs")})
+	addTestSite(t, a, SiteMeta{Domain: "mine.com", PHPVersion: "8.4", User: siteuser.Name("mine.com"), Root: filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs")})
 	cookie := a.signedSession(c.Username, a.customerTag(c))
 	get := func(target string) string {
 		listTestSites(a)

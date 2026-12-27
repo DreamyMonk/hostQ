@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 func (a *App) security(w http.ResponseWriter, r *http.Request) {
@@ -59,7 +61,7 @@ func (a *App) security(w http.ResponseWriter, r *http.Request) {
 // folder for a link between the scan and the click.
 func removeAsOwner(abs string) error {
 	var err error
-	if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
+	if e := siteuser.AsFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
 		return e
 	}
 	return err

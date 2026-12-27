@@ -26,7 +26,7 @@ import (
 
 var updateScript = scripts.Update
 
-var releasesURL = "https://api.github.com/repos/" + env("HOSTQ_REPO", "DreamyMonk/hostQ") + "/releases?per_page=100"
+var releasesURL = "https://api.github.com/repos/" + system.Env("HOSTQ_REPO", "DreamyMonk/hostQ") + "/releases?per_page=100"
 
 const (
 	releasesKeep = 6 * time.Hour

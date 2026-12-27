@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // PathTaken also counts a link that leads nowhere, unlike FileExists.
@@ -67,4 +68,11 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 func FileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
+}
+
+func Env(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
 }

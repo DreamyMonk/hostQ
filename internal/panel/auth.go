@@ -23,8 +23,8 @@ import (
 )
 
 func (a *App) initAdmin() error {
-	username := env("HOSTQ_ADMIN_USER", "admin")
-	password := env("HOSTQ_ADMIN_PASS", "")
+	username := system.Env("HOSTQ_ADMIN_USER", "admin")
+	password := system.Env("HOSTQ_ADMIN_PASS", "")
 	if password == "" {
 		password = randomToken()[:20]
 	}

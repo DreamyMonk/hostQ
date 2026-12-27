@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -250,7 +251,7 @@ func (a *App) checkFileLogin(login string) error {
 		return errors.New("another rule in this server's SSH settings overrules hostQ")
 	}
 	for _, k := range []string{"allowusers", "allowgroups"} {
-		if v := has[k]; v != "" && !hasString(strings.Fields(v), fileGroup) {
+		if v := has[k]; v != "" && !system.Has(strings.Fields(v), fileGroup) {
 			return errors.New("this server's SSH settings name who may sign in (" + k + "). Add the group " + fileGroup + " there")
 		}
 	}
@@ -275,7 +276,7 @@ func (a *App) addFileUser(domain, part, by string) (login, password string, err 
 	fileUsersMu.Lock()
 	defer fileUsersMu.Unlock()
 	m, ok := a.loadSiteMeta(domain)
-	if !ok || m.User == "" || m.User != siteUserName(domain) {
+	if !ok || m.User == "" || m.User != siteuser.Name(domain) {
 		return "", "", errFileOwn
 	}
 	if !a.fileUserAllowed(domain, FileUser{By: by}) {
@@ -401,7 +402,7 @@ func (a *App) fileUserAllowed(domain string, u FileUser) bool {
 		return true
 	}
 	c, ok := a.findCustomer(u.By)
-	return ok && c.Tools && hasString(c.Sites, domain)
+	return ok && c.Tools && system.Has(c.Sites, domain)
 }
 
 // syncFileUsers locks and unlocks logins after something changed.
@@ -453,8 +454,8 @@ func ftpOn() bool { return system.FileExists(ftpPath("hostq.passwd")) && unitAct
 func (a *App) ftpUsers() string {
 	b := ""
 	for _, domain := range a.fileUserSites() {
-		out, err := fileCmd("", "id", "-u", siteUserName(domain))
-		gid, err2 := fileCmd("", "id", "-g", siteUserName(domain))
+		out, err := fileCmd("", "id", "-u", siteuser.Name(domain))
+		gid, err2 := fileCmd("", "id", "-g", siteuser.Name(domain))
 		if err != nil || err2 != nil {
 			continue
 		}

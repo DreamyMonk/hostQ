@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
@@ -78,7 +79,7 @@ func siteRedisUsers() (users []string) {
 	return users
 }
 
-func hasSiteRedis(domain string) bool { return system.FileExists(siteRedisFile(siteUserName(domain))) }
+func hasSiteRedis(domain string) bool { return system.FileExists(siteRedisFile(siteuser.Name(domain))) }
 
 // RedisUse is what the page Caching shows about a website's own Redis.
 type RedisUse struct {
@@ -88,7 +89,7 @@ type RedisUse struct {
 }
 
 func (a *App) redisUse(site Site) RedisUse {
-	user := siteUserName(site.Domain)
+	user := siteuser.Name(site.Domain)
 	u := RedisUse{On: hasSiteRedis(site.Domain), OwnUser: a.ownUser(site.Domain), Socket: siteRedisSocket(user), MB: tuner.SiteRedisMB(serverMemMB())}
 	root, wp := a.siteWP(site)
 	u.WP = wp
@@ -122,12 +123,12 @@ func (a *App) redisDropIn(root string) string {
 }
 
 func (a *App) siteRedisFolder(m SiteMeta) error {
-	return folderForSite(siteRedisDir, siteUserName(m.Domain), m)
+	return folderForSite(siteRedisDir, siteuser.Name(m.Domain), m)
 }
 
 // startSiteRedis makes the service and waits until it answers.
 func (a *App) startSiteRedis(m SiteMeta) error {
-	user, mem := siteUserName(m.Domain), serverMemMB()
+	user, mem := siteuser.Name(m.Domain), serverMemMB()
 	mb := tuner.SiteRedisMB(mem)
 	if others := len(siteRedisUsers()); !hasSiteRedis(m.Domain) && mem > 0 && (others+1)*mb > mem/4 {
 		return fmt.Errorf("%d websites have a Redis of their own already, and this server has no memory left for one more", others)
@@ -208,7 +209,7 @@ func (a *App) checkSiteRedis(site Site, wait time.Duration) (changed bool, err e
 	if path == "" { // connected by somebody else
 		return false, nil
 	}
-	user := siteUserName(site.Domain)
+	user := siteuser.Name(site.Domain)
 	if path == siteRedisSocket(user) && hasSiteRedis(site.Domain) {
 		if siteRedisAnswers(user, wait) {
 			return false, nil
@@ -218,7 +219,7 @@ func (a *App) checkSiteRedis(site Site, wait time.Duration) (changed bool, err e
 			return true, nil
 		}
 	}
-	defer relock(site.Root)
+	defer siteuser.Relock(site.Root)
 	return true, a.unplugRedis(site)
 }
 
@@ -258,7 +259,7 @@ func (a *App) watchSiteRedis() {
 
 // dropSiteRedis removes the service of a website. It does nothing without one.
 func dropSiteRedis(domain string) {
-	user := siteUserName(domain)
+	user := siteuser.Name(domain)
 	if system.FileExists(siteRedisFile(user)) {
 		_ = exec.Command("systemctl", "disable", "--now", siteRedisUnit(user)).Run()
 		_ = os.Remove(siteRedisFile(user))
@@ -279,7 +280,7 @@ func (a *App) plugRedis(site Site, root string) error {
 	set := func(name, value string) error {
 		return do("config", "set", name, value, "--type=constant", "--quiet")
 	}
-	err := firstError(set("WP_REDIS_SCHEME", "unix"), set("WP_REDIS_PATH", siteRedisSocket(siteUserName(site.Domain))))
+	err := firstError(set("WP_REDIS_SCHEME", "unix"), set("WP_REDIS_PATH", siteRedisSocket(siteuser.Name(site.Domain))))
 	if err == nil {
 		err = do("plugin", "install", "redis-cache", "--activate")
 	}
@@ -287,7 +288,7 @@ func (a *App) plugRedis(site Site, root string) error {
 		return err
 	}
 	content := filepath.Join(root, "wp-content")
-	if e := asFileOwner(content, func() {
+	if e := siteuser.AsFileOwner(content, func() {
 		var data []byte
 		if data, err = os.ReadFile(filepath.Join(content, "plugins", "redis-cache", "includes", "object-cache.php")); err != nil {
 			return
@@ -312,7 +313,7 @@ func (a *App) unplugRedis(site Site) error {
 	var err error
 	if a.redisDropIn(root) == "ours" {
 		p := filepath.Join(root, "wp-content", "object-cache.php")
-		if e := asFileOwner(p, func() { err = os.Remove(p) }); e != nil {
+		if e := siteuser.AsFileOwner(p, func() { err = os.Remove(p) }); e != nil {
 			err = e
 		}
 	}
@@ -335,7 +336,7 @@ func (a *App) setSiteRedis(site Site, on bool) (string, error) {
 	if !ok {
 		return "", errors.New("the website was not found")
 	}
-	defer relock(site.Root)
+	defer siteuser.Relock(site.Root)
 	if !on {
 		if err := a.unplugRedis(site); err != nil {
 			return "", err

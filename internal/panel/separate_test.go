@@ -1,17 +1,17 @@
 package panel
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
 
 func TestSeparatedWebsiteUsesItsOwnPHP(t *testing.T) {
 	a := updateTestApp(t)
-	user := siteUserName("one.example")
-	if len(user) > 32 || user == siteUserName("two.example") || !strings.HasPrefix(user, siteUserPrefix) {
+	user := siteuser.Name("one.example")
+	if len(user) > 32 || user == siteuser.Name("two.example") || !strings.HasPrefix(user, siteuser.Prefix) {
 		t.Fatalf("bad user name %q", user)
 	}
 	m := SiteMeta{Domain: "one.example", Root: "/var/www/one.example/htdocs", PHPVersion: "8.3"}
@@ -58,19 +58,5 @@ func TestNoWebsiteTakesThePHPOfAnother(t *testing.T) {
 	put(t, onServer(pool), "[global]\nprocess.max = 9\n")
 	if dropSharedLimit("8.4"); !strings.Contains(readServer(pool), "= 9") {
 		t.Error("changed a file of the operator")
-	}
-}
-
-func TestSiteTop(t *testing.T) {
-	old := webRootDir
-	webRootDir = filepath.FromSlash("/var/www")
-	defer func() { webRootDir = old }()
-	for in, want := range map[string]string{
-		"/var/www/one.example/htdocs/a": "/var/www/one.example", "/var/www/one.example": "/var/www/one.example",
-		"/var/www": "", "/": "", "/var/www2/x": "", "/var/www/../etc": "",
-	} {
-		if got := siteTop(filepath.FromSlash(in)); got != filepath.FromSlash(want) {
-			t.Errorf("%s: %q, want %q", in, got, want)
-		}
 	}
 }

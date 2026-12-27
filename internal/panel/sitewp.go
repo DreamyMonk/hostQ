@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/stack"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -120,7 +121,7 @@ func (a *App) wpState(site Site) (WPState, bool) {
 		go func(f func()) { defer wg.Done(); f() }(f)
 	}
 	wg.Wait()
-	if v := newestVersion(core); v != "" && (s.Version == "" || cmpVer(v, s.Version) > 0) {
+	if v := newestVersion(core); v != "" && (s.Version == "" || stack.CompareVersions(v, s.Version) > 0) {
 		s.NewVersion = v
 	}
 	s.Broken = bad[0] != nil && bad[1] != nil
@@ -135,7 +136,7 @@ var wpNumberRe = regexp.MustCompile(`\d+\.\d+(?:\.\d+)?`)
 func newestVersion(text string) string {
 	best := ""
 	for _, v := range wpNumberRe.FindAllString(text, -1) {
-		if best == "" || cmpVer(v, best) > 0 {
+		if best == "" || stack.CompareVersions(v, best) > 0 {
 			best = v
 		}
 	}

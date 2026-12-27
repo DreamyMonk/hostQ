@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/cloudflare"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 )
@@ -26,8 +27,8 @@ type fakeCF struct {
 	sync.Mutex
 	zone     string
 	settings map[string]string
-	records  map[string]cfRecord
-	rules    []cfRule
+	records  map[string]cloudflare.Record
+	rules    []cloudflare.Rule
 	hasRules bool
 	purged   []string
 	calls    []string
@@ -38,17 +39,17 @@ type fakeCF struct {
 func (f *fakeCF) id() string { f.next++; return fmt.Sprintf("%032x", f.next) }
 
 func newFakeCF(t *testing.T, zone string) *fakeCF {
-	f := &fakeCF{zone: zone, settings: map[string]string{"ssl": "flexible", "security_level": "high"}, records: map[string]cfRecord{}, next: 100}
+	f := &fakeCF{zone: zone, settings: map[string]string{"ssl": "flexible", "security_level": "high"}, records: map[string]cloudflare.Record{}, next: 100}
 	server := httptest.NewServer(f)
-	was := cfAPI
-	cfAPI = server.URL
-	t.Cleanup(func() { cfAPI = was; server.Close() })
+	was := cloudflare.API
+	cloudflare.API = server.URL
+	t.Cleanup(func() { cloudflare.API = was; server.Close() })
 	return f
 }
 
 func (f *fakeCF) add(kind, name, content string) string {
 	id := f.id()
-	f.records[id] = cfRecord{ID: id, Type: kind, Name: name, Content: content}
+	f.records[id] = cloudflare.Record{ID: id, Type: kind, Name: name, Content: content}
 	return id
 }
 
@@ -79,9 +80,9 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	last := path[strings.LastIndex(path, "/")+1:]
 	switch {
 	case path == "/zones":
-		zones := []cfZone{}
+		zones := []cloudflare.Zone{}
 		if r.URL.Query().Get("name") == f.zone {
-			zones = append(zones, cfZone{cfTestZone, f.zone, "active"})
+			zones = append(zones, cloudflare.Zone{ID: cfTestZone, Name: f.zone, Status: "active"})
 		}
 		send(zones)
 	case strings.HasPrefix(path, "/settings/"):
@@ -97,13 +98,13 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.purged = in.Hosts
 		send(map[string]string{})
 	case path == "/dns_records" && r.Method == http.MethodGet:
-		list := []cfRecord{}
+		list := []cloudflare.Record{}
 		for _, rec := range f.records {
 			list = append(list, rec)
 		}
 		send(list)
 	case strings.HasPrefix(path, "/dns_records"):
-		var in cfRecord
+		var in cloudflare.Record
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		old, there := f.records[last]
 		if r.Method != http.MethodPost && !there {
@@ -128,14 +129,14 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.records[last] = in
 		}
 		send(in)
-	case path == cfCachePhase && r.Method == http.MethodGet:
+	case path == cloudflare.CachePhase && r.Method == http.MethodGet:
 		if !f.hasRules {
 			fail(404, "could not find entrypoint ruleset")
 			return
 		}
 		send(map[string]any{"id": cfTestSet, "rules": f.rules})
-	case path == cfCachePhase && r.Method == http.MethodPut:
-		var in struct{ Rules []cfRule }
+	case path == cloudflare.CachePhase && r.Method == http.MethodPut:
+		var in struct{ Rules []cloudflare.Rule }
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.hasRules, f.rules = true, in.Rules
 		for i := range f.rules {
@@ -143,9 +144,9 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		send(map[string]any{"id": cfTestSet})
 	case strings.HasPrefix(path, "/rulesets/"+cfTestSet+"/rules"):
-		var in cfRule
+		var in cloudflare.Rule
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		kept := []cfRule{}
+		kept := []cloudflare.Rule{}
 		for _, rule := range f.rules {
 			if rule.ID == last {
 				if r.Method == http.MethodDelete {
@@ -158,7 +159,7 @@ func (f *fakeCF) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method == http.MethodPost {
 			in.ID = f.id()
-			kept = append([]cfRule{in}, kept...)
+			kept = append([]cloudflare.Rule{in}, kept...)
 		}
 		f.rules = kept
 		send(map[string]any{"id": cfTestSet})
@@ -238,13 +239,13 @@ func TestCloudflareSSLNeedsACertificate(t *testing.T) {
 	f := newFakeCF(t, "example.com")
 	a, site := cfTestSite(t, "example.com")
 	_, _ = a.cfTool(cfForm("token", cfTestToken), site, false, "cf-connect")
-	was := cfTrustsServer
-	defer func() { cfTrustsServer = was }()
-	cfTrustsServer = func(string) error { return fmt.Errorf("expired") }
+	was := cloudflare.TrustsServer
+	defer func() { cloudflare.TrustsServer = was }()
+	cloudflare.TrustsServer = func(string) error { return fmt.Errorf("expired") }
 	if _, err := a.cfTool(cfForm("value", "strict"), site, false, "cf-ssl"); err == nil || f.settings["ssl"] != "flexible" {
 		t.Error("strict without a certificate takes the website offline")
 	}
-	cfTrustsServer = func(string) error { return nil }
+	cloudflare.TrustsServer = func(string) error { return nil }
 	if _, err := a.cfTool(cfForm("value", "off"), site, false, "cf-ssl"); err == nil {
 		t.Error("SSL can be turned off")
 	}
@@ -258,7 +259,7 @@ func TestUnderAttackEndsByItself(t *testing.T) {
 	a, site := cfTestSite(t, "example.com")
 	_, _ = a.cfTool(cfForm("token", cfTestToken), site, false, "cf-connect")
 	on := func() {
-		if _, err := a.cfTool(cfForm(), site, false, "cf-attack-on"); err != nil || f.settings["security_level"] != cfAttack {
+		if _, err := a.cfTool(cfForm(), site, false, "cf-attack-on"); err != nil || f.settings["security_level"] != cloudflare.Attack {
 			t.Fatal(err, f.settings)
 		}
 	}
@@ -280,7 +281,7 @@ func TestUnderAttackEndsByItself(t *testing.T) {
 	}
 	f.down = false
 	a.endAttacks(due.Add(time.Minute)) // waits for the next try
-	if f.settings["security_level"] != cfAttack {
+	if f.settings["security_level"] != cloudflare.Attack {
 		t.Error("tried again too early")
 	}
 	a.endAttacks(due.Add(10 * time.Minute))
@@ -333,10 +334,10 @@ func TestPagesAtCloudflare(t *testing.T) {
 	for _, name := range []string{"wp-config.php", "wp-load.php"} {
 		put(t, filepath.Join(site.Root, name), "<?php")
 	}
-	f.hasRules, f.rules = true, []cfRule{{ID: f.id(), Description: "mine", Expression: "x"}}
+	f.hasRules, f.rules = true, []cloudflare.Rule{{ID: f.id(), Description: "mine", Expression: "x"}}
 	c := a.loadCF(site.Domain)
 	for i := 0; i < 2; i++ { // twice makes no second rule
-		if err := c.putEdgeRule(site.Domain, a.cfHosts(c, site.Domain)); err != nil {
+		if err := c.PutEdgeRule(site.Domain, a.cfHosts(c, site.Domain)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -357,7 +358,7 @@ func TestPagesAtCloudflare(t *testing.T) {
 		at := strings.Index(off, "Cloudflare")
 		t.Errorf("the header is there while it is off: %s", system.Shorten(off[at:], 200))
 	}
-	_ = a.changeCF(site.Domain, func(c *cfConn) { c.Edge = true })
+	_ = a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.Edge = true })
 	conf := a.renderSite(m, true, false)
 	if strings.Count(conf, "map ") != 1 || strings.Count(conf, "add_header Cloudflare-CDN-Cache-Control "+cfEdgeVar(site.Domain)+";") != 1 || strings.Contains(conf, "%!") {
 		t.Errorf("%s", conf)
@@ -369,7 +370,7 @@ func TestPagesAtCloudflare(t *testing.T) {
 	if strings.Contains(a.renderSite(m, true, false), "map ") {
 		t.Error("used without the page cache, whose rules it needs")
 	}
-	if err := c.dropEdgeRule(site.Domain); err != nil || len(f.rules) != 1 || f.rules[0].Description != "mine" {
+	if err := c.DropEdgeRule(site.Domain); err != nil || len(f.rules) != 1 || f.rules[0].Description != "mine" {
 		t.Errorf("%v %+v", err, f.rules)
 	}
 	if err := a.cfPurge(site.Domain); err != nil || strings.Join(f.purged, " ") != "example.com www.example.com" {
@@ -377,40 +378,8 @@ func TestPagesAtCloudflare(t *testing.T) {
 	}
 	// The first rule of a domain that has none.
 	f.hasRules, f.rules = false, nil
-	if err := c.putEdgeRule(site.Domain, []string{"example.com"}); err != nil || len(f.rules) != 1 {
+	if err := c.PutEdgeRule(site.Domain, []string{"example.com"}); err != nil || len(f.rules) != 1 {
 		t.Error(err, f.rules)
-	}
-}
-
-func TestCloudflareRecords(t *testing.T) {
-	good := []url.Values{
-		{"type": {"A"}, "name": {"@"}, "content": {"203.0.113.7"}, "proxied": {"1"}},
-		{"type": {"AAAA"}, "name": {"www"}, "content": {"2001:db8::7"}},
-		{"type": {"CNAME"}, "name": {"zb1.example.com"}, "content": {"Zmverify.Zoho.com."}},
-		{"type": {"MX"}, "name": {""}, "content": {"mx.zoho.com"}, "priority": {"10"}},
-		{"type": {"TXT"}, "name": {"zmail._domainkey"}, "content": {"v=DKIM1; p=" + strings.Repeat("A", 400)}},
-	}
-	names := []string{"example.com", "www.example.com", "zb1.example.com", "example.com", "zmail._domainkey.example.com"}
-	for i, form := range good {
-		r, err := cfRecordFrom(form, "example.com")
-		if err != nil || r.Name != names[i] {
-			t.Errorf("%v: %v %s", form, err, r.Name)
-		}
-		if r.Type == "TXT" && (r.Text() != form.Get("content") || !strings.Contains(r.Content, `" "`)) {
-			t.Errorf("%s", r.Content)
-		}
-	}
-	for _, form := range []url.Values{
-		{"type": {"A"}, "name": {"@"}, "content": {"2001:db8::7"}},
-		{"type": {"A"}, "name": {"a b"}, "content": {"203.0.113.7"}},
-		{"type": {"MX"}, "name": {"@"}, "content": {"mx.zoho.com"}, "priority": {"x"}},
-		{"type": {"MX"}, "name": {"@"}, "content": {"not a name"}, "priority": {"1"}},
-		{"type": {"TXT"}, "name": {"@"}, "content": {"a\nb"}},
-		{"type": {"NS"}, "name": {"@"}, "content": {"ns.example.com"}},
-	} {
-		if _, err := cfRecordFrom(form, "example.com"); err == nil {
-			t.Errorf("%v is accepted", form)
-		}
 	}
 }
 
@@ -429,7 +398,7 @@ func TestPointingADomainHere(t *testing.T) {
 	txt := f.add("TXT", "example.com", `"v=spf1 -all"`)
 	f.add("A", "other.example.com", "198.51.100.9")
 	c := a.loadCF(site.Domain)
-	records, _ := c.records()
+	records, _ := c.Records()
 	plan, err := a.cfPointPlan(site, c, records)
 	if err != nil || len(plan) != 4 {
 		t.Fatalf("%v %+v", err, plan)
@@ -437,7 +406,7 @@ func TestPointingADomainHere(t *testing.T) {
 	if _, err := a.cfTool(cfForm("plan", "wrong"), site, false, "cf-dns-point"); err == nil || f.records[a1].Content != "198.51.100.1" {
 		t.Error("done without showing it first")
 	}
-	if _, err := a.cfTool(cfForm("plan", planKey(plan)), site, false, "cf-dns-point"); err != nil {
+	if _, err := a.cfTool(cfForm("plan", cloudflare.PlanKey(plan)), site, false, "cf-dns-point"); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string]int{}
@@ -452,12 +421,12 @@ func TestPointingADomainHere(t *testing.T) {
 	if len(f.records) != 5 || f.records[mx].ID == "" || f.records[txt].ID == "" {
 		t.Errorf("%v", got)
 	}
-	records, _ = c.records()
+	records, _ = c.Records()
 	if plan, _ = a.cfPointPlan(site, c, records); len(plan) != 0 {
 		t.Errorf("never finished: %+v", plan)
 	}
 	// www that follows the domain needs no change.
-	if plan := pointPlan([]cfRecord{{ID: a1, Type: "A", Name: "example.com", Content: "203.0.113.7"}, {ID: mx, Type: "CNAME", Name: "www.example.com", Content: "example.com"}}, []string{"example.com", "www.example.com"}, "203.0.113.7", "", true); len(plan) != 0 {
+	if plan := cloudflare.PointPlan([]cloudflare.Record{{ID: a1, Type: "A", Name: "example.com", Content: "203.0.113.7"}, {ID: mx, Type: "CNAME", Name: "www.example.com", Content: "example.com"}}, []string{"example.com", "www.example.com"}, "203.0.113.7", "", true); len(plan) != 0 {
 		t.Errorf("%+v", plan)
 	}
 }
@@ -501,14 +470,14 @@ func TestCustomerStaysInOwnPartOfTheDomain(t *testing.T) {
 		t.Errorf("a customer can borrow the administrator's token: %v", others)
 	}
 	// The website went from another customer to this one: the token did not.
-	_ = a.changeCF(site.Domain, func(c *cfConn) { c.By = "bob" })
+	_ = a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.By = "bob" })
 	if _, err := a.cfTool(asAnna(cfForm()), site, true, "cf-attack-on"); err == nil {
 		t.Error("uses the token of the customer before")
 	}
 	if _, err := a.cfTool(cfForm(), site, true, "cf-attack-on"); err == nil {
 		t.Error("nobody in particular is taken for the administrator")
 	}
-	_ = a.changeCF(site.Domain, func(c *cfConn) { c.By = "anna" })
+	_ = a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.By = "anna" })
 	if _, err := a.cfTool(asAnna(cfForm()), site, true, "cf-attack-on"); err != nil {
 		t.Errorf("cannot use the own token: %v", err)
 	}

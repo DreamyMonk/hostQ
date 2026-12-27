@@ -4,12 +4,13 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
 func parsePages() (*template.Template, error) {
 	return ui.Parse(template.FuncMap{
-		"has":        hasString,
+		"has":        system.Has,
 		"missing":    missingProgram,
 		"svcicon":    serviceIcon,
 		"humanBytes": humanSize,

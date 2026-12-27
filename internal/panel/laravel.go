@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -122,7 +123,7 @@ func (a *App) installLaravel(p LaravelInstallParams) (string, error) {
 	if err := a.ownSiteFolder(p.ProjectDir); err != nil {
 		return fail("Laravel was not installed", err)
 	}
-	_ = asFileOwner(p.ProjectDir, func() {
+	_ = siteuser.AsFileOwner(p.ProjectDir, func() {
 		for _, e := range entries {
 			_ = os.Remove(filepath.Join(p.ProjectDir, e.Name()))
 		}
@@ -209,7 +210,7 @@ func runAsSite(dir, name string, args ...string) (string, error) {
 	cmd, cancel, ok := webCommand(15*time.Minute, dir, name, args...)
 	defer cancel()
 	if !ok {
-		return "", errNoWebUser
+		return "", siteuser.ErrNoWebUser
 	}
 	out, err := siteOutput(cmd, true)
 	return string(out), err
@@ -252,7 +253,7 @@ func (a *App) hideLaravelErrors(site Site) error {
 // Values containing spaces or special characters are wrapped in double quotes,
 // matching how Laravel writes them.
 func setLaravelEnv(path string, kv map[string]string) (err error) {
-	if e := asFileOwner(path, func() { err = editLaravelEnv(path, kv) }); e != nil {
+	if e := siteuser.AsFileOwner(path, func() { err = editLaravelEnv(path, kv) }); e != nil {
 		return e
 	}
 	return err
@@ -263,7 +264,7 @@ func editLaravelEnv(path string, kv map[string]string) error {
 	if err != nil {
 		return err
 	}
-	own := ownerOf(path)
+	own := siteuser.OwnerOf(path)
 	lines := strings.Split(string(data), "\n")
 	seen := map[string]bool{}
 	for i, line := range lines {

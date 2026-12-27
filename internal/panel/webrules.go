@@ -340,7 +340,7 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 			if err != nil {
 				return "", err
 			}
-			if !hasString(blocked, ip) {
+			if !system.Has(blocked, ip) {
 				blocked = append(blocked, ip)
 			}
 		}

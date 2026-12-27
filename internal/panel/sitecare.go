@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -119,7 +120,7 @@ func asWebShell(dir, stdin, script string, args ...string) (string, error) {
 	cmd, cancel, ok := webCommand(2*time.Minute, dir, "sh", append([]string{"-c", script, "sh"}, args...)...)
 	defer cancel()
 	if !ok {
-		return "", errNoWebUser
+		return "", siteuser.ErrNoWebUser
 	}
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := siteOutput(cmd, true)
@@ -195,7 +196,7 @@ func (a *App) siteWPLogin(w http.ResponseWriter, r *http.Request, site Site) {
 
 // ---- Cache of one website --------------------------------------------------
 
-var fastcgiCacheDir = env("HOSTQ_FASTCGI_CACHE", "/var/cache/nginx/hostq-fastcgi")
+var fastcgiCacheDir = system.Env("HOSTQ_FASTCGI_CACHE", "/var/cache/nginx/hostq-fastcgi")
 
 // purgeSiteCache clears what is stored for one website and leaves the others
 // alone. Redis can also hold sessions and queues of other websites, so only

@@ -1,26 +1,21 @@
 package panel
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/cloudflare"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 )
@@ -31,31 +26,13 @@ import (
 // The token stays in a file that only root can read and is never shown again.
 
 var (
-	cfAPI  = "https://api.cloudflare.com/client/v4"
-	cfHTTP = &http.Client{Timeout: 20 * time.Second}
-	cfMu   sync.Mutex // guards the files of the connections
+	cfMu sync.Mutex // guards the files of the connections
 )
 
-const cfAttackTime = time.Hour
 const cfExt = ".cloudflare"
-
-type cfConn struct {
-	Token  string `json:"token"`
-	ZoneID string `json:"zone_id"`
-	Zone   string `json:"zone"`
-	By     string `json:"by"` // the customer who connected it, or cfByAdmin
-	// Edge: Cloudflare keeps finished pages of this website.
-	Edge bool `json:"edge,omitempty"`
-	// Under Attack mode that was turned on here, and what to go back to.
-	AttackUntil  time.Time `json:"attack_until,omitempty"`
-	AttackBefore string    `json:"attack_before,omitempty"`
-	Problem      string    `json:"problem,omitempty"`
-}
 
 // A customer could be called admin, but never nothing.
 const cfByAdmin = ""
-
-func (c cfConn) On() bool { return c.Token != "" }
 
 // cfPath must not end in .json, as the records of websites do: example.com.cf
 // is a website too.
@@ -63,15 +40,15 @@ func (a *App) cfPath(domain string) string {
 	return filepath.Join(a.cfg.DataDir, "sites", domain+cfExt)
 }
 
-func (a *App) loadCF(domain string) cfConn {
-	c := cfConn{}
+func (a *App) loadCF(domain string) cloudflare.Conn {
+	c := cloudflare.Conn{}
 	if data, err := os.ReadFile(a.cfPath(domain)); err == nil {
 		_ = json.Unmarshal(data, &c)
 	}
 	return c
 }
 
-func (a *App) saveCF(domain string, c cfConn) error {
+func (a *App) saveCF(domain string, c cloudflare.Conn) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -83,7 +60,7 @@ func (a *App) saveCF(domain string, c cfConn) error {
 }
 
 // changeCF changes a connection that still exists.
-func (a *App) changeCF(domain string, change func(*cfConn)) error {
+func (a *App) changeCF(domain string, change func(*cloudflare.Conn)) error {
 	cfMu.Lock()
 	defer cfMu.Unlock()
 	c := a.loadCF(domain)
@@ -98,119 +75,12 @@ var errCFOff = errors.New("this website is not connected to Cloudflare")
 
 // ---- Talking to Cloudflare -------------------------------------------------
 
-// cfError is a refusal in words that customers may read too.
-type cfError struct {
-	text   string
-	status int
-}
-
-func (e *cfError) Error() string { return e.text }
-
-// call sends one request. need names the permission the token must have.
-func (c cfConn) call(method, path string, in, out any, need string) error {
-	var body io.Reader
-	if in != nil {
-		data, err := json.Marshal(in)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(data)
-	}
-	req, err := http.NewRequest(method, cfAPI+path, body)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "hostQ")
-	resp, err := cfHTTP.Do(req)
-	if err != nil {
-		return &cfError{text: "Cloudflare could not be reached. Try again in a minute"}
-	}
-	defer resp.Body.Close()
-	var reply struct {
-		Success bool `json:"success"`
-		Errors  []struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
-		} `json:"errors"`
-		Result json.RawMessage `json:"result"`
-	}
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
-	bad := json.Unmarshal(data, &reply) != nil
-	switch {
-	case resp.StatusCode == http.StatusTooManyRequests:
-		return &cfError{"Cloudflare allows only a few of these each minute. Wait a minute, then try again", resp.StatusCode}
-	case resp.StatusCode < 300 && !bad && reply.Success:
-		if out == nil || len(reply.Result) == 0 {
-			return nil
-		}
-		if err := json.Unmarshal(reply.Result, out); err != nil {
-			return &cfError{text: "Cloudflare gave an answer that hostQ does not understand"}
-		}
-		return nil
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return &cfError{"Cloudflare did not allow it. The token is no longer valid, or it lacks the permission \"" + need + "\"", resp.StatusCode}
-	case len(reply.Errors) > 0:
-		e := reply.Errors[0]
-		if e.Code == 6003 || e.Code == 6111 {
-			return &cfError{"this is not a Cloudflare API token", resp.StatusCode}
-		}
-		return &cfError{"Cloudflare refused: " + system.Shorten(strings.Join(strings.Fields(e.Message), " "), 200), resp.StatusCode}
-	}
-	return &cfError{fmt.Sprintf("Cloudflare answered with error %d. Try again in a minute", resp.StatusCode), resp.StatusCode}
-}
-
-func (c cfConn) zonePath(rest string) string { return "/zones/" + c.ZoneID + rest }
-
-func (c cfConn) setting(name string) (string, error) {
-	var out struct {
-		Value any `json:"value"`
-	}
-	err := c.call(http.MethodGet, c.zonePath("/settings/"+name), nil, &out, "Zone Settings: Edit")
-	v, _ := out.Value.(string)
-	return v, err
-}
-
-func (c cfConn) setSetting(name, value string) error {
-	return c.call(http.MethodPatch, c.zonePath("/settings/"+name), map[string]string{"value": value}, nil, "Zone Settings: Edit")
-}
-
-type cfZone struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-}
-
-// findZone looks for the domain at Cloudflare, then for the ones above it:
-// shop.example.com is usually part of example.com.
-func (c cfConn) findZone(domain string) (cfZone, error) {
-	for name := domain; strings.Contains(name, "."); name = name[strings.Index(name, ".")+1:] {
-		var zones []cfZone
-		if err := c.call(http.MethodGet, "/zones?name="+url.QueryEscape(name), nil, &zones, "Zone: Read"); err != nil {
-			return cfZone{}, err
-		}
-		for _, z := range zones {
-			if strings.EqualFold(z.Name, name) && cfIDRe.MatchString(z.ID) {
-				z.Name = name
-				return z, nil
-			}
-		}
-	}
-	return cfZone{}, errors.New("this token does not reach " + domain + ". Add the domain at Cloudflare first, and allow the token to use it")
-}
-
-var (
-	cfTokenRe = regexp.MustCompile(`^[A-Za-z0-9_-]{30,200}$`)
-	cfIDRe    = regexp.MustCompile(`^[0-9a-f]{32}$`)
-)
-
 // ---- Who may do what -------------------------------------------------------
 
 // cfWhole reports whether settings of the whole domain at Cloudflare may be
 // changed. who is a customer, or cfByAdmin. A customer whose website is only a
 // part of a domain that somebody else connected must not change the rest of it.
-func cfWhole(c cfConn, site Site, who string) bool {
+func cfWhole(c cloudflare.Conn, site Site, who string) bool {
 	return who == cfByAdmin || c.By == who || c.Zone == site.Domain
 }
 
@@ -226,7 +96,7 @@ func cfWho(r *http.Request, customer bool) (string, error) {
 }
 
 // cfMayName does the same for one DNS name.
-func cfMayName(c cfConn, site Site, who, name string) bool {
+func cfMayName(c cloudflare.Conn, site Site, who, name string) bool {
 	under := func(top string) bool { return name == top || strings.HasSuffix(name, "."+top) }
 	return under(c.Zone) && (cfWhole(c, site, who) || under(site.Domain))
 }
@@ -234,10 +104,10 @@ func cfMayName(c cfConn, site Site, who, name string) bool {
 var errCFWhole = errors.New("this counts for the whole domain, so only your administrator can change it")
 
 // cfHosts lists the names of the website that are part of the connected domain.
-func (a *App) cfHosts(c cfConn, domain string) []string {
+func (a *App) cfHosts(c cloudflare.Conn, domain string) []string {
 	out := []string{}
 	for _, h := range a.siteHosts(domain) {
-		if h = strings.ToLower(h); (h == c.Zone || strings.HasSuffix(h, "."+c.Zone)) && !hasString(out, h) {
+		if h = strings.ToLower(h); (h == c.Zone || strings.HasSuffix(h, "."+c.Zone)) && !system.Has(out, h) {
 			out = append(out, h)
 		}
 	}
@@ -294,9 +164,9 @@ func (a *App) cfTool(r *http.Request, site Site, customer bool, action string) (
 }
 
 func (a *App) cfConnect(r *http.Request, site Site, who string) (res toolResult, err error) {
-	next := cfConn{Token: strings.TrimSpace(r.FormValue("token")), By: who}
+	next := cloudflare.Conn{Token: strings.TrimSpace(r.FormValue("token")), By: who}
 	if from := r.FormValue("from"); from != "" && next.Token == "" {
-		old := cfConn{}
+		old := cloudflare.Conn{}
 		for _, d := range a.cfOthers(site.Domain, who) {
 			if d == from {
 				old = a.loadCF(d)
@@ -307,15 +177,15 @@ func (a *App) cfConnect(r *http.Request, site Site, who string) (res toolResult,
 		}
 		next.Token = old.Token
 	}
-	if !cfTokenRe.MatchString(next.Token) {
+	if !cloudflare.TokenRe.MatchString(next.Token) {
 		return res, errors.New("paste the API token from Cloudflare. It has about 40 letters and numbers")
 	}
-	zone, err := next.findZone(site.Domain)
+	zone, err := next.FindZone(site.Domain)
 	if err != nil {
 		return res, err
 	}
 	next.ZoneID, next.Zone = zone.ID, zone.Name
-	if _, err := next.setting("ssl"); err != nil {
+	if _, err := next.Setting("ssl"); err != nil {
 		return res, err
 	}
 	cfMu.Lock()
@@ -348,7 +218,7 @@ func (a *App) cfOthers(domain, who string) []string {
 }
 
 // cfDisconnect forgets the token, also when Cloudflare no longer accepts it.
-func (a *App) cfDisconnect(site Site, c cfConn) (res toolResult, err error) {
+func (a *App) cfDisconnect(site Site, c cloudflare.Conn) (res toolResult, err error) {
 	res.msg = "Disconnected. Your DNS records and the SSL mode at Cloudflare stay as they are. Delete the token at Cloudflare if nothing else uses it."
 	left := []string{}
 	if !c.AttackUntil.IsZero() {
@@ -357,10 +227,10 @@ func (a *App) cfDisconnect(site Site, c cfConn) (res toolResult, err error) {
 		}
 	}
 	if c.Edge {
-		if err := c.dropEdgeRule(site.Domain); err != nil {
+		if err := c.DropEdgeRule(site.Domain); err != nil {
 			left = append(left, "the cache rule of hostQ")
 		}
-		_ = a.changeCF(site.Domain, func(c *cfConn) { c.Edge = false })
+		_ = a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.Edge = false })
 		if err := a.cfWriteSite(site.Domain); err != nil {
 			return res, err
 		}
@@ -398,75 +268,39 @@ func (a *App) cfWriteSite(domain string) (err error) {
 
 // ---- SSL mode --------------------------------------------------------------
 
-// cfTrustsServer checks what Cloudflare checks in its strict mode.
-var cfTrustsServer = func(host string) error {
-	conn, err := tls.Dial("tcp", "127.0.0.1:443", &tls.Config{ServerName: host, InsecureSkipVerify: true})
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	certs := conn.ConnectionState().PeerCertificates
-	if len(certs) == 0 {
-		return errors.New("no certificate")
-	}
-	if time.Now().After(certs[0].NotAfter) {
-		return errors.New("the certificate has expired")
-	}
-	if err := certs[0].VerifyHostname(host); err != nil {
-		return err
-	}
-	if strings.Contains(strings.ToLower(certs[0].Issuer.String()), "cloudflare origin") {
-		return nil // made by Cloudflare for this, and trusted only there
-	}
-	return verifyChain(certs, host)
-}
-
-func verifyChain(certs []*x509.Certificate, host string) error {
-	pool := x509.NewCertPool()
-	for _, c := range certs[1:] {
-		pool.AddCert(c)
-	}
-	_, err := certs[0].Verify(x509.VerifyOptions{DNSName: host, Intermediates: pool})
-	return err
-}
-
-func (a *App) cfSetSSL(site Site, c cfConn, mode string) (string, error) {
+func (a *App) cfSetSSL(site Site, c cloudflare.Conn, mode string) (string, error) {
 	if mode != "strict" && mode != "full" {
 		return "", errors.New("choose Full or Full (strict)")
 	}
-	if err := cfTrustsServer(site.Domain); err != nil {
+	if err := cloudflare.TrustsServer(site.Domain); err != nil {
 		return "", errors.New("this website has no valid certificate on this server yet. Install HTTPS first, then try again")
 	}
-	if err := c.setSetting("ssl", mode); err != nil {
+	if err := c.SetSetting("ssl", mode); err != nil {
 		return "", err
 	}
-	return "Cloudflare now uses " + cfSSLNames[mode] + " for " + c.Zone + ". Endless redirects stop within a minute.", nil
+	return "Cloudflare now uses " + cloudflare.SSLNames[mode] + " for " + c.Zone + ". Endless redirects stop within a minute.", nil
 }
-
-var cfSSLNames = map[string]string{"off": "Off", "flexible": "Flexible", "full": "Full", "strict": "Full (strict)", "origin_pull": "Strict (SSL-Only Origin Pull)"}
 
 // ---- Under Attack mode -----------------------------------------------------
 
-const cfAttack = "under_attack"
-
 // attackTimer finds the website from which the attack mode of a domain was turned
 // on. It counts for every website of that domain.
-func (a *App) attackTimer(zone string) (string, cfConn) {
+func (a *App) attackTimer(zone string) (string, cloudflare.Conn) {
 	for _, d := range a.cfDomains() {
 		if c := a.loadCF(d); c.ZoneID == zone && !c.AttackUntil.IsZero() {
 			return d, c
 		}
 	}
-	return "", cfConn{}
+	return "", cloudflare.Conn{}
 }
 
-func (a *App) cfAttackOn(domain string, c cfConn) (msg string, err error) {
-	until := time.Now().Add(cfAttackTime)
-	before, err := c.setting("security_level")
+func (a *App) cfAttackOn(domain string, c cloudflare.Conn) (msg string, err error) {
+	until := time.Now().Add(cloudflare.AttackTime)
+	before, err := c.Setting("security_level")
 	if err != nil {
 		return "", err
 	}
-	if before == cfAttack {
+	if before == cloudflare.Attack {
 		// Perhaps turned on here for another website of the same domain.
 		before = "medium"
 		if d, o := a.attackTimer(c.ZoneID); d != "" {
@@ -474,42 +308,42 @@ func (a *App) cfAttackOn(domain string, c cfConn) (msg string, err error) {
 			if d != domain {
 				defer func() {
 					if err == nil { // this website's timer takes over
-						_ = a.changeCF(d, func(c *cfConn) { c.AttackUntil, c.AttackBefore, c.Problem = time.Time{}, "", "" })
+						_ = a.changeCF(d, func(c *cloudflare.Conn) { c.AttackUntil, c.AttackBefore, c.Problem = time.Time{}, "", "" })
 					}
 				}()
 			}
 		}
 	}
 	// Saved first: whatever happens next, hostQ will turn it off in time.
-	err = a.changeCF(domain, func(c *cfConn) { c.AttackUntil, c.AttackBefore, c.Problem = until, before, "" })
+	err = a.changeCF(domain, func(c *cloudflare.Conn) { c.AttackUntil, c.AttackBefore, c.Problem = until, before, "" })
 	if err != nil {
 		return "", a.customerError(err)
 	}
-	if err = c.setSetting("security_level", cfAttack); err != nil {
-		_ = a.changeCF(domain, func(now *cfConn) { now.AttackUntil, now.AttackBefore = c.AttackUntil, c.AttackBefore })
+	if err = c.SetSetting("security_level", cloudflare.Attack); err != nil {
+		_ = a.changeCF(domain, func(now *cloudflare.Conn) { now.AttackUntil, now.AttackBefore = c.AttackUntil, c.AttackBefore })
 		return "", err
 	}
 	return "Under Attack mode is on for " + c.Zone + ". It turns itself off at " + until.Format("15:04") + ".", nil
 }
 
-func (a *App) cfAttackOff(domain string, c cfConn) (string, error) {
-	now, err := c.setting("security_level")
+func (a *App) cfAttackOff(domain string, c cloudflare.Conn) (string, error) {
+	now, err := c.Setting("security_level")
 	if err != nil {
 		return "", err
 	}
 	if d, o := a.attackTimer(c.ZoneID); c.AttackUntil.IsZero() && d != "" {
 		domain, c.AttackBefore = d, o.AttackBefore
 	}
-	if now == cfAttack {
+	if now == cloudflare.Attack {
 		to := c.AttackBefore
-		if to == "" || to == cfAttack {
+		if to == "" || to == cloudflare.Attack {
 			to = "medium"
 		}
-		if err := c.setSetting("security_level", to); err != nil {
+		if err := c.SetSetting("security_level", to); err != nil {
 			return "", err
 		}
 	}
-	_ = a.changeCF(domain, func(c *cfConn) { c.AttackUntil, c.AttackBefore, c.Problem = time.Time{}, "", "" })
+	_ = a.changeCF(domain, func(c *cloudflare.Conn) { c.AttackUntil, c.AttackBefore, c.Problem = time.Time{}, "", "" })
 	return "Under Attack mode is off.", nil
 }
 
@@ -538,7 +372,7 @@ func (a *App) endAttacks(now time.Time) {
 			if c.Problem == "" {
 				a.audit("cloudflare.attack-end", "failure", domain)
 			}
-			_ = a.changeCF(domain, func(c *cfConn) { c.Problem = err.Error() })
+			_ = a.changeCF(domain, func(c *cloudflare.Conn) { c.Problem = err.Error() })
 			continue
 		}
 		a.audit("cloudflare.attack-end", "success", domain)
@@ -582,92 +416,6 @@ func cfEdgeMap(domain string) string {
 `
 }
 
-var cfEdgeCookies = []string{"wordpress_logged_in", "wordpress_sec", "wp-postpass", "comment_author", "woocommerce_", "wp_woocommerce_session", "edd_", "PHPSESSID"}
-var cfEdgePaths = []string{"/wp-admin", "/wp-login.php", "/wp-cron.php", "/wp-json", "/xmlrpc.php", "/cart", "/basket", "/checkout", "/my-account", "/account", "/login", "/logout", "/register", "/admin", "/order"}
-
-func cfEdgeExpression(hosts []string) string {
-	parts := []string{
-		`http.host in {"` + strings.Join(hosts, `" "`) + `"}`,
-		`http.request.uri.query eq ""`,
-		`http.request.uri.path.extension in {"" "html" "php"}`,
-	}
-	for _, p := range cfEdgePaths {
-		parts = append(parts, `not http.request.uri.path contains "`+p+`"`)
-	}
-	for _, c := range cfEdgeCookies {
-		parts = append(parts, `not http.cookie contains "`+c+`"`)
-	}
-	return "(" + strings.Join(parts, " and ") + ")"
-}
-
-type cfRule struct {
-	ID          string         `json:"id,omitempty"`
-	Action      string         `json:"action"`
-	Description string         `json:"description"`
-	Enabled     bool           `json:"enabled"`
-	Expression  string         `json:"expression"`
-	Parameters  map[string]any `json:"action_parameters,omitempty"`
-	Position    map[string]any `json:"position,omitempty"`
-}
-
-const cfCachePhase = "/rulesets/phases/http_request_cache_settings/entrypoint"
-
-func cfRuleName(domain string) string { return "hostQ: finished pages of " + domain }
-
-// edgeRule finds hostQ's rule. set is empty while the domain has no cache rules.
-func (c cfConn) edgeRule(domain string) (set, rule string, err error) {
-	var out struct {
-		ID    string   `json:"id"`
-		Rules []cfRule `json:"rules"`
-	}
-	err = c.call(http.MethodGet, c.zonePath(cfCachePhase), nil, &out, "Cache Rules: Edit")
-	var no *cfError
-	if errors.As(err, &no) && no.status == http.StatusNotFound {
-		return "", "", nil
-	}
-	for _, r := range out.Rules {
-		if r.Description == cfRuleName(domain) {
-			rule = r.ID
-		}
-	}
-	if err == nil && (!cfIDRe.MatchString(out.ID) || rule != "" && !cfIDRe.MatchString(rule)) {
-		err = &cfError{text: "Cloudflare gave an answer that hostQ does not understand"}
-	}
-	return out.ID, rule, err
-}
-
-func (c cfConn) putEdgeRule(domain string, hosts []string) error {
-	set, id, err := c.edgeRule(domain)
-	if err != nil {
-		return err
-	}
-	rule := cfRule{Action: "set_cache_settings", Description: cfRuleName(domain), Enabled: true, Expression: cfEdgeExpression(hosts), Parameters: map[string]any{
-		"cache":       true,
-		"edge_ttl":    map[string]any{"mode": "bypass_by_default"},
-		"browser_ttl": map[string]any{"mode": "respect_origin"},
-	}}
-	if len(rule.Expression) > 4000 {
-		return errors.New("this website has too many names for one cache rule")
-	}
-	const need = "Cache Rules: Edit"
-	switch {
-	case set == "":
-		return c.call(http.MethodPut, c.zonePath(cfCachePhase), map[string]any{"rules": []cfRule{rule}}, nil, need)
-	case id != "":
-		return c.call(http.MethodPatch, c.zonePath("/rulesets/"+set+"/rules/"+id), rule, nil, need)
-	}
-	rule.Position = map[string]any{"index": 1} // the owner's own rules come later and win
-	return c.call(http.MethodPost, c.zonePath("/rulesets/"+set+"/rules"), rule, nil, need)
-}
-
-func (c cfConn) dropEdgeRule(domain string) error {
-	set, id, err := c.edgeRule(domain)
-	if err != nil || id == "" {
-		return err
-	}
-	return c.call(http.MethodDelete, c.zonePath("/rulesets/"+set+"/rules/"+id), nil, nil, "Cache Rules: Edit")
-}
-
 // cfEdgeMissing says what has to be done before pages can be kept.
 func (a *App) cfEdgeMissing(site Site) string {
 	_, wp := a.siteWP(site)
@@ -682,24 +430,24 @@ func (a *App) cfEdgeMissing(site Site) string {
 	return ""
 }
 
-func (a *App) cfSetEdge(site Site, c cfConn, on bool) (string, error) {
+func (a *App) cfSetEdge(site Site, c cloudflare.Conn, on bool) (string, error) {
 	if on {
 		if why := a.cfEdgeMissing(site); why != "" {
 			return "", errors.New(strings.TrimSuffix(why, "."))
 		}
-		if err := c.putEdgeRule(site.Domain, a.cfHosts(c, site.Domain)); err != nil {
+		if err := c.PutEdgeRule(site.Domain, a.cfHosts(c, site.Domain)); err != nil {
 			return "", err
 		}
-	} else if err := c.dropEdgeRule(site.Domain); err != nil {
+	} else if err := c.DropEdgeRule(site.Domain); err != nil {
 		return "", err
 	}
-	if err := a.changeCF(site.Domain, func(c *cfConn) { c.Edge = on }); err != nil {
+	if err := a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.Edge = on }); err != nil {
 		return "", a.customerError(err)
 	}
 	if err := a.cfWriteSite(site.Domain); err != nil {
-		_ = a.changeCF(site.Domain, func(c *cfConn) { c.Edge = false })
+		_ = a.changeCF(site.Domain, func(c *cloudflare.Conn) { c.Edge = false })
 		if on {
-			_ = c.dropEdgeRule(site.Domain)
+			_ = c.DropEdgeRule(site.Domain)
 		}
 		return "", err
 	}
@@ -719,7 +467,7 @@ func (a *App) cfPurge(domain string) error {
 	if !c.On() || len(hosts) == 0 {
 		return nil
 	}
-	return c.call(http.MethodPost, c.zonePath("/purge_cache"), map[string]any{"hosts": hosts}, nil, "Cache Purge")
+	return c.Call(http.MethodPost, c.ZonePath("/purge_cache"), map[string]any{"hosts": hosts}, nil, "Cache Purge")
 }
 
 // loopsAtCloudflare opens the front page as a visitor would, if the domain goes

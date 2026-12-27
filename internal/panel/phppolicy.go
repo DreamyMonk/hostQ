@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -155,7 +156,7 @@ var tryExtensions = func(ver, dir string, names []string) error {
 	cmd, cancel, ok := webCommand(20*time.Second, dir, "php"+ver, append(args, "-m")...)
 	defer cancel()
 	if !ok {
-		return errNoWebUser
+		return siteuser.ErrNoWebUser
 	}
 	cmd.Env = append(cmd.Env, "PHP_INI_SCAN_DIR="+filepath.Join(phpEtcDir, ver, "fpm", "conf.d"))
 	out, err := siteOutput(cmd, true)

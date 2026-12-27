@@ -11,6 +11,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 // Websites can be hacked, and the panel is root. These helpers keep a website's
@@ -48,7 +50,7 @@ func (a *App) movedSite(real string) bool {
 	entries, _ := os.ReadDir(a.cfg.WebRoot)
 	for _, e := range entries {
 		link := filepath.Join(a.cfg.WebRoot, e.Name())
-		if e.Type()&os.ModeSymlink == 0 || !madeByRoot(link) {
+		if e.Type()&os.ModeSymlink == 0 || !siteuser.MadeByRoot(link) {
 			continue
 		}
 		if to, err := filepath.EvalSymlinks(link); err == nil && filepath.Dir(to) != to && (real == to || strings.HasPrefix(real, to+string(os.PathSeparator))) {
@@ -88,7 +90,7 @@ func mkdirOwned(dir string) error {
 	if err := os.Mkdir(dir, 0755); err != nil && !os.IsExist(err) {
 		return err
 	}
-	ownerOf(parent)(dir)
+	siteuser.OwnerOf(parent)(dir)
 	return nil
 }
 
@@ -163,7 +165,7 @@ func webHome(name string) string {
 		if name == "" {
 			name = "www-data"
 		}
-		chownToRunner(dir, name)
+		siteuser.ChownToRunner(dir, name)
 	}
 	return dir
 }
@@ -237,7 +239,7 @@ func webCommand(timeout time.Duration, dir, name string, args ...string) (cmd *e
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	cmd = exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	home := webHome(runnerName(dir))
+	home := webHome(siteuser.RunnerName(dir))
 	cmd.Env = []string{
 		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"HOME=" + home, "LANG=C.UTF-8", "TMPDIR=" + diskTemp,
@@ -245,7 +247,7 @@ func webCommand(timeout time.Duration, dir, name string, args ...string) (cmd *e
 		"WP_CLI_DISABLE_AUTO_CHECK_UPDATE=1",
 		"COMPOSER_HOME=" + home + "/composer", "COMPOSER_NO_INTERACTION=1",
 	}
-	ok = asWebUser(cmd)
-	killTogether(ctx, cmd)
+	ok = siteuser.AsWebUser(cmd)
+	siteuser.KillTogether(ctx, cmd)
 	return cmd, cancel, ok
 }

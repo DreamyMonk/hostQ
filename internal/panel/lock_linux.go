@@ -56,3 +56,18 @@ func lockHeld(path string) bool {
 	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 	return false
 }
+
+// tryLock takes an exclusive lock without waiting. The lock ends with release
+// or with the process.
+func (a *App) tryLock(name string) (release func(), ok bool) {
+	_ = os.MkdirAll(a.cfg.DataDir, 0700)
+	f, err := os.OpenFile(filepath.Join(a.cfg.DataDir, name), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return func() {}, true
+	}
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		f.Close()
+		return nil, false
+	}
+	return func() { f.Close() }, true
+}

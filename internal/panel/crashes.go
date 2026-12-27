@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
@@ -58,12 +59,14 @@ func clearCrashes() error {
 	return nil
 }
 
+func init() { siteuser.OnCrash = noteCrash }
+
 // noteCrash is called where a panic was caught.
 func noteCrash(where string, p any) {
 	c := Crash{When: time.Now(), Count: 1, Where: where, What: system.Shorten(fmt.Sprint(p), 400), Stack: crashStack()}
 	log.Printf("panic: %s: %s\n  %s", c.Where, c.What, strings.Join(c.Stack, "\n  "))
 	// File work runs with a website's rights, which do not reach this list.
-	asPanel(func() { keepCrash(c) })
+	siteuser.AsPanel(func() { keepCrash(c) })
 }
 
 func keepCrash(c Crash) {

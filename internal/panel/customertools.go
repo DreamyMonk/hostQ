@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -61,8 +62,8 @@ func (a *App) toolSite(c Customer, domain string) (Site, error) {
 // settings and on the disk.
 func (a *App) ownUser(domain string) bool {
 	m, ok := a.loadSiteMeta(domain)
-	name := siteUserName(domain)
-	return ok && m.User == name && folderRunsAs(siteFolder(a.cfg.WebRoot, domain), name)
+	name := siteuser.Name(domain)
+	return ok && m.User == name && siteuser.FolderRunsAs(siteFolder(a.cfg.WebRoot, domain), name)
 }
 
 // prepareTools gives websites their own user and closes the folders of the
@@ -105,7 +106,7 @@ func (a *App) keepFoldersShut() (open []string) {
 	entries, _ := os.ReadDir(a.cfg.WebRoot)
 	for _, e := range entries {
 		if e.IsDir() || e.Type()&os.ModeSymlink != 0 {
-			if !shutFolder(filepath.Join(a.cfg.WebRoot, e.Name())) {
+			if !siteuser.ShutFolder(filepath.Join(a.cfg.WebRoot, e.Name())) {
 				open = append(open, e.Name())
 			}
 		}
@@ -371,7 +372,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 		root := filepath.Join(siteFolder(a.cfg.WebRoot, domain), "htdocs")
 		site := Site{Domain: domain, Root: root}
 		if err = a.makeSiteFolder(root); err == nil {
-			if e := asFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
+			if e := siteuser.AsFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
 				err = e
 			}
 		}

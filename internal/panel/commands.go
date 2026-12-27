@@ -5,6 +5,8 @@ import (
 	"log"
 	"os"
 	"strconv"
+
+	"github.com/DreamyMonk/hostQ/internal/stack"
 )
 
 // command runs what somebody typed after `hostq`. Commands that change the server
@@ -164,7 +166,7 @@ func (app *App) command(name string, args []string) {
 		// Read-only: installed nginx/PHP/OpenSSL vs. first-fixed versions,
 		// risky nginx directives, hardening status. Exit 1 on critical.
 		rep := app.stackReport()
-		printStackReport(os.Stdout, rep)
+		stack.PrintReport(os.Stdout, rep)
 		if rep.Bad > 0 {
 			os.Exit(1)
 		}

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 // Tools of one website that its owner may use too: scheduled tasks, PHP,
@@ -102,7 +104,7 @@ func (a *App) siteRunsAs(domain string) string {
 func (a *App) siteCrons(domain string, customer bool) []CronJob {
 	own := []CronJob{}
 	for _, job := range a.listCronJobs() {
-		if job.Source == "managed" && (job.User == siteUserName(domain) || !customer && cronJobOf(job, domain)) {
+		if job.Source == "managed" && (job.User == siteuser.Name(domain) || !customer && cronJobOf(job, domain)) {
 			own = append(own, job)
 		}
 	}
@@ -133,7 +135,7 @@ func (a *App) cronTool(r *http.Request, site Site, customer bool, action string)
 		if err != nil {
 			return res, err
 		}
-		if job.User = a.siteRunsAs(site.Domain); customer && job.User != siteUserName(site.Domain) {
+		if job.User = a.siteRunsAs(site.Domain); customer && job.User != siteuser.Name(site.Domain) {
 			return res, errNotReady
 		}
 		// In the website's folder, so that commands can use short paths.

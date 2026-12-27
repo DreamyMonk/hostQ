@@ -6,9 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
+	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
@@ -28,11 +29,11 @@ func Main(version string) {
 	}
 	app := &App{
 		cfg: Config{
-			Addr:          env("HOSTQ_ADDR", "127.0.0.1:8090"),
-			DataDir:       env("HOSTQ_DATA_DIR", "/etc/hostq"),
-			WebRoot:       webRootDir,
-			NginxSitesDir: env("HOSTQ_NGINX_AVAILABLE", "/etc/nginx/sites-available"),
-			JWTSecret:     env("JWT_SECRET", ""),
+			Addr:          system.Env("HOSTQ_ADDR", "127.0.0.1:8090"),
+			DataDir:       system.Env("HOSTQ_DATA_DIR", "/etc/hostq"),
+			WebRoot:       siteuser.WebRoot,
+			NginxSitesDir: system.Env("HOSTQ_NGINX_AVAILABLE", "/etc/nginx/sites-available"),
+			JWTSecret:     system.Env("JWT_SECRET", ""),
 		},
 		cache: newMemCache(),
 	}
@@ -110,11 +111,4 @@ func Main(version string) {
 		go sayAlive(notify, ownAddress(app.cfg.Addr), aliveEvery)
 	}
 	log.Fatal(app.serveSplit(app.checkProxy(web.Gzip(securityHeaders(app.ownNameOnly(web.OwnFormsOnly(catchCrashes(mux))))))))
-}
-
-func env(key, fallback string) string {
-	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
-		return value
-	}
-	return fallback
 }

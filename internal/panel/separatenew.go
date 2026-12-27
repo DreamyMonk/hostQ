@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -93,8 +94,8 @@ func (a *App) closeSecrets(domain string) {
 	if root, ok := a.siteWP(Site{Domain: domain, Root: m.Root}); ok && root != m.Root {
 		dirs = append(dirs, root)
 	}
-	reader, locked := readerOf(top)
-	_ = asFileOwner(top, func() {
+	reader, locked := siteuser.ReaderOf(top)
+	_ = siteuser.AsFileOwner(top, func() {
 		for _, dir := range dirs {
 			if dir != top && !strings.HasPrefix(dir, top+string(os.PathSeparator)) {
 				continue

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 func (a *App) databases(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +33,7 @@ func dbLogins(dbs []DatabaseInfo) []string {
 	names := []string{}
 	for _, db := range dbs {
 		for _, u := range db.Users {
-			if safeDBUser(u.Login) == u.Login && !hasString(names, u.Login) {
+			if safeDBUser(u.Login) == u.Login && !system.Has(names, u.Login) {
 				names = append(names, u.Login)
 			}
 		}

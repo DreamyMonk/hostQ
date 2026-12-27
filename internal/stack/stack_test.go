@@ -1,4 +1,4 @@
-package panel
+package stack
 
 import (
 	"os"
@@ -17,17 +17,17 @@ func TestUpstreamVersion(t *testing.T) {
 		"8.4.28":                                  "8.4.28",
 	}
 	for in, want := range cases {
-		if got := upstreamVersion(in); got != want {
+		if got := UpstreamVersion(in); got != want {
 			t.Errorf("upstreamVersion(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
 func TestCmpVer(t *testing.T) {
-	if cmpVer("8.3.37", "8.3.36") != 1 || cmpVer("8.3.9", "8.3.37") != -1 || cmpVer("1.30.9", "1.30.9") != 0 {
+	if CompareVersions("8.3.37", "8.3.36") != 1 || CompareVersions("8.3.9", "8.3.37") != -1 || CompareVersions("1.30.9", "1.30.9") != 0 {
 		t.Fatal("cmpVer basic ordering wrong")
 	}
-	if cmpVer("1.31.11", "1.31.2") != 1 {
+	if CompareVersions("1.31.11", "1.31.2") != 1 {
 		t.Fatal("cmpVer must compare numerically, not lexically")
 	}
 }
@@ -43,17 +43,17 @@ func TestNginxUpstreamFixed(t *testing.T) {
 		"1.29.7":  false,
 	}
 	for v, want := range cases {
-		if got := nginxUpstreamFixed(v); got != want {
+		if got := NginxUpstreamFixed(v); got != want {
 			t.Errorf("nginxUpstreamFixed(%s) = %v, want %v", v, got, want)
 		}
 	}
 }
 
 func TestIsDistroBuild(t *testing.T) {
-	if !isDistroBuild("1.24.0-2ubuntu7.5") || !isDistroBuild("1.22.1-9+deb12u2") {
+	if !IsDistroBuild("1.24.0-2ubuntu7.5") || !IsDistroBuild("1.22.1-9+deb12u2") {
 		t.Fatal("distro builds not detected")
 	}
-	if isDistroBuild("1.30.9-1~noble") {
+	if IsDistroBuild("1.30.9-1~noble") {
 		t.Fatal("nginx.org build detected as distro")
 	}
 }
@@ -70,7 +70,7 @@ func TestDistroNginxFixed(t *testing.T) {
 		"1.24.0-2ubuntu7.23~x1": false,
 		"":                      false,
 	} {
-		if got := distroNginxFixed(v); got != want {
+		if got := DistroNginxFixed(v); got != want {
 			t.Errorf("distroNginxFixed(%q) = %v, want %v", v, got, want)
 		}
 	}
@@ -79,12 +79,21 @@ func TestDistroNginxFixed(t *testing.T) {
 func TestNewPHPPins(t *testing.T) {
 	pin := func(v string) string { return "Package: php" + v + "*\nPin: release *\nPin-Priority: -1\n" }
 	names := "php8.6-cli\nphp8.4-fpm\nphp-mysql\nphp8.6\nphp8.10-fpm\nphp8.3-common\nphpmyadmin\nphp7.4-cli\n"
-	if got, want := newPHPPins([]string{"nginx", "php-common", "php8.3", "php8.4-fpm"}, names), pin("7.4")+"\n"+pin("8.10")+"\n"+pin("8.6"); got != want {
+	if got, want := NewPHPPins([]string{"nginx", "php-common", "php8.3", "php8.4-fpm"}, names), pin("7.4")+"\n"+pin("8.10")+"\n"+pin("8.6"); got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
-	if got := newPHPPins([]string{"php8.4-fpm"}, "php8.4-cli\n"); got != "" {
+	if got := NewPHPPins([]string{"php8.4-fpm"}, "php8.4-cli\n"); got != "" {
 		t.Errorf("nothing to keep out, got %q", got)
 	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }
 
 func TestOldPHPSource(t *testing.T) {
@@ -105,7 +114,7 @@ func TestOldPHPSource(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.text), 0644); err != nil {
 			t.Fatal(err)
 		}
-		if got := oldPHPSource(dir); got != c.want {
+		if got := OldPHPSource(dir); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -116,10 +125,10 @@ func TestOldPHPSource(t *testing.T) {
 
 func TestParseAptCandidate(t *testing.T) {
 	policy := "nginx:\n  Installed: 1.24.0-2ubuntu7.4\n  Candidate: 1.24.0-2ubuntu7.5\n  Version table:\n"
-	if got := parseAptCandidate(policy); got != "1.24.0-2ubuntu7.5" {
+	if got := ParseAptCandidate(policy); got != "1.24.0-2ubuntu7.5" {
 		t.Fatalf("got %q", got)
 	}
-	if got := parseAptCandidate("x:\n  Candidate: (none)\n"); got != "" {
+	if got := ParseAptCandidate("x:\n  Candidate: (none)\n"); got != "" {
 		t.Fatalf("(none) should map to empty, got %q", got)
 	}
 }
@@ -128,7 +137,7 @@ func TestFilterStackPackages(t *testing.T) {
 	in := "nginx\tii \nnginx-common\tii \nlibnginx-mod-http-geoip:amd64\tii \nphp8.3-fpm\tii \nphp8.3\tii \n" +
 		"phpmyadmin\tii \nphp8.2-mysql\trc \nopenssl\tii \nlibssl3t64:amd64\tii \nmariadb-server\tii \ncurl\tii \n"
 	want := []string{"libnginx-mod-http-geoip", "libssl3t64", "nginx", "nginx-common", "openssl", "php8.3", "php8.3-fpm"}
-	if got := filterStackPackages(in); !reflect.DeepEqual(got, want) {
+	if got := FilterPackages(in); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v\nwant %v", got, want)
 	}
 }
@@ -146,7 +155,7 @@ func TestScanNginxRisks(t *testing.T) {
 	clean := filepath.Join(dir, "clean")
 	os.WriteFile(clean, []byte("server {\n    listen 80;\n    root /var/www/x;\n    location / { try_files $uri $uri/ /index.php?$query_string; }\n}\n"), 0644)
 
-	got := scanNginxRisks([]string{risky, clean})
+	got := ScanNginxRisks([]string{risky, clean})
 	cves := map[string]bool{}
 	for _, f := range got {
 		if f.File == clean {

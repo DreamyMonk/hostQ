@@ -1,8 +1,6 @@
 package panel
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -13,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
@@ -20,28 +19,6 @@ import (
 // By default every website runs as www-data, so one hacked website can read the
 // files of the others. A separated website has a Linux user and a PHP pool of its
 // own, and a top folder that only that user and Nginx can open.
-
-const siteUserPrefix = "hqs-"
-
-var webRootDir = env("WEB_ROOT", "/var/www")
-
-// siteTop returns the folder of the website that path is in, directly in the web
-// root, or "" for a path outside.
-func siteTop(path string) string { return topFolder(webRootDir, path) }
-
-func topFolder(root, path string) string {
-	root = filepath.Clean(root)
-	rel, err := filepath.Rel(root, filepath.Clean(path))
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
-		return ""
-	}
-	return filepath.Join(root, strings.SplitN(rel, string(os.PathSeparator), 2)[0])
-}
-
-func siteUserName(domain string) string {
-	sum := sha256.Sum256([]byte(domain))
-	return siteUserPrefix + hex.EncodeToString(sum[:])[:12]
-}
 
 // phpSocket is where Nginx and Apache reach a website's PHP.
 func phpSocket(phpVersion, user string) string {
@@ -144,17 +121,17 @@ func (a *App) poolFor(m SiteMeta) string {
 // ensurePool makes sure that a separated website's user and PHP pool exist
 // before Nginx is sent there.
 func (a *App) ensurePool(m SiteMeta) error {
-	if m.User != siteUserName(m.Domain) || !phpVersionRe.MatchString(m.PHPVersion) {
+	if m.User != siteuser.Name(m.Domain) || !phpVersionRe.MatchString(m.PHPVersion) {
 		return errors.New("the website's own user is not valid")
 	}
-	if err := addSystemUser(m.User); err != nil {
+	if err := siteuser.Add(m.User); err != nil {
 		return err
 	}
-	if _, ok := lookupRunner(m.phpUser()); !ok { // lost with an old server
-		if err := addSystemUser(m.phpUser()); err != nil {
+	if _, ok := siteuser.LookupRunner(m.phpUser()); !ok { // lost with an old server
+		if err := siteuser.Add(m.phpUser()); err != nil {
 			return err
 		}
-		relock(siteFolder(a.cfg.WebRoot, m.Domain))
+		siteuser.Relock(siteFolder(a.cfg.WebRoot, m.Domain))
 	}
 	sock := phpSocket(m.PHPVersion, m.User)
 	path, want := poolPath(m.PHPVersion, m.Domain), a.poolFor(m)
@@ -249,24 +226,24 @@ func (a *App) separateSite(site Site, on bool) error {
 	}
 	old := m
 	if m.User, m.NoPrograms = "", false; on {
-		m.User = siteUserName(site.Domain)
+		m.User = siteuser.Name(site.Domain)
 		if err := a.ensurePool(m); err != nil {
 			a.dropPools(site.Domain, "")
 			return err
 		}
 	}
 	give := func(name string) error {
-		run, ok := lookupRunner(name)
+		run, ok := siteuser.LookupRunner(name)
 		if !ok {
-			return errNoWebUser
+			return siteuser.ErrNoWebUser
 		}
-		err := chownTree(real, run)
+		err := siteuser.ChownTree(real, run)
 		if err == nil && !run.Own {
 			err = os.Chmod(real, 0755)
 		}
 		return err
 	}
-	names := map[bool]string{true: siteUserName(site.Domain), false: "www-data"}
+	names := map[bool]string{true: siteuser.Name(site.Domain), false: "www-data"}
 	if err = give(names[on]); err == nil {
 		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
 			a.moveCronJobs(site.Domain, names[!on], names[on])
@@ -293,10 +270,10 @@ func (a *App) separateSite(site Site, on bool) error {
 // removeSiteUser removes a website's PHP pool and user. Nothing may belong to it
 // any more: the next user could get the same number.
 func (a *App) removeSiteUser(domain string) {
-	name := siteUserName(domain)
+	name := siteuser.Name(domain)
 	dropSiteRedis(domain)
-	defer dropSystemUser(readerName(domain)) // after the pool that uses it
-	if _, ok := lookupRunner(name); !ok {
+	defer siteuser.Drop(siteuser.ReaderName(domain)) // after the pool that uses it
+	if _, ok := siteuser.LookupRunner(name); !ok {
 		return
 	}
 	a.dropPools(domain, "")
@@ -314,7 +291,7 @@ func (a *App) moveCronJobs(domain, from, to string) {
 	}
 	_ = editCronJobs(func(jobs []CronJob) []CronJob {
 		for i := range jobs {
-			if jobs[i].User == from && (strings.HasPrefix(from, siteUserPrefix) || cronJobOf(jobs[i], domain)) {
+			if jobs[i].User == from && (strings.HasPrefix(from, siteuser.Prefix) || cronJobOf(jobs[i], domain)) {
 				jobs[i].User = to
 			}
 		}
@@ -345,7 +322,7 @@ func (a *App) realPath(path string) (string, error) {
 	}
 	if a.inWebRoot(path) {
 		// The top folder itself can be a link of the operator, to another disk.
-		top, err := filepath.EvalSymlinks(topFolder(a.cfg.WebRoot, path))
+		top, err := filepath.EvalSymlinks(siteuser.TopFolder(a.cfg.WebRoot, path))
 		if err != nil {
 			return "", err
 		}
@@ -358,7 +335,7 @@ func (a *App) realPath(path string) (string, error) {
 
 // makeSiteFolder creates a website's folder and gives it to the website.
 func (a *App) makeSiteFolder(dir string) error {
-	top := topFolder(a.cfg.WebRoot, dir)
+	top := siteuser.TopFolder(a.cfg.WebRoot, dir)
 	if top == "" || !a.staysInWebRoot(dir) {
 		return errors.New("the website folder is outside the web root")
 	}
@@ -367,11 +344,11 @@ func (a *App) makeSiteFolder(dir string) error {
 			return err
 		}
 	}
-	if info, err := os.Lstat(top); err == nil && info.IsDir() && madeByRoot(top) {
-		chownToWebUser(top) // made just now, or by an older hostQ
+	if info, err := os.Lstat(top); err == nil && info.IsDir() && siteuser.MadeByRoot(top) {
+		siteuser.ChownToWebUser(top) // made just now, or by an older hostQ
 	}
 	var err error
-	if e := asFileOwner(dir, func() { err = mkdirOwned(dir) }); e != nil {
+	if e := siteuser.AsFileOwner(dir, func() { err = mkdirOwned(dir) }); e != nil {
 		return e
 	}
 	return err
@@ -387,16 +364,16 @@ func (a *App) ownSiteFolder(dir string) error {
 	if err != nil {
 		return err
 	}
-	return giveToSite(real)
+	return siteuser.Give(real)
 }
 
 // pinFolder opens a folder of a website so that it cannot be swapped for a link
 // while the panel works in it. Folders that are missing are created with the
 // owner of the one they are in.
-func (a *App) pinFolder(dir string) (*safeDir, error) {
+func (a *App) pinFolder(dir string) (*siteuser.Dir, error) {
 	real, err := a.realPath(dir)
 	if err == nil {
-		return openSafeDir(real)
+		return siteuser.OpenDir(real)
 	}
 	if !os.IsNotExist(err) || system.PathTaken(dir) || filepath.Dir(dir) == dir {
 		return nil, err
@@ -410,12 +387,9 @@ func (a *App) pinFolder(dir string) (*safeDir, error) {
 	if err := os.Mkdir(p, 0755); err != nil && !os.IsExist(err) {
 		return nil, err
 	}
-	parent.owner()(p)
+	parent.Owner()(p)
 	return parent.Child(filepath.Base(dir))
 }
-
-// owner gives another path the owner of this folder.
-func (d *safeDir) owner() func(string) { return ownerOf(d.Path + "/.") }
 
 // fixModes sets the owner and modes of a website's files. chmod follows links, so
 // it runs as the website's user: as root, a site could swap in a link and open a
@@ -425,7 +399,7 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 	if err != nil {
 		return err
 	}
-	if err := giveToSite(real); err != nil {
+	if err := siteuser.Give(real); err != nil {
 		return err
 	}
 	for _, args := range [][]string{
@@ -433,19 +407,19 @@ func (a *App) fixModes(base, dirMode, fileMode string) error {
 		{base, "-type", "f", "-exec", "chmod", fileMode, "{}", "+"},
 	} {
 		cmd := exec.Command("find", append([]string{"-H"}, args...)...)
-		cmd.Dir = siteTop(base)
-		if !asWebUser(cmd) {
-			return errNoWebUser
+		cmd.Dir = siteuser.Top(base)
+		if !siteuser.AsWebUser(cmd) {
+			return siteuser.ErrNoWebUser
 		}
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return system.CommandError(out, err)
 		}
 	}
-	if name := runnerName(base); name != "" && filepath.Clean(base) == siteTop(base) {
+	if name := siteuser.RunnerName(base); name != "" && filepath.Clean(base) == siteuser.Top(base) {
 		if err := os.Chmod(real, 0750); err != nil { // still closed for other websites
 			return err
 		}
 	}
-	relock(base)
+	siteuser.Relock(base)
 	return nil
 }

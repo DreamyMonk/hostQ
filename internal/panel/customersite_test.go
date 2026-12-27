@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -103,7 +104,7 @@ func TestCustomerNames(t *testing.T) {
 
 func TestCustomerRulesReachTheConfiguration(t *testing.T) {
 	a, _ := toolsApp(t)
-	m := SiteMeta{Domain: "mine.com", Root: filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs"), PHPVersion: "8.4", User: siteUserName("mine.com")}
+	m := SiteMeta{Domain: "mine.com", Root: filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs"), PHPVersion: "8.4", User: siteuser.Name("mine.com")}
 	plain := a.renderSite(m, false, false)
 	if err := a.saveWebRules("mine.com", WebRules{Headers: true, Rules: "location / { try_files $uri =404; }"}); err != nil {
 		t.Fatal(err)
@@ -140,8 +141,10 @@ func TestApacheSwitchNeedsPermission(t *testing.T) {
 		t.Errorf("the form switched it: %s", msg)
 	}
 	c.Apache = true
-	if _, err := a.customerBackend(c, site, "apache"); err == nil || !strings.Contains(err.Error(), "not installed") {
-		t.Errorf("without Apache: %v", err)
+	if !apacheInstalled() {
+		if _, err := a.customerBackend(c, site, "apache"); err == nil || !strings.Contains(err.Error(), "not installed") {
+			t.Errorf("without Apache: %v", err)
+		}
 	}
 	if _, err := a.customerBackend(c, site, "other"); err == nil {
 		t.Error("an unknown server is accepted")

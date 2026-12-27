@@ -6,79 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/remote"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
-
-type BackupDest struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Type        string `json:"type"` // s3 | r2 | gdrive | onedrive
-	Bucket      string `json:"bucket,omitempty"`
-	Folder      string `json:"folder,omitempty"`
-	Endpoint    string `json:"endpoint,omitempty"` // shown in the UI; not secret
-	Created     string `json:"created"`
-	LastTest    string `json:"lastTest,omitempty"`
-	LastTestOK  bool   `json:"lastTestOk,omitempty"`
-	LastTestMsg string `json:"lastTestMsg,omitempty"`
-}
-
-// RemoteBackup is one off-site copy.
-type RemoteBackup struct {
-	Name    string
-	Size    string
-	ModTime string
-}
-
-var destTypeLabels = map[string]string{
-	"s3":       "Amazon S3 / S3-compatible",
-	"r2":       "Cloudflare R2",
-	"gdrive":   "Google Drive",
-	"onedrive": "Microsoft OneDrive",
-}
-
-func (d BackupDest) TypeLabel() string { return destTypeLabels[d.Type] }
-
-// Where shows the destination's base location (no secrets).
-func (d BackupDest) Where() string {
-	switch d.Type {
-	case "s3", "r2":
-		return strings.Trim(d.Bucket+"/"+strings.Trim(d.Folder, "/"), "/")
-	}
-	if f := strings.Trim(d.Folder, "/"); f != "" {
-		return f
-	}
-	return "/"
-}
-
-func remoteName(id string) string { return "hq_" + id }
-
-// basePath is the rclone path of the destination root, e.g. "hq_ab12:bucket/folder".
-func (d BackupDest) basePath() string {
-	p := strings.Trim(d.Folder, "/")
-	if d.Type == "s3" || d.Type == "r2" {
-		p = strings.Trim(d.Bucket+"/"+p, "/")
-	}
-	return remoteName(d.ID) + ":" + p
-}
-
-func (d BackupDest) sitePath(domain string) string {
-	b := d.basePath()
-	if strings.HasSuffix(b, ":") {
-		return b + domain
-	}
-	return b + "/" + domain
-}
 
 // ---- persistence ------------------------------------------------------------
 
@@ -87,19 +25,19 @@ var offsiteMu sync.Mutex
 func (a *App) destsPath() string  { return filepath.Join(a.cfg.DataDir, "backup-destinations.json") }
 func (a *App) rcloneConf() string { return filepath.Join(a.cfg.DataDir, "rclone.conf") }
 
-func (a *App) loadDests() []BackupDest {
+func (a *App) loadDests() []remote.Dest {
 	data, err := os.ReadFile(a.destsPath())
 	if err != nil {
 		return nil
 	}
-	var out []BackupDest
+	var out []remote.Dest
 	if json.Unmarshal(data, &out) != nil {
 		return nil
 	}
 	return out
 }
 
-func (a *App) saveDests(ds []BackupDest) error {
+func (a *App) saveDests(ds []remote.Dest) error {
 	if err := os.MkdirAll(a.cfg.DataDir, 0700); err != nil {
 		return err
 	}
@@ -107,13 +45,13 @@ func (a *App) saveDests(ds []BackupDest) error {
 	return system.WriteFileAtomic(a.destsPath(), data, 0600)
 }
 
-func (a *App) findDest(id string) (BackupDest, bool) {
+func (a *App) findDest(id string) (remote.Dest, bool) {
 	for _, d := range a.loadDests() {
 		if d.ID == id {
 			return d, true
 		}
 	}
-	return BackupDest{}, false
+	return remote.Dest{}, false
 }
 
 // ---- rclone.conf (INI) ------------------------------------------------------
@@ -121,89 +59,9 @@ func (a *App) findDest(id string) (BackupDest, bool) {
 // file is the source of truth for credentials: we only ever add or remove
 // whole sections, never regenerate the file.
 
-type iniSection struct {
-	name  string
-	lines []string
-}
-
-func parseINI(text string) []iniSection {
-	var out []iniSection
-	cur := iniSection{} // preamble (comments) before the first section
-	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
-			out = append(out, cur)
-			cur = iniSection{name: strings.TrimSpace(t[1 : len(t)-1])}
-			continue
-		}
-		if t != "" {
-			cur.lines = append(cur.lines, line)
-		}
-	}
-	return append(out, cur)
-}
-
-func renderINI(secs []iniSection) string {
-	var b strings.Builder
-	for _, s := range secs {
-		if s.name == "" {
-			for _, l := range s.lines {
-				b.WriteString(l + "\n")
-			}
-			continue
-		}
-		b.WriteString("[" + s.name + "]\n")
-		for _, l := range s.lines {
-			b.WriteString(l + "\n")
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
-// setINISection replaces (or appends) one section. kv is written in key order.
-func setINISection(text, name string, kv map[string]string) string {
-	secs := parseINI(text)
-	keys := make([]string, 0, len(kv))
-	for k := range kv {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	lines := make([]string, 0, len(keys))
-	for _, k := range keys {
-		lines = append(lines, k+" = "+kv[k])
-	}
-	out := []iniSection{}
-	done := false
-	for _, s := range secs {
-		if s.name == name {
-			if !done {
-				out = append(out, iniSection{name: name, lines: lines})
-				done = true
-			}
-			continue
-		}
-		out = append(out, s)
-	}
-	if !done {
-		out = append(out, iniSection{name: name, lines: lines})
-	}
-	return renderINI(out)
-}
-
-func removeINISection(text, name string) string {
-	out := []iniSection{}
-	for _, s := range parseINI(text) {
-		if s.name != name {
-			out = append(out, s)
-		}
-	}
-	return renderINI(out)
-}
-
 func (a *App) writeRemote(name string, kv map[string]string) error {
 	cur, _ := os.ReadFile(a.rcloneConf())
-	return system.WriteFileAtomic(a.rcloneConf(), []byte(setINISection(string(cur), name, kv)), 0600)
+	return system.WriteFileAtomic(a.rcloneConf(), []byte(remote.SetINISection(string(cur), name, kv)), 0600)
 }
 
 func (a *App) dropRemote(name string) error {
@@ -211,213 +69,24 @@ func (a *App) dropRemote(name string) error {
 	if err != nil {
 		return nil
 	}
-	return system.WriteFileAtomic(a.rcloneConf(), []byte(removeINISection(string(cur), name)), 0600)
+	return system.WriteFileAtomic(a.rcloneConf(), []byte(remote.RemoveINISection(string(cur), name)), 0600)
 }
 
 // ---- input validation -------------------------------------------------------
 
-var (
-	reKeyID     = regexp.MustCompile(`^[A-Za-z0-9_+/=-]{8,128}$`)
-	reBucket    = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
-	reRegion    = regexp.MustCompile(`^[a-z0-9-]{0,32}$`)
-	reAccountID = regexp.MustCompile(`^[a-f0-9]{32}$`)
-	reFolder    = regexp.MustCompile(`^[A-Za-z0-9._ /-]{0,200}$`)
-	reEndpoint  = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/?$`)
-	reDestName  = regexp.MustCompile(`^[\p{L}\p{N} ._()/-]{1,60}$`)
-)
-
-func cleanFolder(f string) (string, error) {
-	f = strings.Trim(strings.TrimSpace(f), "/")
-	if !reFolder.MatchString(f) {
-		return "", errors.New("folder may only use letters, numbers, spaces, . _ - and /")
-	}
-	for _, part := range strings.Split(f, "/") {
-		if part == ".." || part == "." {
-			return "", errors.New("folder may not contain . or .. segments")
-		}
-	}
-	return f, nil
-}
-
-// noNewline guards every value we write into rclone.conf.
-func noNewline(vals ...string) error {
-	for _, v := range vals {
-		if strings.ContainsAny(v, "\r\n") {
-			return errors.New("values must be on one line")
-		}
-	}
-	return nil
-}
-
-// cleanOAuthToken accepts the JSON printed by `rclone authorize` (possibly
-// wrapped in the "Paste the following into your remote machine --->" banner)
-// and returns it compacted onto one line, plus the access token.
-func cleanOAuthToken(raw string) (string, string, error) {
-	raw = strings.TrimSpace(raw)
-	if i := strings.Index(raw, "{"); i >= 0 {
-		if j := strings.LastIndex(raw, "}"); j > i {
-			raw = raw[i : j+1]
-		}
-	}
-	var tok map[string]any
-	if err := json.Unmarshal([]byte(raw), &tok); err != nil {
-		return "", "", errors.New("the token is not valid JSON — paste the full {…} block rclone authorize printed")
-	}
-	access, _ := tok["access_token"].(string)
-	refresh, _ := tok["refresh_token"].(string)
-	if access == "" || refresh == "" {
-		return "", "", errors.New("the token must contain access_token and refresh_token")
-	}
-	var buf bytes.Buffer
-	if err := json.Compact(&buf, []byte(raw)); err != nil {
-		return "", "", err
-	}
-	return buf.String(), access, nil
-}
-
-// oneDriveLookup asks Microsoft Graph which drive the token belongs to; rclone
-// needs drive_id and drive_type and would otherwise prompt for them.
-var oneDriveLookup = func(accessToken string) (id, kind string, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://graph.microsoft.com/v1.0/me/drive", nil)
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", "", fmt.Errorf("could not reach Microsoft Graph: %w", err)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode != http.StatusOK {
-		return "", "", fmt.Errorf("Microsoft rejected the token (HTTP %d) — run rclone authorize \"onedrive\" again and paste the new token", resp.StatusCode)
-	}
-	var d struct {
-		ID        string `json:"id"`
-		DriveType string `json:"driveType"`
-	}
-	if json.Unmarshal(body, &d) != nil || d.ID == "" {
-		return "", "", errors.New("unexpected response from Microsoft Graph")
-	}
-	return d.ID, d.DriveType, nil
-}
-
-// DestInput is the add-destination form.
-type DestInput struct {
-	Name, Type, Folder                 string
-	AccessKey, SecretKey, Region       string
-	Bucket, Endpoint, AccountID, Token string
-}
-
-// buildRemote validates input and returns the stored record plus the rclone
-// section for it. Pure apart from the OneDrive drive lookup.
-func buildRemote(in DestInput, id string) (BackupDest, map[string]string, error) {
-	d := BackupDest{ID: id, Name: strings.TrimSpace(in.Name), Type: in.Type, Created: time.Now().Format(time.RFC3339)}
-	if d.Name == "" {
-		d.Name = destTypeLabels[in.Type]
-	}
-	if !reDestName.MatchString(d.Name) {
-		return d, nil, errors.New("name may use letters, numbers, spaces and . _ ( ) / -")
-	}
-	folder, err := cleanFolder(in.Folder)
-	if err != nil {
-		return d, nil, err
-	}
-	d.Folder = folder
-	kv := map[string]string{}
-	trim := strings.TrimSpace
-	switch in.Type {
-	case "s3", "r2":
-		ak, sk, bucket := trim(in.AccessKey), trim(in.SecretKey), trim(in.Bucket)
-		if !reKeyID.MatchString(ak) || !reKeyID.MatchString(sk) {
-			return d, nil, errors.New("enter a valid access key ID and secret access key")
-		}
-		if !reBucket.MatchString(bucket) {
-			return d, nil, errors.New("enter a valid bucket name (lowercase letters, numbers, dots and dashes)")
-		}
-		d.Bucket = bucket
-		kv["type"] = "s3"
-		kv["access_key_id"] = ak
-		kv["secret_access_key"] = sk
-		if in.Type == "r2" {
-			acct := strings.ToLower(trim(in.AccountID))
-			if !reAccountID.MatchString(acct) {
-				return d, nil, errors.New("enter your Cloudflare account ID (32 hex characters, shown in the R2 dashboard)")
-			}
-			kv["provider"] = "Cloudflare"
-			kv["region"] = "auto"
-			kv["endpoint"] = "https://" + acct + ".r2.cloudflarestorage.com"
-			kv["no_check_bucket"] = "true" // object-scoped R2 tokens can't create buckets
-			d.Endpoint = kv["endpoint"]
-		} else {
-			region := trim(in.Region)
-			if region == "" {
-				region = "us-east-1"
-			}
-			if !reRegion.MatchString(region) {
-				return d, nil, errors.New("enter a valid region such as us-east-1")
-			}
-			kv["region"] = region
-			kv["provider"] = "AWS"
-			if ep := trim(in.Endpoint); ep != "" {
-				if !reEndpoint.MatchString(ep) {
-					return d, nil, errors.New("endpoint must look like https://s3.example.com")
-				}
-				kv["provider"] = "Other"
-				kv["endpoint"] = ep
-				d.Endpoint = ep
-			}
-			kv["no_check_bucket"] = "true"
-		}
-	case "gdrive", "onedrive":
-		tok, access, err := cleanOAuthToken(in.Token)
-		if err != nil {
-			return d, nil, err
-		}
-		kv["token"] = tok
-		if in.Type == "gdrive" {
-			kv["type"] = "drive"
-			kv["scope"] = "drive"
-		} else {
-			kv["type"] = "onedrive"
-			id, kind, err := oneDriveLookup(access)
-			if err != nil {
-				return d, nil, err
-			}
-			kv["drive_id"] = id
-			kv["drive_type"] = kind
-		}
-		if d.Folder == "" {
-			d.Folder = "hostq-backups"
-		}
-	default:
-		return d, nil, errors.New("choose a storage type")
-	}
-	if d.Folder == "" && (in.Type == "s3" || in.Type == "r2") {
-		d.Folder = "hostq-backups"
-	}
-	vals := []string{}
-	for _, v := range kv {
-		vals = append(vals, v)
-	}
-	if err := noNewline(vals...); err != nil {
-		return d, nil, err
-	}
-	return d, kv, nil
-}
-
-func (a *App) addDest(in DestInput) (BackupDest, error) {
-	d, kv, err := buildRemote(in, randomToken()[:10])
+func (a *App) addDest(in remote.Input) (remote.Dest, error) {
+	d, kv, err := remote.Build(in, randomToken()[:10])
 	if err != nil {
 		return d, err
 	}
 	offsiteMu.Lock()
 	defer offsiteMu.Unlock()
-	if err := a.writeRemote(remoteName(d.ID), kv); err != nil {
+	if err := a.writeRemote(remote.Name(d.ID), kv); err != nil {
 		return d, err
 	}
 	ds := append(a.loadDests(), d)
 	if err := a.saveDests(ds); err != nil {
-		_ = a.dropRemote(remoteName(d.ID))
+		_ = a.dropRemote(remote.Name(d.ID))
 		return d, err
 	}
 	return d, nil
@@ -442,7 +111,7 @@ func (a *App) deleteDest(id string) error {
 	if err := a.saveDests(out); err != nil {
 		return err
 	}
-	return a.dropRemote(remoteName(id))
+	return a.dropRemote(remote.Name(id))
 }
 
 func (a *App) recordDestTest(id string, ok bool, msg string) {
@@ -461,13 +130,8 @@ func (a *App) recordDestTest(id string, ok bool, msg string) {
 
 // ---- rclone execution -------------------------------------------------------
 
-func rcloneInstalled() bool {
-	_, err := exec.LookPath("rclone")
-	return err == nil
-}
-
 func (a *App) rclone(timeout time.Duration, args ...string) (string, error) {
-	if !rcloneInstalled() {
+	if !remote.RcloneInstalled() {
 		return "", errors.New("rclone is not installed. Install it on the Services page")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
@@ -501,14 +165,14 @@ func lastLine(s, fallback string) string {
 }
 
 // testDest proves we can write and delete under the destination root.
-func (a *App) testDest(d BackupDest) error {
-	probe := d.basePath()
+func (a *App) testDest(d remote.Dest) error {
+	probe := d.BasePath()
 	if !strings.HasSuffix(probe, ":") {
 		probe += "/"
 	}
 	probe += ".hostq-write-test"
 	if d.Type == "gdrive" || d.Type == "onedrive" {
-		if _, err := a.rclone(60*time.Second, "mkdir", d.basePath()); err != nil {
+		if _, err := a.rclone(60*time.Second, "mkdir", d.BasePath()); err != nil {
 			return err
 		}
 	}
@@ -521,15 +185,13 @@ func (a *App) testDest(d BackupDest) error {
 	return nil
 }
 
-func (a *App) uploadBackup(d BackupDest, domain, localPath string) error {
-	_, err := a.rclone(3*time.Hour, "copyto", localPath, d.sitePath(domain)+"/"+filepath.Base(localPath))
+func (a *App) uploadBackup(d remote.Dest, domain, localPath string) error {
+	_, err := a.rclone(3*time.Hour, "copyto", localPath, d.SitePath(domain)+"/"+filepath.Base(localPath))
 	return err
 }
 
-var reBackupName = regexp.MustCompile(`^[a-z0-9.-]+-\d{4}-\d{2}-\d{2}-\d{6}\.zip$`)
-
-func (a *App) listRemoteBackups(d BackupDest, domain string) ([]RemoteBackup, error) {
-	out, err := a.rclone(45*time.Second, "lsjson", "--files-only", d.sitePath(domain))
+func (a *App) listRemoteBackups(d remote.Dest, domain string) ([]remote.Backup, error) {
+	out, err := a.rclone(45*time.Second, "lsjson", "--files-only", d.SitePath(domain))
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "not found") {
 			return nil, nil // nothing uploaded yet
@@ -544,23 +206,23 @@ func (a *App) listRemoteBackups(d BackupDest, domain string) ([]RemoteBackup, er
 	if json.Unmarshal([]byte(out), &items) != nil {
 		return nil, errors.New("could not read the remote listing")
 	}
-	list := []RemoteBackup{}
+	list := []remote.Backup{}
 	for _, it := range items {
-		if !reBackupName.MatchString(it.Name) || !strings.HasPrefix(it.Name, domain+"-") {
+		if !remote.BackupNameRe.MatchString(it.Name) || !strings.HasPrefix(it.Name, domain+"-") {
 			continue
 		}
 		mt := it.ModTime
 		if t, err := time.Parse(time.RFC3339Nano, it.ModTime); err == nil {
 			mt = t.Local().Format("2006-01-02 15:04")
 		}
-		list = append(list, RemoteBackup{Name: it.Name, Size: humanSize(it.Size), ModTime: mt})
+		list = append(list, remote.Backup{Name: it.Name, Size: humanSize(it.Size), ModTime: mt})
 	}
 	// Names embed a sortable timestamp: newest first.
 	sort.Slice(list, func(i, j int) bool { return list[i].Name > list[j].Name })
 	return list, nil
 }
 
-func (a *App) pruneRemote(d BackupDest, domain string, keep int) {
+func (a *App) pruneRemote(d remote.Dest, domain string, keep int) {
 	if keep < 1 {
 		return
 	}
@@ -569,18 +231,18 @@ func (a *App) pruneRemote(d BackupDest, domain string, keep int) {
 		return
 	}
 	for i := keep; i < len(list); i++ {
-		_, _ = a.rclone(2*time.Minute, "deletefile", d.sitePath(domain)+"/"+list[i].Name)
+		_, _ = a.rclone(2*time.Minute, "deletefile", d.SitePath(domain)+"/"+list[i].Name)
 	}
 }
 
-func (a *App) fetchRemoteBackup(d BackupDest, domain, name string) error {
-	if !reBackupName.MatchString(name) || !strings.HasPrefix(name, domain+"-") {
+func (a *App) fetchRemoteBackup(d remote.Dest, domain, name string) error {
+	if !remote.BackupNameRe.MatchString(name) || !strings.HasPrefix(name, domain+"-") {
 		return errors.New("invalid backup name")
 	}
 	if err := os.MkdirAll(a.backupRoot(domain), 0750); err != nil {
 		return err
 	}
-	_, err := a.rclone(3*time.Hour, "copyto", d.sitePath(domain)+"/"+name, a.backupPath(domain, name))
+	_, err := a.rclone(3*time.Hour, "copyto", d.SitePath(domain)+"/"+name, a.backupPath(domain, name))
 	return err
 }
 

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
@@ -24,7 +25,7 @@ import (
 func toolsApp(t *testing.T) (*App, Customer) {
 	a, c := customerTestApp(t)
 	for _, d := range []string{"mine.com", "other.com"} {
-		if err := a.saveSiteMeta(SiteMeta{Domain: d, PHPVersion: "8.4", User: siteUserName(d)}); err != nil {
+		if err := a.saveSiteMeta(SiteMeta{Domain: d, PHPVersion: "8.4", User: siteuser.Name(d)}); err != nil {
 			t.Fatal(err)
 		}
 		put(t, filepath.Join(a.cfg.WebRoot, d, "htdocs", "index.php"), "code of "+d)
@@ -37,9 +38,9 @@ func toolsApp(t *testing.T) (*App, Customer) {
 	backupsWas := siteBackupDir
 	siteBackupDir = t.TempDir()
 	t.Cleanup(func() { siteBackupDir = backupsWas })
-	runsWas := folderRunsAs
-	folderRunsAs = func(string, string) bool { return true }
-	t.Cleanup(func() { folderRunsAs = runsWas })
+	runsWas := siteuser.FolderRunsAs
+	siteuser.FolderRunsAs = func(string, string) bool { return true }
+	t.Cleanup(func() { siteuser.FolderRunsAs = runsWas })
 	hostqWas, etcWas, fpmWas, sizeWas := hostqCronFile, phpEtcDir, phpFPMDir, measureFolder
 	hostqCronFile, phpEtcDir, phpFPMDir = filepath.Join(t.TempDir(), "cron"), t.TempDir(), t.TempDir()
 	measureFolder = func(string) (int64, error) { return 10 * mb, nil }
@@ -206,7 +207,7 @@ func TestCustomerToolPages(t *testing.T) {
 	if w, _ := ask(a, cookie, "GET", "/site?domain=mine.com&tab=php", nil); !strings.Contains(w.Body.String(), "Not available yet") {
 		t.Error("the page does not say why")
 	}
-	_ = a.saveSiteMeta(SiteMeta{Domain: "mine.com", PHPVersion: "8.4", User: siteUserName("mine.com")})
+	_ = a.saveSiteMeta(SiteMeta{Domain: "mine.com", PHPVersion: "8.4", User: siteuser.Name("mine.com")})
 	_ = a.editCustomer("anna", func(c *Customer) error { c.Tools = false; return nil })
 	check("no tools")
 }
@@ -230,7 +231,7 @@ func TestCustomerTasks(t *testing.T) {
 	post(form(url.Values{"command": {"echo a\n* * * * * root id"}}))
 	jobs := a.listCronJobs()
 	for _, j := range jobs {
-		if j.ID != "77" && (j.User != siteUserName("mine.com") || !strings.HasPrefix(j.Command, a.cronPrefix("mine.com"))) {
+		if j.ID != "77" && (j.User != siteuser.Name("mine.com") || !strings.HasPrefix(j.Command, a.cronPrefix("mine.com"))) {
 			t.Errorf("a customer's task runs as %s: %s", j.User, j.Command)
 		}
 	}

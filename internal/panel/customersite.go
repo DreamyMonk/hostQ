@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // More pages that customers with website tools share with the administrator:
@@ -141,7 +143,7 @@ func (a *App) namesWithoutHTTPS(site Site) []string {
 	}
 	have, missing := certNames(data), []string{}
 	for _, n := range aliases {
-		if !hasString(have, n) {
+		if !system.Has(have, n) {
 			missing = append(missing, n)
 		}
 	}
@@ -157,7 +159,7 @@ func (a *App) mayExtendCert(site Site) error {
 	}
 	reach := certs.Hostnames(site.Domain, missing, net.LookupHost)
 	for _, n := range missing {
-		if hasString(reach, n) {
+		if system.Has(reach, n) {
 			return nil
 		}
 	}
@@ -256,7 +258,7 @@ func (a *App) customerScan(site Site, action, rel string) (string, error) {
 		return rel + " was taken out of the website. Your hosting provider can put it back.", nil
 	case "delete":
 		var err error
-		if e := asFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
+		if e := siteuser.AsFileOwner(abs, func() { err = os.Remove(abs) }); e != nil {
 			err = e
 		}
 		if err != nil {

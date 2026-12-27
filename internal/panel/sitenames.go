@@ -102,7 +102,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 			_, _ = a.cfAttackOff(domain, c)
 		}
 		if c.Edge {
-			_ = c.dropEdgeRule(domain)
+			_ = c.DropEdgeRule(domain)
 		}
 	}
 	a.dropFileUsers(domain) // before the website's user, whose number they share

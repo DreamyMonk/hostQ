@@ -2,6 +2,8 @@ package panel
 
 import (
 	"net/http"
+
+	"github.com/DreamyMonk/hostQ/internal/remote"
 )
 
 // backupStorage serves /backup-storage: add, test and remove off-site backup
@@ -12,7 +14,7 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		msg := ""
 		switch r.FormValue("action") {
 		case "add":
-			d, err := a.addDest(DestInput{
+			d, err := a.addDest(remote.Input{
 				Name: r.FormValue("name"), Type: r.FormValue("type"), Folder: r.FormValue("folder"),
 				AccessKey: r.FormValue("access_key"), SecretKey: r.FormValue("secret_key"),
 				Region: r.FormValue("region"), Bucket: r.FormValue("bucket"),
@@ -67,7 +69,7 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	version := rcloneVersion()
+	version := remote.RcloneVersion()
 	// Which sites use each destination.
 	usage := map[string][]string{}
 	for _, s := range a.listSites() {
@@ -79,9 +81,9 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		"Title":   "Backup Storage",
 		"Dests":   a.loadDests(),
 		"Usage":   usage,
-		"Rclone":  rcloneInstalled(),
+		"Rclone":  remote.RcloneInstalled(),
 		"Version": version,
-		"TooOld":  rcloneTooOld(version),
+		"TooOld":  remote.RcloneTooOld(version),
 		"Output":  r.URL.Query().Get("output"),
 	})
 }

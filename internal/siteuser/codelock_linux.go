@@ -1,6 +1,6 @@
 //go:build linux
 
-package panel
+package siteuser
 
 import (
 	"encoding/binary"
@@ -26,42 +26,42 @@ const (
 	aclDefault = "system.posix_acl_default"
 )
 
-// readerOf finds the second user of a locked website.
-func readerOf(path string) (siteRunner, bool) {
-	top := siteTop(path)
+// ReaderOf finds the second user of a locked website.
+func ReaderOf(path string) (Runner, bool) {
+	top := Top(path)
 	if top == "" {
-		return siteRunner{}, false
+		return Runner{}, false
 	}
-	return lookupRunner(readerName(filepath.Base(top)))
+	return LookupRunner(ReaderName(filepath.Base(top)))
 }
 
-// relock sets the rights again after hostQ changed files of a locked website. It
+// Relock sets the rights again after hostQ changed files of a locked website. It
 // does nothing for others.
-func relock(path string) {
-	if _, ok := readerOf(path); ok {
-		if err := setCodeLock(siteTop(path), true); err != nil {
-			log.Printf("lock of %s: %v", siteTop(path), err)
+func Relock(path string) {
+	if _, ok := ReaderOf(path); ok {
+		if err := SetCodeLock(Top(path), true); err != nil {
+			log.Printf("lock of %s: %v", Top(path), err)
 		}
 	}
 }
 
 type codeLock struct {
 	on     bool
-	owner  siteRunner
-	reader siteRunner
+	owner  Runner
+	reader Runner
 	err    error
 }
 
-// setCodeLock sets the rights of all files of a website. Turning it off needs no
+// SetCodeLock sets the rights of all files of a website. Turning it off needs no
 // second user, because that one may be gone already.
-func setCodeLock(top string, on bool) error {
+func SetCodeLock(top string, on bool) error {
 	owner, ok := runnerOf(top)
 	if !ok || !owner.Own {
 		return errors.New("the website has no user of its own")
 	}
 	l := codeLock{on: on, owner: owner}
 	if on {
-		if l.reader, ok = readerOf(top); !ok {
+		if l.reader, ok = ReaderOf(top); !ok {
 			return errors.New("the website's second user is missing")
 		}
 	}
@@ -69,7 +69,7 @@ func setCodeLock(top string, on bool) error {
 	if err != nil {
 		return err
 	}
-	dir, err := openSafeDir(real)
+	dir, err := OpenDir(real)
 	if err != nil {
 		return err
 	}
@@ -85,7 +85,7 @@ func setCodeLock(top string, on bool) error {
 	}
 	l.walk(dir, "", false)
 	if !on && l.err == nil {
-		return chownTree(real, owner)
+		return ChownTree(real, owner)
 	}
 	return l.err
 }
@@ -97,15 +97,15 @@ func (l *codeLock) note(err error) {
 }
 
 // walk goes through a folder. open tells that PHP may write here.
-func (l *codeLock) walk(dir *safeDir, rel string, open bool) {
+func (l *codeLock) walk(dir *Dir, rel string, open bool) {
 	entries, err := dir.ReadDir(-1)
 	l.note(err)
 	for _, e := range entries {
 		name := filepath.Join(rel, e.Name())
 		switch {
 		case e.IsDir():
-			if strings.Count(name, "/") >= maxDepth {
-				l.note(fmt.Errorf("a folder has more than %d others inside each other", maxDepth))
+			if strings.Count(name, "/") >= MaxDepth {
+				l.note(fmt.Errorf("a folder has more than %d others inside each other", MaxDepth))
 				continue
 			}
 			sub, err := dir.Child(e.Name())
@@ -113,7 +113,7 @@ func (l *codeLock) walk(dir *safeDir, rel string, open bool) {
 				l.note(errors.Unwrap(err))
 				continue
 			}
-			inside := open || openFolderRe.MatchString(name)
+			inside := open || OpenFolderRe.MatchString(name)
 			l.set(int(sub.Fd()), inside)
 			l.walk(sub, name, inside)
 			sub.Close()
@@ -221,14 +221,14 @@ func setACL(fd int, name string, owner, group, others uint16, users map[int]uint
 	return nil
 }
 
-// shareFolder lets one more user write to a folder that hostQ made; "" ends that.
-func shareFolder(path, name string) error {
-	dir, err := openSafeDir(path)
+// ShareFolder lets one more user write to a folder that hostQ made; "" ends that.
+func ShareFolder(path, name string) error {
+	dir, err := OpenDir(path)
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
-	run, ok := lookupRunner(name)
+	run, ok := LookupRunner(name)
 	if name == "" || !ok {
 		return dropACL(int(dir.Fd()), aclAccess)
 	}
@@ -246,12 +246,12 @@ func dropACL(fd int, name string) error {
 	return nil
 }
 
-// checkCodeLock tries as the second user what the website has to be able to do,
+// CheckCodeLock tries as the second user what the website has to be able to do,
 // and what it must not, before anything is switched over.
-func checkCodeLock(reader, wp, config string) error {
-	run, ok := lookupRunner(reader)
+func CheckCodeLock(reader, wp, config string) error {
+	run, ok := LookupRunner(reader)
 	if !ok {
-		return errNoWebUser
+		return ErrNoWebUser
 	}
 	cmd := exec.Command("sh", "-c", `
 test -r "$1/index.php" && test -r "$1/wp-includes/version.php" && test -r "$2" || { echo "PHP could not read the website"; exit 1; }

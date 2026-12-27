@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 func put(t *testing.T, path, text string) {
@@ -83,7 +85,7 @@ func TestSiteOnAnotherDisk(t *testing.T) {
 	if err := os.Symlink(disk, link); err != nil {
 		t.Skip("links need extra rights here: ", err)
 	}
-	if !madeByRoot(link) {
+	if !siteuser.MadeByRoot(link) {
 		t.Skip("only a link that root made counts, and this test does not run as root")
 	}
 	if p := filepath.Join(link, "htdocs", "index.php"); !a.canMutateWebPath(p) {

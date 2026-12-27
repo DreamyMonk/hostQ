@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -77,7 +78,7 @@ func (a *App) placeSmartPlugin(site Site) error {
 		return err
 	}
 	var err error
-	if e := asFileOwner(filepath.Dir(p), func() {
+	if e := siteuser.AsFileOwner(filepath.Dir(p), func() {
 		if err = os.MkdirAll(filepath.Dir(p), 0755); err == nil {
 			err = system.WriteFileAtomic(p, []byte(smartPluginText(site.Domain)), 0644)
 		}
@@ -89,7 +90,7 @@ func (a *App) placeSmartPlugin(site Site) error {
 
 func (a *App) removeSmartPlugin(site Site) {
 	if p, ok := a.smartPluginPath(site); ok {
-		_ = asFileOwner(filepath.Dir(p), func() { _ = os.Remove(p) })
+		_ = siteuser.AsFileOwner(filepath.Dir(p), func() { _ = os.Remove(p) })
 	}
 	removeSmartFolder(site.Domain)
 }
@@ -103,7 +104,7 @@ func dropFolderForSite(base, name string) {
 	if name == "" || filepath.Base(name) != name || !system.FileExists(dir) {
 		return
 	}
-	_ = asFolderOwner(dir, func() {
+	_ = siteuser.AsFolderOwner(dir, func() {
 		list, _ := os.ReadDir(dir)
 		for _, e := range list {
 			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
@@ -133,8 +134,8 @@ func folderForSite(base, name string, m SiteMeta) error {
 			also = m.User // hostQ and scheduled tasks change pages as this one
 		}
 	}
-	chownToRunner(dir, owner)
-	return shareFolder(dir, also)
+	siteuser.ChownToRunner(dir, owner)
+	return siteuser.ShareFolder(dir, also)
 }
 
 // setSmart turns smart clearing on or off.
@@ -231,7 +232,7 @@ func (a *App) clearPages(site Site, paths []string) error {
 		return nil
 	}
 	re := pageMatcher(a.siteHosts(site.Domain), paths)
-	return asFileOwner(fastcgiCacheDir, func() {
+	return siteuser.AsFileOwner(fastcgiCacheDir, func() {
 		_ = filepath.WalkDir(fastcgiCacheDir, func(p string, d fs.DirEntry, err error) error {
 			if err == nil && d.Type().IsRegular() && re.MatchString(storedKey(p)) {
 				_ = os.Remove(p)
@@ -251,7 +252,7 @@ type smartWork struct {
 
 // readNote reads one note. The website writes these, so they can hold anything.
 func readNote(path string) (lines []string) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|noFollow, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|siteuser.NoFollow, 0)
 	if err != nil {
 		return nil
 	}
@@ -279,7 +280,7 @@ func takeNotes(dir string, w *smartWork) (found bool) {
 	if len(names) == 0 {
 		return false // nearly always
 	}
-	_ = asFolderOwner(dir, func() { found = readNotes(dir, names, w) })
+	_ = siteuser.AsFolderOwner(dir, func() { found = readNotes(dir, names, w) })
 	return found
 }
 

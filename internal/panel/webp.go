@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 // Pictures are most of what a visitor downloads. hostQ makes smaller copies in
@@ -152,7 +154,7 @@ func (a *App) makeWebP(m SiteMeta, limit time.Duration) (WebPUse, error) {
 		"-r", webpScript, "--", m.Root, a.webpDir(m.Domain), strconv.Itoa(int(limit.Seconds())))
 	defer cancel()
 	if !ok {
-		return WebPUse{}, errNoWebUser
+		return WebPUse{}, siteuser.ErrNoWebUser
 	}
 	out, err := siteOutput(cmd, false)
 	u, perr := parseWebP(strings.TrimSpace(string(out)))
@@ -221,7 +223,7 @@ func (a *App) webpTool(r *http.Request, site Site, customer bool, action string)
 		return toolResult{msg: "Smaller pictures are on. hostQ is making them now; until then visitors get the originals."}, nil
 	}
 	dir := a.webpDir(site.Domain)
-	if err := asFileOwner(filepath.Dir(dir), func() { _ = os.RemoveAll(dir) }); err != nil {
+	if err := siteuser.AsFileOwner(filepath.Dir(dir), func() { _ = os.RemoveAll(dir) }); err != nil {
 		log.Printf("%s: %v", dir, err)
 	}
 	return toolResult{msg: "Smaller pictures are off, and the copies were deleted. Your originals were never changed."}, nil

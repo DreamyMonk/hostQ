@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 func (a *App) audit(action, status, target string) {
-	asPanel(func() { a.writeAudit(action, status, target) })
+	siteuser.AsPanel(func() { a.writeAudit(action, status, target) })
 }
 
 func (a *App) writeAudit(action, status, target string) {

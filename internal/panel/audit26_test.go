@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 )
@@ -87,7 +88,7 @@ func TestSettingsFilesAreNoWebsites(t *testing.T) {
 		}
 	}
 	// A website that an older release let somebody add keeps its record.
-	addTestSite(t, a, SiteMeta{Domain: "one.com.web", User: siteUserName("one.com.web")})
+	addTestSite(t, a, SiteMeta{Domain: "one.com.web", User: siteuser.Name("one.com.web")})
 	if a.saveWebRules("one.com", WebRules{Headers: true}) == nil {
 		t.Error("the record of another website was replaced")
 	}

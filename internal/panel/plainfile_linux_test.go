@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 // inTime fails when fn waits for ever, as reading a pipe does.
@@ -116,8 +118,8 @@ func TestSmallFilesOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if real, _ := filepath.EvalSymlinks(p); openedPath(f) != real {
-		t.Errorf("the open file is at %s, not %s", openedPath(f), real)
+	if real, _ := filepath.EvalSymlinks(p); siteuser.OpenedPath(f) != real {
+		t.Errorf("the open file is at %s, not %s", siteuser.OpenedPath(f), real)
 	}
 	if err := os.Truncate(p, maxPlain+1); err != nil {
 		t.Fatal(err)

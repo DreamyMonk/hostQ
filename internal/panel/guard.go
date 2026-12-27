@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -70,7 +71,7 @@ func guardRules(m SiteMeta, web WebRules, extra string) string {
 	if !web.UploadPHP || m.Locked {
 		folders := `uploads|files|blogs\.dir`
 		if m.Locked { // everything that PHP may write to
-			folders = openFolders
+			folders = siteuser.OpenFolders
 		}
 		start := `(?:/wp-content/(?:` + folders + `)/`
 		if filepath.Base(m.Root) == "public" { // Laravel

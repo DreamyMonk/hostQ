@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -79,7 +80,7 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		root := filepath.Join(a.cfg.WebRoot, domain, "htdocs")
 		err := a.makeSiteFolder(root)
 		if err == nil {
-			if e := asFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
+			if e := siteuser.AsFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
 				err = e
 			}
 		}
@@ -205,7 +206,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 
 	if mode == "blank" {
 		var err error
-		if e := asFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
+		if e := siteuser.AsFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
 			err = e
 		}
 		if err != nil {

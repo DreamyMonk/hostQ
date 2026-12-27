@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/cloudflare"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -307,21 +308,12 @@ func keepOrder(had, picked []string) []string {
 	out := []string{}
 	for _, list := range [][]string{had, picked} {
 		for _, d := range list {
-			if hasString(picked, d) && !hasString(out, d) {
+			if system.Has(picked, d) && !system.Has(out, d) {
 				out = append(out, d)
 			}
 		}
 	}
 	return out
-}
-
-func hasString(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (a *App) pickedSites(r *http.Request, none bool) ([]string, error) {
@@ -624,7 +616,7 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 		msg, err := a.purgeSiteCache(site)
 		if err != nil {
 			a.audit("customer.site.purge", "failure", who+": "+err.Error())
-			var no *cfError
+			var no *cloudflare.Error
 			if !errors.As(err, &no) {
 				err = errors.New("the cache was not cleared. Ask your hosting provider for help")
 			}

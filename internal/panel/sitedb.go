@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -246,7 +247,7 @@ func (a *App) readSmall(path string) ([]byte, error) {
 	defer f.Close()
 	// Asked again about the file that is open now: the website could have put a
 	// link in its place after the first check.
-	if real := openedPath(f); real != "" && !a.staysInWebRoot(real) {
+	if real := siteuser.OpenedPath(f); real != "" && !a.staysInWebRoot(real) {
 		return nil, os.ErrPermission
 	}
 	return readPlainFrom(f)

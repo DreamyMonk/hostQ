@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -154,7 +155,7 @@ func TestSharedWebsitesAreShown(t *testing.T) {
 	if strings.Contains(show(), "separate-all") {
 		t.Error("a single website has nobody to hide from")
 	}
-	addTestSite(t, a, SiteMeta{Domain: "two.com", User: siteUserName("two.com")})
+	addTestSite(t, a, SiteMeta{Domain: "two.com", User: siteuser.Name("two.com")})
 	if s := show(); !strings.Contains(s, "separate-all") || !strings.Contains(s, "1 website uses") {
 		t.Error("shared website not shown")
 	}

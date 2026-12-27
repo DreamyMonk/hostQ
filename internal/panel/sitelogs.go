@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // nginxLogDir holds the per-site access and error logs. HOSTQ_NGINX_LOGS
 // overrides it for local development.
-var nginxLogDir = env("HOSTQ_NGINX_LOGS", "/var/log/nginx")
+var nginxLogDir = system.Env("HOSTQ_NGINX_LOGS", "/var/log/nginx")
 
 const (
 	logFirstRead = 128 << 10 // how much history a freshly opened log shows

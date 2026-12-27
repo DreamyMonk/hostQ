@@ -232,7 +232,7 @@ var searchEngine = func(ip string) bool {
 		}
 		// Anybody can give an address such a name. Only the owner of the name can
 		// make it lead back.
-		if back, err := net.DefaultResolver.LookupHost(ctx, n); err == nil && hasString(back, ip) {
+		if back, err := net.DefaultResolver.LookupHost(ctx, n); err == nil && system.Has(back, ip) {
 			return true
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -120,12 +121,12 @@ func (a *App) ensurePMAPool() error {
 	if version == "" {
 		return errors.New("no PHP-FPM found, install PHP first")
 	}
-	if _, ok := lookupRunner(pmaUser); !ok {
-		if err := addSystemUser(pmaUser); err != nil {
+	if _, ok := siteuser.LookupRunner(pmaUser); !ok {
+		if err := siteuser.Add(pmaUser); err != nil {
 			return err
 		}
 	}
-	run, ok := lookupRunner(pmaUser)
+	run, ok := siteuser.LookupRunner(pmaUser)
 	if !ok {
 		return errors.New("the user " + pmaUser + " was not found")
 	}
@@ -194,12 +195,12 @@ func (a *App) ensurePMAPool() error {
 
 // closePMASecrets lets only phpMyAdmin itself read its passwords.
 func closePMASecrets() error {
-	run, ok := lookupRunner(pmaUser)
+	run, ok := siteuser.LookupRunner(pmaUser)
 	if !ok {
 		return nil
 	}
 	for _, p := range pmaSecrets {
-		if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() || groupOf(info) == run.GID && info.Mode().Perm() == 0640 {
+		if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() || siteuser.GroupOf(info) == run.GID && info.Mode().Perm() == 0640 {
 			continue
 		}
 		if err := os.Lchown(p, 0, run.GID); err != nil {

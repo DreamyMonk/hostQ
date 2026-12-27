@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -38,7 +39,7 @@ func (a *App) files(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther) // a link that was changed just now
 		return
 	}
-	if err := asFileOwner(a.safeWebPath(reqPath), func() {
+	if err := siteuser.AsFileOwner(a.safeWebPath(reqPath), func() {
 		entries, _ = os.ReadDir(full)
 		for _, e := range entries {
 			if info, err := e.Info(); err == nil {
@@ -180,7 +181,7 @@ func (a *App) apiDirs(w http.ResponseWriter, r *http.Request) {
 		resp.Up = filepath.ToSlash(filepath.Dir(reqPath))
 	}
 	var entries []os.DirEntry
-	if err := asFileOwner(a.safeWebPath(reqPath), func() { entries, _ = os.ReadDir(full) }); err == nil {
+	if err := siteuser.AsFileOwner(a.safeWebPath(reqPath), func() { entries, _ = os.ReadDir(full) }); err == nil {
 		for _, e := range entries {
 			if !e.IsDir() || blockedFileName(e.Name()) {
 				continue
@@ -285,7 +286,7 @@ func (a *App) fileEditSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	if e := asFileOwner(full, func() { err = saveEditedFile(full, content) }); e != nil {
+	if e := siteuser.AsFileOwner(full, func() { err = saveEditedFile(full, content) }); e != nil {
 		err = e
 	}
 	if err != nil {
@@ -301,7 +302,7 @@ func (a *App) fileEditSave(w http.ResponseWriter, r *http.Request) {
 // it empty, and keeps its owner, mode and line endings (browsers send CRLF).
 func saveEditedFile(full, content string) error {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
-	mode, own := os.FileMode(0644), ownerOf(filepath.Dir(full))
+	mode, own := os.FileMode(0644), siteuser.OwnerOf(filepath.Dir(full))
 	if real, err := filepath.EvalSymlinks(full); err == nil {
 		full = real
 		old, err := readPlain(full)
@@ -314,7 +315,7 @@ func saveEditedFile(full, content string) error {
 		if info, err := os.Stat(full); err == nil {
 			mode = info.Mode().Perm()
 		}
-		own = ownerOf(full)
+		own = siteuser.OwnerOf(full)
 	}
 	if err := system.WriteFileAtomic(full, []byte(content), mode); err != nil {
 		return err
@@ -344,7 +345,7 @@ func (a *App) fileDownload(w http.ResponseWriter, r *http.Request, reqPath strin
 
 // openWebFile opens a file with the website's own rights.
 func openWebFile(full string) (src *os.File, info os.FileInfo, err error) {
-	if e := asFileOwner(full, func() {
+	if e := siteuser.AsFileOwner(full, func() {
 		if info, err = os.Stat(full); err == nil {
 			src, err = openRegular(full, info)
 		}
@@ -383,9 +384,9 @@ func (a *App) fileAction(w http.ResponseWriter, r *http.Request) {
 		where = a.safeWebPath(t)
 	}
 	output := ""
-	if dest := r.FormValue("dest"); strings.Contains(dest, "/") && runnerName(where) != runnerName(a.safeWebPath(dest)) {
+	if dest := r.FormValue("dest"); strings.Contains(dest, "/") && siteuser.RunnerName(where) != siteuser.RunnerName(a.safeWebPath(dest)) {
 		output = "Failed: these websites have separate users, so files cannot go from one to the other directly. Download them and upload them there"
-	} else if err := asFileOwner(where, func() { output = a.changeFiles(r, action, basePath) }); err != nil {
+	} else if err := siteuser.AsFileOwner(where, func() { output = a.changeFiles(r, action, basePath) }); err != nil {
 		output = "Failed: " + err.Error()
 	}
 	http.Redirect(w, r, "/files?path="+url.QueryEscape(basePath)+"&output="+queryEscape(output), http.StatusSeeOther)
@@ -428,7 +429,7 @@ func (a *App) changeFiles(r *http.Request, action, basePath string) (output stri
 			break
 		}
 		_ = f.Close()
-		ownerOf(full)(target)
+		siteuser.OwnerOf(full)(target)
 		output = "File created: " + name
 		a.audit("file.create", "success", target)
 	case "delete":
@@ -672,7 +673,7 @@ func (a *App) fileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	files := r.MultipartForm.File["upload"]
 	output := ""
-	if err := asFileOwner(a.safeWebPath(basePath), func() { output = a.saveUploads(files, full) }); err != nil {
+	if err := siteuser.AsFileOwner(a.safeWebPath(basePath), func() { output = a.saveUploads(files, full) }); err != nil {
 		output = "Failed: " + err.Error()
 	}
 	http.Redirect(w, r, "/files?path="+url.QueryEscape(basePath)+"&output="+queryEscape(output), http.StatusSeeOther)
@@ -738,7 +739,7 @@ func (a *App) saveUploads(files []*multipart.FileHeader, full string) (output st
 		}
 		var src multipart.File
 		var err error
-		asPanel(func() { src, err = fh.Open() }) // large uploads wait in a file of the panel
+		siteuser.AsPanel(func() { src, err = fh.Open() }) // large uploads wait in a file of the panel
 		if err != nil {
 			skipped++
 			continue
@@ -746,7 +747,7 @@ func (a *App) saveUploads(files []*multipart.FileHeader, full string) (output st
 		existed := system.PathTaken(target)
 		dst, err := os.Create(target)
 		if err == nil && !existed {
-			ownerOf(filepath.Dir(target))(target)
+			siteuser.OwnerOf(filepath.Dir(target))(target)
 		}
 		if err != nil {
 			refused = refused || errors.Is(err, os.ErrPermission)
@@ -803,7 +804,7 @@ func copyAny(src, dst string) error {
 }
 
 func copyEntry(src, dst string, info os.FileInfo) error {
-	own := ownerOf(filepath.Dir(dst))
+	own := siteuser.OwnerOf(filepath.Dir(dst))
 	switch {
 	case info.Mode()&os.ModeSymlink != 0:
 		target, err := os.Readlink(src)
@@ -857,7 +858,7 @@ func copyEntry(src, dst string, info os.FileInfo) error {
 // group rwx, world rx) so PHP can create new files inside. The site's other
 // owner (likely the panel's root) still has full access.
 func (a *App) makePathWritable(path string) (err error) {
-	asPanel(func() { err = a.fixModes(path, "775", "664") })
+	siteuser.AsPanel(func() { err = a.fixModes(path, "775", "664") })
 	return err
 }
 

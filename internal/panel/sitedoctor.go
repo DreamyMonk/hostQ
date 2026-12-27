@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -152,7 +153,7 @@ func (a *App) lastPHPError(site Site, wp string) (last PHPError, ok bool) {
 			}
 		}
 		if a.ownUser(site.Domain) { // its folders can be links to those of another website
-			_ = asFileOwner(site.Root, read)
+			_ = siteuser.AsFileOwner(site.Root, read)
 		} else {
 			read()
 		}
@@ -451,12 +452,12 @@ func (a *App) doctorReport(site Site) DoctorReport {
 	}
 
 	// Files that the website cannot change itself.
-	owner := runnerName(site.Root)
+	owner := siteuser.RunnerName(site.Root)
 	if owner == "" {
 		owner = "www-data"
 	}
 	find := []string{site.Root, "!", "-user", owner}
-	if reader, locked := readerOf(site.Root); locked {
+	if reader, locked := siteuser.ReaderOf(site.Root); locked {
 		find = append(find, "!", "-user", reader.Name)
 	}
 	if out, err := exec.Command("find", append(find, "-print", "-quit")...).Output(); err == nil {

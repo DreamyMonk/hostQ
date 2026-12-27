@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
+	"github.com/DreamyMonk/hostQ/internal/stack"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
@@ -106,7 +108,7 @@ type savedFile struct {
 func saveFile(path string) savedFile {
 	f := savedFile{mode: 0644, owner: func(string) {}}
 	if info, err := os.Stat(path); err == nil {
-		f.mode, f.owner = info.Mode().Perm(), ownerOf(path)
+		f.mode, f.owner = info.Mode().Perm(), siteuser.OwnerOf(path)
 		f.data, err = os.ReadFile(path)
 		f.exists = err == nil
 	}
@@ -215,7 +217,7 @@ func unitActive(unit string) bool {
 	return out == "active"
 }
 
-var phpSockRe = regexp.MustCompile(`/run/php/(?:php|` + siteUserPrefix + `[0-9a-f]+-)(\d\.\d)(?:-fpm)?\.sock`)
+var phpSockRe = regexp.MustCompile(`/run/php/(?:php|` + siteuser.Prefix + `[0-9a-f]+-)(\d\.\d)(?:-fpm)?\.sock`)
 
 func fpmVersions() []string {
 	out := []string{}
@@ -824,7 +826,7 @@ func restartPHP(w io.Writer, v string) {
 	if out, _ := tuneRun("systemctl", "is-enabled", unit); out == "disabled" && !unitActive(unit) {
 		return
 	}
-	_ = runLogged(w, "systemctl", "restart", unit)
+	_ = stack.RunLogged(w, "systemctl", "restart", unit)
 }
 
 // retunePHP shares the memory again after a website started using another PHP

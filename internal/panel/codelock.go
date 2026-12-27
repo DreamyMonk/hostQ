@@ -7,11 +7,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -26,43 +26,15 @@ import (
 
 var lockPlugin = assets.LockPlugin
 
-const readerPrefix = "hqr-"
-
 // lockUpkeepEvery is how often WordPress looks for automatic updates itself.
 const lockUpkeepEvery = 12 * time.Hour
-
-// openFolderRe finds the folders that a locked website may still change.
-var openFolderRe = regexp.MustCompile(`(?:^|/)wp-content/(?:` + openFolders + `)$`)
-
-const openFolders = `uploads|files|blogs\.dir|cache|et-cache|litespeed|wpo-cache|wflogs|updraft|ai1wm-backups|webp-express|gallery`
-
-func readerName(domain string) string {
-	return readerPrefix + strings.TrimPrefix(siteUserName(domain), siteUserPrefix)
-}
 
 // phpUser is the user that a separated website's PHP runs as.
 func (m SiteMeta) phpUser() string {
 	if m.Locked {
-		return readerName(m.Domain)
+		return siteuser.ReaderName(m.Domain)
 	}
 	return m.User
-}
-
-func addSystemUser(name string) error {
-	if _, ok := lookupRunner(name); ok {
-		return nil
-	}
-	if out, err := exec.Command("useradd", "--system", "--user-group", "--no-create-home", "--home-dir", "/nonexistent", "--shell", "/usr/sbin/nologin", name).CombinedOutput(); err != nil {
-		return fmt.Errorf("the website's user could not be made: %w", system.CommandError(out, err))
-	}
-	return nil
-}
-
-func dropSystemUser(name string) {
-	if _, ok := lookupRunner(name); ok {
-		_ = exec.Command("pkill", "-KILL", "-u", name).Run()
-		_ = exec.Command("userdel", name).Run()
-	}
 }
 
 func (a *App) lockPluginPath(site Site) (string, bool) {
@@ -102,7 +74,7 @@ func (a *App) setLock(site Site, on bool) error {
 
 func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 	var err error
-	if e := asFileOwner(wp, func() {
+	if e := siteuser.AsFileOwner(wp, func() {
 		for _, name := range []string{"uploads", "cache"} {
 			dir := filepath.Join(wp, "wp-content", name)
 			info, e := os.Lstat(dir)
@@ -121,23 +93,23 @@ func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 	if err != nil {
 		return err
 	}
-	reader := readerName(site.Domain)
-	if err := addSystemUser(reader); err != nil {
+	reader := siteuser.ReaderName(site.Domain)
+	if err := siteuser.Add(reader); err != nil {
 		return err
 	}
 	top := siteFolder(a.cfg.WebRoot, site.Domain)
-	if err := setCodeLock(top, true); err != nil {
+	if err := siteuser.SetCodeLock(top, true); err != nil {
 		return fmt.Errorf("the file rights could not be set: %w", err)
 	}
 	config := filepath.Join(wp, "wp-config.php")
 	if !system.FileExists(config) { // WordPress also looks one folder up
 		config = filepath.Join(filepath.Dir(wp), "wp-config.php")
 	}
-	if err := checkCodeLock(reader, wp, config); err != nil {
+	if err := siteuser.CheckCodeLock(reader, wp, config); err != nil {
 		return err
 	}
 	if p, ok := a.lockPluginPath(site); ok {
-		if e := asFileOwner(filepath.Dir(p), func() {
+		if e := siteuser.AsFileOwner(filepath.Dir(p), func() {
 			if err = os.MkdirAll(filepath.Dir(p), 0755); err == nil {
 				err = system.WriteFileAtomic(p, []byte(lockPlugin), 0644)
 			}
@@ -153,7 +125,7 @@ func (a *App) lockSite(site Site, m SiteMeta, wp string) error {
 	// PHP from before the change, or something that it left running, could still write.
 	_ = exec.Command("pkill", "-KILL", "-u", m.User).Run()
 	if hasSiteRedis(m.Domain) { // it runs as the same user, and comes back by itself
-		siteRedisAnswers(siteUserName(m.Domain), 3*time.Second)
+		siteRedisAnswers(siteuser.Name(m.Domain), 3*time.Second)
 	}
 	return nil
 }
@@ -163,12 +135,12 @@ func (a *App) unlockSite(site Site, m SiteMeta) error {
 	if err := a.applySite(m, a.hasCert(site.Domain), false); err != nil {
 		return err
 	}
-	dropSystemUser(readerName(site.Domain))
+	siteuser.Drop(siteuser.ReaderName(site.Domain))
 	if p, ok := a.lockPluginPath(site); ok {
-		_ = asFileOwner(filepath.Dir(p), func() { _ = os.Remove(p) })
+		_ = siteuser.AsFileOwner(filepath.Dir(p), func() { _ = os.Remove(p) })
 	}
 	a.refreshNoteFolder(m)
-	err := setCodeLock(siteFolder(a.cfg.WebRoot, site.Domain), false)
+	err := siteuser.SetCodeLock(siteFolder(a.cfg.WebRoot, site.Domain), false)
 	a.closeSecrets(site.Domain)
 	return err
 }
@@ -204,7 +176,7 @@ func wpAutoUpdate(wp string) (string, error) {
 	cmd, cancel, ok := webCommand(15*time.Minute, wp, "wp", "--path="+wp, "--skip-themes", "--no-color", "eval", "foreach (array('core', 'plugins', 'themes') as $t) { delete_site_transient('update_' . $t); } wp_maybe_auto_update();")
 	defer cancel()
 	if !ok {
-		return "", errNoWebUser
+		return "", siteuser.ErrNoWebUser
 	}
 	out, err := siteOutput(cmd, true)
 	return strings.TrimSpace(string(out)), err
@@ -222,12 +194,12 @@ func (a *App) keepLocked() {
 			if !ok {
 				continue
 			}
-			relock(site.Root)
+			siteuser.Relock(site.Root)
 			if wp, ok := a.siteWP(site); ok && site.Enabled {
 				if out, err := wpAutoUpdate(wp); err != nil {
 					log.Printf("%s: automatic updates of WordPress: %v", m.Domain, system.CommandError([]byte(out), err))
 				}
-				relock(site.Root)
+				siteuser.Relock(site.Root)
 			}
 		}
 		time.Sleep(lockUpkeepEvery)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
 
@@ -105,14 +106,14 @@ func TestSecuritySteps(t *testing.T) {
 	if s := step("Separate websites"); s.Done || s.Href != "/site?domain=one.com&tab=nginx" || !strings.HasPrefix(s.State, "1 website ") {
 		t.Errorf("%+v", s)
 	}
-	add("two.com", siteUserName("two.com"), true)
+	add("two.com", siteuser.Name("two.com"), true)
 	if s := step("Separate websites"); s.Done || s.Href != "/sites" || len(s.Links) != 1 {
 		t.Errorf("%+v", s)
 	}
 	if s := step("Lock code"); s.Done || len(s.Links) != 1 || s.Links[0].Name != "one.com" {
 		t.Errorf("%+v", s)
 	}
-	add("one.com", siteUserName("one.com"), true)
+	add("one.com", siteuser.Name("one.com"), true)
 	for _, name := range []string{"Separate websites", "Lock code", "Newest protection"} {
 		if s := step(name); !s.Done || len(s.Links) != 0 {
 			t.Errorf("%+v", s)

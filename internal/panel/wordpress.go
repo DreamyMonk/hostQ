@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -88,8 +89,6 @@ func wpCommand(timeout time.Duration, path string, args ...string) (*exec.Cmd, f
 // the pages of a shop would be gone.
 var wpForgetLinks = []string{"option", "update", "rewrite_rules", ""}
 
-var errNoWebUser = errors.New("the www-data user is missing on this server")
-
 // wpExec runs WP-CLI for an action and returns everything it said.
 func wpExec(path string, args ...string) (string, error) { return wpSecret(path, "", "", args...) }
 
@@ -103,7 +102,7 @@ func wpSecret(path, option, secret string, args ...string) (string, error) {
 	cmd, cancel, ok := wpCommand(10*time.Minute, path, args...)
 	defer cancel()
 	if !ok {
-		return "", errNoWebUser
+		return "", siteuser.ErrNoWebUser
 	}
 	if option != "" {
 		if secret == "" || strings.ContainsAny(secret, "\r\n") {
@@ -255,7 +254,7 @@ func (a *App) wordpressAction(w http.ResponseWriter, r *http.Request) {
 		}
 		// Only the contents go. The folder stays, so the site can be reused.
 		var err error
-		if e := asFileOwner(root, func() {
+		if e := siteuser.AsFileOwner(root, func() {
 			var entries []os.DirEntry
 			entries, err = os.ReadDir(root)
 			for _, entry := range entries {
@@ -353,7 +352,7 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 			_, _ = fail(step.what, err)
 			// Nothing uses the new database yet, and without wp-config.php the
 			// install can simply be repeated.
-			_ = asFileOwner(p.Root, func() { _ = os.Remove(filepath.Join(p.Root, "wp-config.php")) })
+			_ = siteuser.AsFileOwner(p.Root, func() { _ = os.Remove(filepath.Join(p.Root, "wp-config.php")) })
 			_ = a.dropDatabase(dbName)
 			return strings.Join(append(logs, "Failed: "+err.Error()), "\n"), err
 		}

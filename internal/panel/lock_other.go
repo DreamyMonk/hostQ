@@ -17,3 +17,5 @@ func (a *App) lockConfig() (unlock func()) { configMu.Lock(); return configMu.Un
 func lockHeld(path string) bool { return system.FileExists(path) }
 
 func dpkgBusy() bool { return false }
+
+func (a *App) tryLock(string) (func(), bool) { return func() {}, true }

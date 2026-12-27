@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -184,20 +185,17 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 // folder open while it is in it, so that a website cannot swap one for a link and
 // get files of the server into its backup.
 func addZipDirectory(zw *zip.Writer, root, prefix string) error {
-	dir, err := openSafeDir(root)
+	dir, err := siteuser.OpenDir(root)
 	if err != nil {
 		return err
 	}
 	return addZipFolder(zw, dir, prefix)
 }
 
-// maxDepth is far more than any website needs. Every level costs an open folder.
-const maxDepth = 200
-
-func addZipFolder(zw *zip.Writer, dir *safeDir, prefix string) error {
+func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string) error {
 	defer dir.Close()
-	if strings.Count(prefix, "/") > maxDepth {
-		return fmt.Errorf("a folder has more than %d others inside each other", maxDepth)
+	if strings.Count(prefix, "/") > siteuser.MaxDepth {
+		return fmt.Errorf("a folder has more than %d others inside each other", siteuser.MaxDepth)
 	}
 	names, err := dir.Readdirnames(-1)
 	if err != nil {
@@ -227,7 +225,7 @@ var alreadySmall = map[string]bool{
 	".woff": true, ".woff2": true, ".docx": true, ".xlsx": true, ".pptx": true, ".jar": true,
 }
 
-func addZipEntry(zw *zip.Writer, dir *safeDir, name, zipName string) error {
+func addZipEntry(zw *zip.Writer, dir *siteuser.Dir, name, zipName string) error {
 	p := filepath.Join(dir.Path, name)
 	info, err := os.Lstat(p)
 	if err != nil {
@@ -313,7 +311,7 @@ func restorePath(name string) (rel string, ok bool) {
 func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 	defer func() { _ = a.clearPages(site, nil) }() // they show the website from before
 	defer a.forgetObjects(site)
-	defer relock(site.Root)
+	defer siteuser.Relock(site.Root)
 	if mode != "full" && mode != "files" && mode != "database" {
 		return fmt.Errorf("invalid restore mode")
 	}
@@ -390,7 +388,7 @@ func (a *App) notInBackup(site Site, archivePath string) string {
 	for _, f := range zr.File {
 		known[strings.TrimSuffix(f.Name, "/")] = true
 	}
-	dir, err := openSafeDir(base)
+	dir, err := siteuser.OpenDir(base)
 	if err != nil {
 		return ""
 	}
@@ -416,10 +414,10 @@ func (a *App) notInBackup(site Site, archivePath string) string {
 	return ". " + certs.Plural(count, "file") + " not in this backup stayed in place, for example " + strings.Join(names, ", ") + ". If the website was hacked, check them"
 }
 
-func newFiles(dir *safeDir, prefix string, known map[string]bool, found func(string)) {
+func newFiles(dir *siteuser.Dir, prefix string, known map[string]bool, found func(string)) {
 	defer dir.Close()
 	names, err := dir.Readdirnames(-1)
-	if err != nil || strings.Count(prefix, "/") > maxDepth {
+	if err != nil || strings.Count(prefix, "/") > siteuser.MaxDepth {
 		return
 	}
 	sort.Strings(names)
@@ -490,7 +488,7 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 		return err
 	}
 	defer src.Close()
-	own := dir.owner()
+	own := dir.Owner()
 	if old, err := os.Lstat(target); err == nil {
 		if old.IsDir() {
 			if link {
@@ -498,7 +496,7 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 			}
 			return errors.New("a folder is in the way")
 		}
-		own = ownerOf(target)
+		own = siteuser.OwnerOf(target)
 	}
 	if link {
 		to, err := io.ReadAll(io.LimitReader(src, 4096))

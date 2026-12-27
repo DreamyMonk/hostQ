@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
@@ -24,7 +25,7 @@ func redisTestApp(t *testing.T) (*App, Site) {
 }
 
 func TestRedisOfAWebsiteIsClosed(t *testing.T) {
-	user := siteUserName("one.com")
+	user := siteuser.Name("one.com")
 	conf := siteRedisConf("one.com", user, 64)
 	for _, want := range []string{"\nUser=" + user + "\n", "--port 0 ", "--unixsocket " + siteRedisSocket(user), "--maxmemory 64mb", "allkeys-lru",
 		"PrivateNetwork=yes", "NoNewPrivileges=yes", "MemoryMax=160M", `--save ""`, "\nCapabilityBoundingSet=\n"} {
@@ -35,7 +36,7 @@ func TestRedisOfAWebsiteIsClosed(t *testing.T) {
 	if strings.Contains(conf, "%!") || strings.Contains(conf, "6379") {
 		t.Error(conf)
 	}
-	if siteRedisSocket(siteUserName("two.com")) == siteRedisSocket(user) {
+	if siteRedisSocket(siteuser.Name("two.com")) == siteRedisSocket(user) {
 		t.Error("two websites share a socket")
 	}
 }
@@ -91,8 +92,8 @@ func TestWordPressIsNotLeftWithoutItsRedis(t *testing.T) {
 		stay bool
 	}{
 		{"/run/redis/redis.sock", true}, // the owner's own Redis
-		{siteRedisSocket(siteUserName("two.com")), false},
-		{siteRedisSocket(siteUserName("one.com")), false},
+		{siteRedisSocket(siteuser.Name("two.com")), false},
+		{siteRedisSocket(siteuser.Name("one.com")), false},
 	} {
 		put(t, file, "<?php // Plugin Name: Redis Object Cache Drop-In")
 		put(t, config, "<?php\ndefine( 'WP_REDIS_PATH', '"+c.path+"' );\n")
@@ -106,7 +107,7 @@ func TestWordPressIsNotLeftWithoutItsRedis(t *testing.T) {
 // Suspending, sharing again or deleting a website must not leave its Redis behind.
 func TestRedisGoesWithItsWebsite(t *testing.T) {
 	a, site := redisTestApp(t)
-	user := siteUserName("one.com")
+	user := siteuser.Name("one.com")
 	put(t, siteRedisFile(user), siteRedisConf("one.com", user, 32))
 	put(t, filepath.Join(siteRedisDir, user, "redis.sock"), "")
 	if !hasSiteRedis("one.com") || hasSiteRedis("two.com") || strings.Join(siteRedisUsers(), ",") != user {

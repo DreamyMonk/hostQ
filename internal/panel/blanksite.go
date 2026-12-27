@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
 // blankSiteHTML is the starter page of a new website. It is a complete page
@@ -44,6 +45,6 @@ func writeBlankSite(root, domain string) error {
 	if err := os.WriteFile(index, []byte(blankSitePage(domain)), 0644); err != nil {
 		return err
 	}
-	ownerOf(root)(index)
+	siteuser.OwnerOf(root)(index)
 	return nil
 }
