@@ -14,6 +14,10 @@ infra                 Terraform and Ansible, to set up servers
 docs                  guides, and this file
 ```
 
+`scripts/get.sh` is what people run on a new server; it is published as
+`install.sh` on the website of the demo. It starts the `install.sh` of the release.
+`BINARIES`, `RELEASE` and `RELEASE.sig` are made by `scripts/sign-release.sh`.
+
 `main.go`, `version.go`, `install.sh` and the names in `scripts/` have to stay where
 they are: installed panels look for them when they update.
 

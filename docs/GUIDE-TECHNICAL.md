@@ -11,19 +11,35 @@ Two steps: install, then harden. For a guide without Linux knowledge, see the
 As root:
 
 ```bash
-apt-get update && apt-get install -y git
-git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
-cd /opt/hostq
-bash install.sh
+curl -fsSL https://dreamymonk.github.io/hostQ/install.sh | bash
 ```
 
-Put these in front of `bash install.sh` to change what it does:
+The script downloads the latest release, checks its signature, and starts the installer.
+The program comes finished, so nothing is built on the server. To read the script first:
+
+```bash
+curl -fsSL https://dreamymonk.github.io/hostQ/install.sh -o hostq-install.sh
+less hostq-install.sh
+bash hostq-install.sh
+```
+
+Or build hostQ on the server, from source that you can read and change:
+
+```bash
+apt-get update && apt-get install -y git
+git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
+cd /opt/hostq && bash install.sh
+```
+
+Put these in front of the last `bash` to change what it does, for example
+`curl … | HOSTQ_WITH_APACHE=true bash`:
 
 | Variable | Default | Effect |
 |---|---|---|
 | `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx, for `.htaccess` |
 | `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
 | `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
+| `HOSTQ_VERSION` | latest | Install this release, such as `v0.26.0` (not with `install.sh` itself) |
 | `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
 
 What it installs:

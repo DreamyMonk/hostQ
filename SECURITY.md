@@ -103,6 +103,9 @@ and may contact their makers themselves.
 - Problems that became known after your hostQ release are not in the list. No
   tool can fix a vulnerability before a patch exists.
 - WordPress core, plugins, themes and your own code are not covered.
+- Releases are signed with a key that is not on GitHub, and the updater refuses what
+  that key did not sign. The finished programs are part of this: anybody can build the
+  same files from the source with `scripts/build-release.sh` and compare them.
 - hostQ installs nothing on its own. Ubuntu and Debian may install their own
   security patches. The **Updates** page shows whether yours does.
 
@@ -110,7 +113,8 @@ and may contact their makers themselves.
 
 - One password and one phone control the whole server. Keep the panel behind a
   hostname with HTTPS, and use the allowlist if your address does not change.
-- hostQ updates come from GitHub over HTTPS. They are not signed separately.
+- The first install checks the same signature. The script that does it comes from
+  GitHub over HTTPS, so there you trust GitHub, as with `git clone`.
 - The scrubber for diagnostics is careful, not perfect. Read a report before you
   post it.
 - Nobody outside the project has audited hostQ.

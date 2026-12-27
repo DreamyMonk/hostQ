@@ -32,10 +32,15 @@ func TestReleaseSignature(t *testing.T) {
 D="$1"; cd "$D"; export HOSTQ_RELEASE_KEY="$D/key" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOSTQ_KEYGEN=ssh-keygen # that of Windows wants a protected folder
 ssh-keygen -q -t ed25519 -N "" -C x -f key; ssh-keygen -q -t ed25519 -N "" -C x -f other
 mkdir -p r/scripts; cd r; git init -q .; git config user.name x; git config user.email x@example.com; git config core.autocrlf true
-printf 'var panelVersion = "v1.1.0"\r\n' > version.go; echo hi > "a file.txt"; printf 'RELEASE* -text\n' > .gitattributes
+printf 'var panelVersion = "v1.1.0"\r\n' > version.go; echo hi > "a file.txt"; printf 'RELEASE* -text\nBINARIES -text\n' > .gitattributes
+printf 'echo "$1 amd" > "$2/hostq-panel-linux-amd64"; echo "$1 arm" > "$2/hostq-panel-linux-arm64"\n' > scripts/build-release.sh
 cp ../sign.sh scripts/sign-release.sh; echo "SIGNER=\"$(cut -d' ' -f1,2 ../key.pub)\"" > scripts/hostq-update.sh
 git add -A 2>/dev/null; git commit -qm x
 bash scripts/sign-release.sh v1.1.0 >/dev/null 2>&1; git add -A 2>/dev/null; git commit -qm signed
+[ "$(cat BINARIES)" = "$(echo v1.1.0 amd | sha256sum | cut -c1-64)  hostq-panel-linux-amd64
+$(echo v1.1.0 arm | sha256sum | cut -c1-64)  hostq-panel-linux-arm64" ] || { echo "BINARIES is wrong:"; cat BINARIES; }
+bash scripts/sign-release.sh v1.1.0 >/dev/null 2>&1; [ -z "$(git status --porcelain -- . ':!RELEASE.sig')" ] || echo "signing again gives something else"
+git checkout -q -- .
 bash scripts/sign-release.sh v1.2.0 >/dev/null 2>&1 && echo "signed a version that this is not"
 cd ..; git -C r -c core.autocrlf=false archive --prefix=r/ -o "$D/good.tar" HEAD
 . ./updater; trap - EXIT; set +e
@@ -48,6 +53,7 @@ change added 'echo evil > init.go'
 change hidden 'mkdir -p .x; echo evil > .x/y'
 change removed 'rm "a file.txt"'
 change unsigned 'rm RELEASE.sig'
+change program 'sed -i s/^./x/ BINARIES'
 change relisted 'echo evil >> version.go; { head -1 RELEASE; grep -v version.go RELEASE | tail -n +2; echo "$(sha256sum < version.go | cut -c1-64)  version.go"; } > R; mv R RELEASE'
 change otherkey 'rm RELEASE.sig; ssh-keygen -q -Y sign -f ../../other -n hostq-release RELEASE 2>/dev/null'
 change otherpurpose 'rm RELEASE.sig; ssh-keygen -q -Y sign -f ../../key -n file RELEASE 2>/dev/null'
@@ -68,6 +74,9 @@ a file.txt: FAILED open or read
 sha256sum: WARNING: 1 listed file could not be read
 Files were changed.
 unsigned: It has no signature.
+program: BINARIES: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+Files were changed.
 relisted: The signature is wrong.
 otherkey: The signature is wrong.
 otherpurpose: The signature is wrong.
@@ -82,4 +91,21 @@ older: The signature belongs to another version.
 		t.Error("the key itself does not belong here")
 	}
 	_ = os.Remove(filepath.Join(dir, "key"))
+}
+
+// The script for new servers has to check a release exactly as the updater does.
+func TestNewServersCheckTheSignature(t *testing.T) {
+	read := func(name string) string {
+		return strings.ReplaceAll(readRepoFile(t, "scripts", name), "\r\n", "\n")
+	}
+	get, updater := read("get.sh"), read("hostq-update.sh")
+	for _, part := range []string{`(?m)^SIGNER=.*$`, `(?ms)^signed_by_us\(\) \{.*?^\}$`} {
+		re := regexp.MustCompile(part)
+		if a, b := re.FindString(get), re.FindString(updater); a == "" || a != b {
+			t.Errorf("get.sh and hostq-update.sh differ in %s", part)
+		}
+	}
+	if !strings.HasSuffix(get, "\nmain\n") {
+		t.Error("a script that was only half downloaded must do nothing")
+	}
 }

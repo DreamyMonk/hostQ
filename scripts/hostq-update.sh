@@ -6,7 +6,7 @@
 #   --yes skips the question (the panel has already asked it).
 #   --unsigned installs a release without checking who made it (console only).
 #
-# The new version is built before anything is replaced. If it does not start,
+# The new version is complete before anything is replaced. If it does not start,
 # the previous version is put back. Progress goes to update/state.json in the
 # data directory, which locks the panel while an update is running.
 
@@ -28,6 +28,7 @@ SIGNER="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKei/9rv+6nWSdU/ZhNsqB448drGg8lo1oc1
 TAG=""
 ASSUME_YES=false
 UNSIGNED=false
+SIGNED=false
 FROM=""
 STEP=0
 WHY="The update did not start."
@@ -154,11 +155,6 @@ main() {
     exit 1
   fi
 
-  # systemd and sudo do not know where the installer put Go.
-  export PATH="$PATH:/usr/local/go/bin"
-  if ! command -v go >/dev/null 2>&1; then
-    early_exit "The Go toolchain is missing. Run install.sh again, then update."
-  fi
   test -d "$PANEL_DIR" || early_exit "$PANEL_DIR is missing. Run install.sh again."
 
   FROM="$(sed -n 's/^var panelVersion = "\(v[0-9.]*\)"$/\1/p' "$PANEL_DIR/version.go" 2>/dev/null | head -n1 || true)"
@@ -207,13 +203,23 @@ main() {
     command -v ssh-keygen >/dev/null || { WHY="The signature of $TAG could not be checked, because ssh-keygen is missing. Install it with: apt install openssh-client"; false; }
     signed_by_us "$WORK/src.tar.gz" "$WORK/src"
     echo "Signature: valid"
+    SIGNED=true
   else
     tar -xzf "$WORK/src.tar.gz" -C "$WORK/src" --strip-components=1
   fi
   test -f "$WORK/src/go.mod"
 
-  step 3 "Building $TAG" "$TAG could not be built on this server. Nothing was changed. The log shows why; too little memory or disk space is the usual reason."
-  (
+  step 3 "Preparing $TAG" "$TAG could not be built on this server. Nothing was changed. The log shows why; too little memory or disk space is the usual reason."
+  # Releases since v0.26.0 have a finished program. Its checksum is part of what
+  # was signed, so it counts only when the signature was checked.
+  if [[ "$SIGNED" == true && -f "$WORK/src/scripts/hostq-binary.sh" ]] \
+     && READY="$(HOSTQ_REPO="$REPO" bash "$WORK/src/scripts/hostq-binary.sh" "$TAG" "$WORK/tmp")"; then
+    mv "$READY" "$WORK/hostq-panel"
+    echo "Using the finished program of this release."
+  else (
+    echo "Building it on this server."
+    # systemd and sudo do not know where the installer put Go.
+    export PATH="$PATH:/usr/local/go/bin" CGO_ENABLED=0
     cd "$WORK/src"
     export TMPDIR="$WORK/tmp"
     # Releases before v0.24.0 do not have this script.
@@ -228,7 +234,7 @@ main() {
     PARALLEL=()
     [[ "$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)" -ge 2800 ]] || PARALLEL=(-p 1)
     nice -n 19 go build "${PARALLEL[@]}" -trimpath -ldflags="-s -w -X main.panelVersion=${TAG}" -o "$WORK/hostq-panel" .
-  ) 9>&-
+  ) 9>&-; fi
 
   step 4 "Restarting the panel" "$TAG did not start, so the previous version was put back."
   cp -p "$BIN" "$BIN.prev"

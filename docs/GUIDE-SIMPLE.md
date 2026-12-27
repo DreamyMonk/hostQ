@@ -25,12 +25,10 @@ ssh root@YOUR-SERVER-IP
 Type `yes` if it asks whether to continue, then the root password. You will not
 see the password while you type. That is normal.
 
-**Install hostQ.** Copy this whole block, paste it, and press Enter:
+**Install hostQ.** Copy this line, paste it, and press Enter:
 
 ```bash
-apt-get update && apt-get install -y git
-git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
-cd /opt/hostq && bash install.sh
+curl -fsSL https://dreamymonk.github.io/hostQ/install.sh | bash
 ```
 
 Type `y` when it asks **Continue?**, then leave the window open until you see

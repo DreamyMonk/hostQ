@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -146,10 +147,14 @@ func TestUpdateScript(t *testing.T) {
 	if err != nil || exec.Command(bash, "-c", "tar --version && mktemp --version").Run() != nil {
 		t.Skip("needs bash")
 	}
-	for _, c := range []struct{ name, build, state, bin string }{
-		{"ok", "good new", "done", "good new"},
-		{"build fails", "", "failed", "good old"},
-		{"does not start", "bad new", "failed", "good old"},
+	for _, c := range []struct{ name, build, state, bin, finished string }{
+		{"ok", "good new", "done", "good new", ""},
+		{"build fails", "", "failed", "good old", ""},
+		{"does not start", "bad new", "failed", "good old", ""},
+		{"finished program", "", "done", "good finished", "good finished"},
+		{"changed program", "good new", "done", "good new", "good but changed"},
+		{"program is missing", "good new", "done", "good new", "404"},
+		{"unsigned", "good new", "done", "good new", "good finished"},
 	} {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
@@ -160,6 +165,9 @@ func TestUpdateScript(t *testing.T) {
 				posix = "/" + strings.ToLower(posix[:1]) + posix[2:]
 			}
 			script := strings.NewReplacer("$EUID -ne 0", "0 -ne 0", "/usr/local/bin", posix+"/bin", "/var/backups", posix+"/backups", "/var/tmp", posix+"/tmp").Replace(regexp.MustCompile(`(?m)^SIGNER=.*$`).ReplaceAllString(updateScript, `SIGNER=""`)) // signatures: releasesign_test.go
+			if c.finished != "" && c.name != "unsigned" {                                                                                                                                                                                                  // as if the signature was right
+				script = strings.NewReplacer(`SIGNER=""`, `SIGNER="x"`, `signed_by_us "$WORK/src.tar.gz" "$WORK/src"`+"\n", `tar -xzf "$WORK/src.tar.gz" -C "$WORK/src" --strip-components=1`+"\n").Replace(script)
+			}
 			put := func(name, text string) {
 				p := filepath.Join(dir, name)
 				_ = os.MkdirAll(filepath.Dir(p), 0755)
@@ -175,13 +183,18 @@ func TestUpdateScript(t *testing.T) {
 			put("release/r/go.mod", "")
 			put("release/r/version.go", "")
 			put("release/r/scripts/hostq-update.sh", "new updater")
+			if c.finished != "" {
+				sum := fmt.Sprintf("%x", sha256.Sum256([]byte("good finished")))
+				put("release/r/BINARIES", sum+"  hostq-panel-linux-amd64\n"+sum+"  hostq-panel-linux-arm64\n")
+				put("release/r/scripts/hostq-binary.sh", strings.ReplaceAll(readRepoFile(t, "scripts", "hostq-binary.sh"), "\r\n", "\n"))
+			}
 			put("stub/flock", "#!/bin/sh\nexit 0\n")
 			put("stub/sleep", "#!/bin/sh\nexit 0\n")
 			put("stub/seq", "#!/bin/sh\nexit 0\n")
 			put("stub/systemctl", "#!/bin/sh\necho \"$*\" >> '"+posix+"/calls'\n")
 			put("stub/rsync", "#!/bin/sh\necho rsync >> '"+posix+"/calls'\ncp -r '"+posix+"/release/r/.' '"+posix+"/opt/'\n")
 			put("stub/go", "#!/bin/bash\n[ \"$1\" = build ] || exit 0\n[ -n \""+c.build+"\" ] || { echo 'out of memory'; exit 1; }\necho \"$*\" > '"+posix+"/goargs'\nwhile [ \"$1\" != -o ]; do shift; done\nprintf '"+c.build+"' > \"$2\"\n")
-			put("stub/curl", "#!/bin/bash\ncase \"$*\" in\n*127.0.0.1:9/healthz) grep -q good '"+posix+"/bin/hostq-panel' ;;\n*codeload*v1.1.0) while [ \"$1\" != -o ]; do shift; done; tar -czf \"$2\" -C '"+posix+"/release' r ;;\n*) exit 9 ;;\nesac\n")
+			put("stub/curl", "#!/bin/bash\ncase \"$*\" in\n*127.0.0.1:9/healthz) grep -q good '"+posix+"/bin/hostq-panel' ;;\n*codeload*v1.1.0) while [ \"$1\" != -o ]; do shift; done; tar -czf \"$2\" -C '"+posix+"/release' r ;;\n*/releases/download/v1.1.0/hostq-panel-linux-*) [ '"+c.finished+"' != 404 ] || exit 22; while [ \"$1\" != -o ]; do shift; done; printf '"+c.finished+"' > \"$2\" ;;\n*) exit 9 ;;\nesac\n")
 			// Fewer health checks than on a server, where each takes a second.
 			put("run.sh", strings.Replace(script, "i < 90", "i < 3", 1))
 			cmd := exec.Command(bash, "-c", `export PATH="$1/stub:$PATH" PANEL_DIR="$1/opt" HOSTQ_DATA_DIR="$1/data"; exec bash "$1/run.sh" --yes v1.1.0`, "x", posix)
@@ -198,11 +211,16 @@ func TestUpdateScript(t *testing.T) {
 			}
 			calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
 			restarts := strings.Count(string(calls), "restart hostq-panel")
-			if want := map[string]int{"ok": 1, "build fails": 0, "does not start": 2}[c.name]; restarts != want {
+			want := 1
+			if c.state == "failed" {
+				want = map[string]int{"build fails": 0, "does not start": 2}[c.name]
+			}
+			if restarts != want {
 				t.Errorf("%d restarts, want %d", restarts, want)
 			}
 			if c.state == "done" {
-				if !strings.Contains(readFile(t, filepath.Join(dir, "goargs")), "main.panelVersion=v1.1.0") || readFile(t, filepath.Join(dir, "bin/hostq-update")) != "new updater" {
+				args, _ := os.ReadFile(filepath.Join(dir, "goargs"))
+				if built := c.bin != "good finished"; strings.Contains(string(args), "main.panelVersion=v1.1.0") != built || readFile(t, filepath.Join(dir, "bin/hostq-update")) != "new updater" {
 					t.Error("version or updater not installed")
 				}
 			} else if strings.Contains(string(calls), "rsync") {

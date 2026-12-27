@@ -1,0 +1,36 @@
+# For a new version tag: builds the finished programs again, checks that they are
+# the ones that were signed, and puts them into a draft. A person publishes it.
+name: Release files
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  files:
+    name: Files of ${{ github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # for the draft
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Check the signature
+        run: |
+          printf 'hostq-release %s\n' "$(sed -n 's/^SIGNER="\(.*\)"$/\1/p' scripts/hostq-update.sh)" > /tmp/signers
+          ssh-keygen -Y verify -f /tmp/signers -I hostq-release -n hostq-release -s RELEASE.sig < RELEASE
+          test "$(head -n 1 RELEASE)" = "hostQ $GITHUB_REF_NAME"
+          tail -n +2 RELEASE | sha256sum --check --strict --quiet
+      - name: Build the programs and compare
+        run: |
+          bash scripts/build-release.sh "$GITHUB_REF_NAME" /tmp/files
+          cp BINARIES /tmp/BINARIES && cd /tmp/files && sha256sum --check --strict ../BINARIES
+      - name: Make a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "hostQ $GITHUB_REF_NAME (beta)" --notes "" /tmp/files/*

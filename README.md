@@ -111,13 +111,12 @@ Choose the guide that fits you. Both have two steps: install, then set up.
 In short, as root on a fresh server:
 
 ```bash
-apt-get update && apt-get install -y git
-git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
-cd /opt/hostq && bash install.sh
+curl -fsSL https://dreamymonk.github.io/hostQ/install.sh | bash
 ```
 
-This installs the current release, which is a beta. For the older interface without the
-new features, use `--branch v0.16.0`.
+This checks the signature of the current release, which is a beta, and installs it. The
+[technical guide](docs/GUIDE-TECHNICAL.md#step-1-install) shows how to read the script
+first, and how to build hostQ from its source.
 
 ## Apache with Nginx
 
@@ -661,7 +660,10 @@ what.
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 
 To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
-For a release, raise `panelVersion` in `version.go` and the version in this file.
+For a release, raise `panelVersion` in `version.go` and the version in this file, run
+`scripts/sign-release.sh`, and commit what it made. After the tag is pushed, GitHub
+builds the programs again, compares them with the signed checksums, and puts them into
+a draft release for you to publish.
 If the release has something to show, change the slides in `internal/panel/slides.go`
 and raise `newsFor` in `internal/panel/welcome.go`.
 `hostq-update` follows the latest release, not the latest tag.

@@ -8,3 +8,4 @@ internal/ui/templates/** text eol=lf
 # Signed as they are, see scripts/sign-release.sh.
 RELEASE -text
 RELEASE.sig -text
+BINARIES -text

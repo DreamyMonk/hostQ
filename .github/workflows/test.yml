@@ -64,6 +64,14 @@ jobs:
           mkdir /tmp/go-build && PATH="$(bash scripts/hostq-go.sh /tmp/go-build):$PATH" && go version
           export GOTOOLCHAIN=local GOFLAGS=-buildvcs=false
           go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 .
+      - name: Check the finished programs of a signed release
+        run: |
+          if [[ -f BINARIES ]] && tail -n +2 RELEASE | sha256sum --check --strict --status; then
+            bash scripts/build-release.sh "$(sed -n '1s/^hostQ //p' RELEASE)" /tmp/files
+            cp BINARIES /tmp/BINARIES && cd /tmp/files && sha256sum --check --strict ../BINARIES
+          else
+            echo "This is not a signed release, so there is nothing to compare."
+          fi
 
   install:
     name: Fresh install, ${{ matrix.image }}
@@ -89,11 +97,19 @@ jobs:
             -v "$PWD:/root/hostq:ro" server /sbin/init
           sleep 5
           docker exec server systemctl is-system-running --wait || true
+      - name: Take a finished program on some of them
+        if: matrix.image == 'debian:12' || matrix.image == 'ubuntu:26.04'
+        run: |
+          CGO_ENABLED=0 go build -buildvcs=false -o /tmp/hostq-panel .
+          docker cp /tmp/hostq-panel server:/root/hostq-panel
+          echo "BINARY=/root/hostq-panel" >> "$GITHUB_ENV"
       - name: Install hostQ
         run: |
-          docker exec -e HOSTQ_ASSUME_YES=true -e HOSTQ_SWAP_MB=0 server bash -c \
+          docker exec -e HOSTQ_ASSUME_YES=true -e HOSTQ_SWAP_MB=0 -e HOSTQ_PANEL_BINARY="${BINARY:-}" server bash -c \
             'cp -r /root/hostq /root/src && cd /root/src && bash install.sh' > install.log 2>&1 \
             || { tail -n 80 install.log | sed 's/Password: .*/Password: [hidden]/'; exit 1; }
           grep -aE '===|\[(ok|warn|error)\]' install.log
       - name: Look at the result
-        run: docker exec server bash /root/hostq/scripts/check-install.sh
+        run: |
+          docker exec server bash /root/hostq/scripts/check-install.sh
+          [[ -z "${BINARY:-}" ]] || docker exec server bash -c '! command -v go && echo "installed without Go"'

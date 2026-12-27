@@ -7,6 +7,7 @@
 #   HOSTQ_WITH_APACHE=true   also install Apache as a private backend behind Nginx
 #   PANEL_PUBLIC_PORT=8090   direct panel port
 #   HOSTQ_SWAP_MB=2048       size of the swap file; 0 for none
+#   HOSTQ_PANEL_BINARY=FILE  use this finished program instead of building one
 #   HOSTQ_TUNE=true          size PHP, MariaDB and Nginx for the memory of a new server
 
 set -euo pipefail
@@ -23,6 +24,9 @@ error() { echo -e "${RED}[error]${NC} $1"; exit 1; }
 header() { echo -e "\n${BLUE}=== $1 ===${NC}"; }
 
 if [[ $EUID -ne 0 ]]; then error "Run as root: sudo bash install.sh"; fi
+if [[ -n "${HOSTQ_PANEL_BINARY:-}" ]]; then
+  HOSTQ_PANEL_BINARY="$(realpath -e "$HOSTQ_PANEL_BINARY")" || error "HOSTQ_PANEL_BINARY is not a file"
+fi
 
 header "hostQ VPS Setup"
 echo "This script installs a lightweight hosting control panel:"
@@ -74,7 +78,7 @@ fi
 header "Updating system"
 apt-get update -qq
 apt-get upgrade -y -qq
-apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git build-essential openssl cron ufw
+apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git openssl cron ufw
 log "System updated"
 
 # Since Debian 13, /tmp is in memory. A hosting server needs that memory for the
@@ -85,11 +89,13 @@ if [[ ! -f /etc/hostq/admin.json && "$(findmnt -no FSTYPE /tmp 2>/dev/null)" == 
   log "/tmp will be on the disk instead of in memory after the next restart"
 fi
 
-header "Installing build toolchain"
-if ! command -v go >/dev/null 2>&1; then
-  apt-get install -y -qq golang-go
+if [[ -z "${HOSTQ_PANEL_BINARY:-}" ]]; then
+  header "Installing build toolchain"
+  if ! command -v go >/dev/null 2>&1; then
+    apt-get install -y -qq golang-go
+  fi
+  log "Native build toolchain ready"
 fi
-log "Native build toolchain ready"
 
 header "Installing Nginx"
 apt-get install -y -qq nginx
@@ -299,10 +305,17 @@ grep -q '^HOSTQ_ADDR=' "$PANEL_DIR/.env.local" \
 install -m 0750 -o root -g root "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/bin/hostq-update
 
 cd "$PANEL_DIR"
+if [[ -n "${HOSTQ_PANEL_BINARY:-}" ]]; then
+  # In two steps, because a program that runs cannot be written to.
+  install -m 0755 -o root -g root "$HOSTQ_PANEL_BINARY" /usr/local/bin/hostq-panel.new
+  mv -f /usr/local/bin/hostq-panel.new /usr/local/bin/hostq-panel
+  log "Installed the finished program, $(/usr/local/bin/hostq-panel version)"
+else
 # On the disk: since Debian 13, /tmp is in memory and too small for this.
 BUILD_TMP="$(mktemp -d /var/tmp/hostq-build.XXXXXX)"
 trap 'rm -rf "$BUILD_TMP"' EXIT
 (
+  export CGO_ENABLED=0
   if NEW_GO="$(bash scripts/hostq-go.sh "$BUILD_TMP")"; then
     export PATH="$NEW_GO:$PATH" GOTOOLCHAIN=local
     unset GOROOT
@@ -314,6 +327,7 @@ trap 'rm -rf "$BUILD_TMP"' EXIT
   log "Built /usr/local/bin/hostq-panel with $(go env GOVERSION)"
 )
 rm -rf "$BUILD_TMP"
+fi
 # `hostq` convenience alias so operators can run recovery commands like
 # `hostq doctor` (detect + restore zero-byte nginx vhosts, validate, reload).
 ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
