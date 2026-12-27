@@ -16,6 +16,8 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ### Changed
 
+- The README has a section [Security audit](README.md#security-audit): what the project
+  checked itself, and what is still open.
 - The checksums of the finished programs are part of what is signed. Install and update
   stop when a program is not the signed one.
 - Everybody can build the same files from the source and compare them. GitHub does it

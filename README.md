@@ -17,10 +17,9 @@ find and fix the usual WordPress and PHP problems.
 
 **[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1)
 
-> **Beta.** The part of hostQ that visitors can reach has almost no rights on the server. The part
-> behind it runs as root, because it manages the server. hostQ has not been audited by
-> anyone outside the project. Try it on a fresh server first, keep backups somewhere else,
-> and do not put anything on it yet that you cannot afford to lose.
+> **Beta.** The part of hostQ that faces the internet does not run as root. Start on a fresh
+> server and keep backups in another place. What is checked, and what is not, is under
+> [Security audit](#security-audit).
 
 **No telemetry.** hostQ sends nothing about you, your server or your websites to
 anybody, and does not look for updates unless you ask it to. The details are in
@@ -42,6 +41,7 @@ so that other providers accept its messages. A mail service does that better.
 - [Apache with Nginx](#apache-with-nginx)
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
+- [Security audit](#security-audit)
 - [Security setup](#security-setup)
 - [Security updates](#security-updates)
 - [Firewall](#firewall)
@@ -273,6 +273,29 @@ sudo hostq uninstall --all   # deletes the websites, databases and backups too
 
 Both show first what goes and what stays, and do nothing until you type a word.
 Nginx, PHP and MariaDB stay installed. Copies of backups in other places stay too.
+
+## Security audit
+
+**Checked by the project itself.** An independent audit has not been done yet. If you want
+to do one, or find a problem, please [report it privately](SECURITY.md#report-a-vulnerability).
+
+| Checked | Result |
+|---|---|
+| Rights of the panel | The part that faces the internet is the user `hostq-web`, with almost no rights. The part that manages the server needs root. It listens only on a private socket and checks every sign-in itself |
+| Files of websites | The file manager works with the rights of the website, not as root. A restore needs root: it checks every name first and does not follow links out of the website |
+| PHP sessions | Websites with their own user cannot read the sessions of the others. Websites made before v0.20.0 share a user until you [separate them](#separate-websites) |
+| Forms from other websites | Refused. The panel accepts changes only from its own pages |
+| Signatures and codes | Compared in a way that gives nothing away through timing |
+| Alerts | Go only to Telegram or to the mail server that you enter. There are no webhooks |
+| Access tokens | hostQ has no public API and gives out no access tokens. Customers sign in, and see only their own websites |
+| Releases | Signed with a key that is not on GitHub. Install and update stop when a file was changed |
+
+Last checked on 27 December 2026, for v0.26.0.
+
+**For every change**, GitHub runs all tests, looks for known holes in the Go packages with
+`govulncheck`, and installs hostQ on five fresh systems.
+
+[SECURITY.md](SECURITY.md) has the details and the known limits.
 
 ## Security setup
 

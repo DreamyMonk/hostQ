@@ -117,4 +117,5 @@ and may contact their makers themselves.
   GitHub over HTTPS, so there you trust GitHub, as with `git clone`.
 - The scrubber for diagnostics is careful, not perfect. Read a report before you
   post it.
-- Nobody outside the project has audited hostQ.
+- An independent audit has not been done yet. The README lists
+  [what the project checked itself](README.md#security-audit).
