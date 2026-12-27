@@ -4,8 +4,9 @@
 #   bash scripts/hostq-binary.sh v0.26.0 FOLDER
 #
 # BINARIES has the checksums. It is part of the signed release, so only call this
-# after the signature of the source was checked. Without a finished program for
-# this server, hostQ is built from the source instead.
+# after the signature of the source was checked. It ends with 1 when there is no
+# finished program for this server: hostQ is then built from the source. It ends
+# with 2 when the file is not the signed one: then nothing may be installed.
 set -euo pipefail
 
 TAG="${1:?Which version?}"
@@ -28,7 +29,7 @@ curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 -m 600 -o "$FILE" \
 if ! echo "$SUM  $FILE" | sha256sum --check --strict --status; then
   rm -f "$FILE"
   echo "The downloaded program is not the signed one, so it was deleted." >&2
-  exit 1
+  exit 2
 fi
 chmod 0755 "$FILE"
 echo "$FILE"

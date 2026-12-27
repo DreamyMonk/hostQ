@@ -715,7 +715,7 @@ func (a *App) siteNginx(w http.ResponseWriter, r *http.Request) {
 		tab = "cache"
 		_ = os.RemoveAll("/var/cache/nginx/hostq-fastcgi")
 		_ = os.MkdirAll("/var/cache/nginx/hostq-fastcgi", 0755)
-		_ = exec.Command("chown", "-R", "www-data:www-data", "/var/cache/nginx/hostq-fastcgi").Run()
+		_ = exec.Command("chown", "-h", "www-data:www-data", "/var/cache/nginx/hostq-fastcgi").Run()
 		_ = exec.Command("systemctl", "reload", "nginx").Run()
 		output = "The stored pages of all websites were cleared."
 		a.audit("nginx.flush", "success", domain)

@@ -70,6 +70,7 @@ its own when it can work without `App`.
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
 | Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `ssl.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
+| Taking hostQ off a server | `uninstall.go` |
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go` |
 | Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |

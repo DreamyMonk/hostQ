@@ -45,7 +45,7 @@ signed_by_us() {
 }
 
 main() {
-  local system need="" ready=""
+  local system need="" ready="" code=0
   [[ $EUID -eq 0 ]] || stop "run this as root, for example: curl ... | sudo bash"
   system="$(. /etc/os-release 2>/dev/null && echo "${ID:-} ${VERSION_ID:-}")" || true
   case "$system" in
@@ -83,7 +83,8 @@ main() {
   signed_by_us "$WORK/src.tar.gz" "$WORK/src" || stop "$TAG is not signed by the makers of hostQ, or it was changed. Please report this on GitHub."
   echo "Signature: valid"
   if [[ -f "$WORK/src/scripts/hostq-binary.sh" ]]; then
-    ready="$(HOSTQ_REPO="$REPO" bash "$WORK/src/scripts/hostq-binary.sh" "$TAG" "$WORK")" || ready=""
+    ready="$(HOSTQ_REPO="$REPO" bash "$WORK/src/scripts/hostq-binary.sh" "$TAG" "$WORK")" || code=$?
+    [[ "$code" -ne 2 ]] || stop "the program of $TAG is not the one that was signed. Try again, and please report it on GitHub if this stays."
   fi
   [[ -n "$ready" ]] || echo "hostQ will be built on this server, which takes a few minutes longer."
 

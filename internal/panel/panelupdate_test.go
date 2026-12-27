@@ -152,7 +152,7 @@ func TestUpdateScript(t *testing.T) {
 		{"build fails", "", "failed", "good old", ""},
 		{"does not start", "bad new", "failed", "good old", ""},
 		{"finished program", "", "done", "good finished", "good finished"},
-		{"changed program", "good new", "done", "good new", "good but changed"},
+		{"changed program", "good new", "failed", "good old", "good but changed"},
 		{"program is missing", "good new", "done", "good new", "404"},
 		{"unsigned", "good new", "done", "good new", "good finished"},
 	} {
@@ -213,7 +213,7 @@ func TestUpdateScript(t *testing.T) {
 			restarts := strings.Count(string(calls), "restart hostq-panel")
 			want := 1
 			if c.state == "failed" {
-				want = map[string]int{"build fails": 0, "does not start": 2}[c.name]
+				want = map[string]int{"build fails": 0, "changed program": 0, "does not start": 2}[c.name]
 			}
 			if restarts != want {
 				t.Errorf("%d restarts, want %d", restarts, want)

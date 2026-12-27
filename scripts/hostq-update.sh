@@ -212,9 +212,13 @@ main() {
   step 3 "Preparing $TAG" "$TAG could not be built on this server. Nothing was changed. The log shows why; too little memory or disk space is the usual reason."
   # Releases since v0.26.0 have a finished program. Its checksum is part of what
   # was signed, so it counts only when the signature was checked.
-  if [[ "$SIGNED" == true && -f "$WORK/src/scripts/hostq-binary.sh" ]] \
-     && READY="$(HOSTQ_REPO="$REPO" bash "$WORK/src/scripts/hostq-binary.sh" "$TAG" "$WORK/tmp")"; then
-    mv "$READY" "$WORK/hostq-panel"
+  local ready="" code=0
+  if [[ "$SIGNED" == true && -f "$WORK/src/scripts/hostq-binary.sh" ]]; then
+    ready="$(HOSTQ_REPO="$REPO" bash "$WORK/src/scripts/hostq-binary.sh" "$TAG" "$WORK/tmp")" || code=$?
+    [[ "$code" -ne 2 ]] || { WHY="The program of $TAG is not the one that was signed. Nothing was installed. Try again, and please report it on GitHub if this stays."; false; }
+  fi
+  if [[ -n "$ready" ]]; then
+    mv "$ready" "$WORK/hostq-panel"
     echo "Using the finished program of this release."
   else (
     echo "Building it on this server."

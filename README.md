@@ -17,9 +17,10 @@ find and fix the usual WordPress and PHP problems.
 
 **[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1)
 
-> **Beta.** A part of hostQ runs as root, and it has not been audited by anyone outside the
-> project. Try it on a fresh server first, keep backups somewhere else, and do
-> not put anything on it yet that you cannot afford to lose.
+> **Beta.** The part of hostQ that visitors can reach has almost no rights on the server. The part
+> behind it runs as root, because it manages the server. hostQ has not been audited by
+> anyone outside the project. Try it on a fresh server first, keep backups somewhere else,
+> and do not put anything on it yet that you cannot afford to lose.
 
 **No telemetry.** hostQ sends nothing about you, your server or your websites to
 anybody, and does not look for updates unless you ask it to. The details are in
@@ -28,7 +29,9 @@ anybody, and does not look for updates unless you ask it to. The details are in
 **[Look around in the demo](https://dreamymonk.github.io/hostQ/)**: recorded pages of the real panel, as
 administrator and as customer. Nothing to install, and nothing you press changes anything.
 
-It does not do email hosting, billing, Docker, Node.js apps or several servers.
+It does not do email hosting, billing, Docker, Node.js apps or several servers. Email is left
+out on purpose: a mail server needs more memory than a 1 GB server can spare, and daily care
+so that other providers accept its messages. A mail service does that better.
 
 **Current release:** `v0.25.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
@@ -63,6 +66,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 |---|---|
 | Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
+| Apache | Optional, behind Nginx, for websites that need `.htaccess` |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Attack filter | Refuses harmful requests, blocks addresses that keep trying, and checks new visitors when a website gets too many at once. Off until you turn it on |
@@ -71,7 +75,9 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers.
 | Alerts | A message by Telegram or email when something needs you. Off until you set it up |
 | Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
 | Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
-| Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive |
+| Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive. After a restore, hostQ names the files that were not in the backup |
+| phpMyAdmin | Only inside the panel, with its own Linux user, and signed in with one click |
+| Signed releases | The one-line install and updates accept only what was signed with a key that is not on GitHub |
 | Cloudflare | DNS, HTTPS mode, page caching and Under Attack mode for each website |
 | Access | Two-step login, SFTP logins for one website each, firewall and activity log |
 
@@ -209,8 +215,10 @@ do not count. The panel asks GitHub for the list only when you press **Check for
 updates**. If you turn on **Tell me about new versions**, it also looks while
 somebody uses the panel, at most every six hours. It never installs by itself.
 
-The new version is built before anything is replaced. If the build fails, nothing
-changes. If the new version does not start, the previous one is put back.
+From v0.26.0 on, a release brings the finished program for Intel, AMD and ARM servers, so
+an update takes seconds. hostQ checks that it is the signed one, and stops if it is not.
+For a release without one, your server builds it from the source first. If that fails,
+nothing changes. If the new version does not start, the previous one is put back.
 
 **Releases are signed.** From v0.21.0 on, the updater checks that a release was
 signed by the makers of hostQ and that no file was changed or added. If not, it
@@ -247,13 +255,24 @@ made in these files by hand are lost.** The old files stay in
 
 ### Roll back
 
+Name the version that you want back:
+
 ```bash
-sudo systemctl stop hostq-panel
-sudo mv /opt/hostq /opt/hostq.old && sudo mkdir /opt/hostq
-sudo tar -xzf /var/backups/hostq/panel-<timestamp>.tar.gz -C /opt/hostq
-cd /opt/hostq && sudo go build -trimpath -ldflags="-s -w" -o /usr/local/bin/hostq-panel .
-sudo systemctl start hostq-panel
+sudo hostq-update v0.25.0
 ```
+
+Versions before v0.26.0 have no finished program, so your server builds them. That
+takes a few minutes and 1 GB of free disk space.
+
+### Uninstall
+
+```bash
+sudo hostq uninstall         # the panel goes, your websites stay online
+sudo hostq uninstall --all   # deletes the websites, databases and backups too
+```
+
+Both show first what goes and what stays, and do nothing until you type a word.
+Nginx, PHP and MariaDB stay installed. Copies of backups in other places stay too.
 
 ## Security setup
 
@@ -399,8 +418,8 @@ Off until you turn it on: **Attacks > Turn on for all websites**, or for one web
   commands in an address. Who opens far too many pages is slowed down.
 - **Blocking**: after ten such requests in ten minutes, an address is blocked for an hour,
   and for a day if it goes on. Your own address, Cloudflare, Google and Bing are never
-  blocked. To know Google and Bing, hostQ asks the name service (DNS) about an address
-  before it blocks it. Nothing else leaves your server.
+  blocked. To know Google and Bing, hostQ asks the name service (DNS) for the name of an
+  address before it blocks it, and checks that the name leads back to the same address. Nothing else leaves your server.
 - **Too many visitors at once**: when a website cannot keep up, new visitors see a check
   for about a second, which needs JavaScript and cookies. Stored pages stay open to
   everybody, and payment services and apps get in with a limit. It ends by itself after ten
@@ -598,6 +617,7 @@ servers were of the same kind, in Bangalore, India.
 | `sudo hostq update-rclone` | Replace an rclone that is too old for Cloudflare R2 (Ubuntu 22.04) |
 | `sudo hostq pma-repair` | Fix phpMyAdmin storage and login errors |
 | `sudo hostq-update [version]` | Update hostQ |
+| `sudo hostq uninstall [--all]` | [Remove hostQ](#uninstall), or everything with `--all` |
 | `hostq version` | Show the installed version |
 
 ## Troubleshooting
@@ -651,7 +671,7 @@ go test ./...
 GOOS=linux go build .
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. GitHub runs these for every change, and installs hostQ on fresh systems
+See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. GitHub runs these for every change, and installs hostQ on fresh systems, one of each version in the table above
 (`.github/workflows/test.yml`).
 
 [docs/STRUCTURE.md](docs/STRUCTURE.md) shows how the code is organised, and which file does
