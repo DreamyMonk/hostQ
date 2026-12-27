@@ -438,7 +438,18 @@ else
   log "Settings kept. To size them for this server: sudo hostq tune --check"
 fi
 
+# The first start takes some seconds more, because the panel prepares phpMyAdmin and
+# its own users. Nobody should be sent to an address that does not answer yet.
+READY=false
+ANSWERS_AT="${PANEL_ADDR/#0.0.0.0:/127.0.0.1:}"
+ANSWERS_AT="${ANSWERS_AT/#:/127.0.0.1:}"
+for _ in $(seq 90); do
+  if curl -fsS -m 3 "http://$ANSWERS_AT/healthz" >/dev/null 2>&1; then READY=true; break; fi
+  sleep 1
+done
+
 header "Setup complete"
+[[ "$READY" == true ]] || warn "The panel does not answer yet. Look at: journalctl -u hostq-panel -n 50"
 # The server's own address, without asking an outside service. Behind NAT (AWS,
 # Google Cloud) that is a private one, which would not help.
 SERVER_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"

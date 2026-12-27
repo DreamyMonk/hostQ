@@ -26,6 +26,8 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 - Going back to an older version needed Go on the server and five commands. Now it is
   one: `sudo hostq-update v0.25.0`.
+- The installer could say that hostQ runs some seconds before the panel answered. Now it
+  waits for it.
 - SECURITY.md still said that updates are not signed. They are since v0.21.0.
 
 ### Security

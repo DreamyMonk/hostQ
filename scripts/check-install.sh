@@ -17,4 +17,5 @@ check "WP-CLI is there" test -x /usr/local/bin/wp
 check "phpMyAdmin is there" test -d /usr/share/phpmyadmin
 check "the firewall is on" bash -c 'LC_ALL=C ufw status | grep -q "^Status: active"'
 check "MariaDB answers only here" bash -c '! ss -Hltn "sport = :3306" | grep -vE "127\.0\.0\.1:|\[::1\]:"'
+[[ "$bad" == 0 ]] || journalctl -u hostq-panel -n 25 --no-pager -o short-precise | grep -vi password
 exit "$bad"
