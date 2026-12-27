@@ -19,8 +19,8 @@ import (
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
-// siteRunner is the account a website's code and files belong to: a user of its
-// own (see separate.go), else www-data.
+// Runner is the account a website's code and files belong to: a user of its
+// own (see separate.go in the panel), else www-data.
 type Runner struct {
 	Name     string
 	UID, GID int

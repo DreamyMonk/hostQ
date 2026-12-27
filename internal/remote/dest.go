@@ -58,7 +58,7 @@ func (d Dest) Where() string {
 
 func Name(id string) string { return "hq_" + id }
 
-// basePath is the rclone path of the destination root, e.g. "hq_ab12:bucket/folder".
+// BasePath is the rclone path of the destination root, e.g. "hq_ab12:bucket/folder".
 func (d Dest) BasePath() string {
 	p := strings.Trim(d.Folder, "/")
 	if d.Type == "s3" || d.Type == "r2" {

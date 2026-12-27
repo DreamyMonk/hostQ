@@ -25,7 +25,7 @@ const RcloneRelease = "1.76.1"
 const rcloneMaxBytes = 100 << 20
 
 // RcloneSums are the SHA-256 values that rclone.org and GitHub both publish for
-// the packages of rcloneRelease.
+// the packages of RcloneRelease.
 var RcloneSums = map[string]string{
 	"amd64": "4518e2fe43af85d241153f03e85e0fc16f52d89c07425fc500cfa23b8b59d108",
 	"arm64": "9265560cfed1f2aad3f1db645cc807df1d635e7d0db276343f1f5d3dd94b9163",

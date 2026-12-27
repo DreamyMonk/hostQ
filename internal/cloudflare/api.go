@@ -49,7 +49,7 @@ type Error struct {
 
 func (e *Error) Error() string { return e.text }
 
-// call sends one request. need names the permission the token must have.
+// Call sends one request. need names the permission the token must have.
 func (c Conn) Call(method, path string, in, out any, need string) error {
 	var body io.Reader
 	if in != nil {
@@ -125,7 +125,7 @@ type Zone struct {
 	Status string `json:"status"`
 }
 
-// findZone looks for the domain at Cloudflare, then for the ones above it:
+// FindZone looks for the domain at Cloudflare, then for the ones above it:
 // shop.example.com is usually part of example.com.
 func (c Conn) FindZone(domain string) (Zone, error) {
 	for name := domain; strings.Contains(name, "."); name = name[strings.Index(name, ".")+1:] {
@@ -294,7 +294,7 @@ func (c Conn) Records() ([]Record, error) {
 	return out, nil
 }
 
-// ownRecord reads a record again and checks with mayName that it may be changed.
+// OwnRecord reads a record again and checks with mayName that it may be changed.
 func (c Conn) OwnRecord(id string, mayName func(string) bool) (Record, error) {
 	r := Record{}
 	if !idRe.MatchString(id) {

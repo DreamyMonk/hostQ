@@ -47,7 +47,7 @@ type LoginCount struct {
 
 var Logins = &LoginLimiter{Seen: map[string]LoginCount{}}
 
-// try counts one attempt and returns how long the address has to wait. Attempts
+// Try counts one attempt and returns how long the address has to wait. Attempts
 // are counted before the password check, so parallel ones count too.
 func (l *LoginLimiter) Try(ip string, now time.Time) time.Duration {
 	l.mu.Lock()
@@ -79,7 +79,7 @@ func (l *LoginLimiter) Try(ip string, now time.Time) time.Duration {
 // checking limits how many passwords are checked at the same time.
 var checking = make(chan struct{}, 2)
 
-// turn waits until a password may be checked. Many tries from many addresses
+// Turn waits until a password may be checked. Many tries from many addresses
 // are slowed down together, but nobody is locked out by them.
 func (l *LoginLimiter) Turn(patience time.Duration) (done func(), ok bool) {
 	timer := time.NewTimer(patience)
@@ -99,7 +99,7 @@ func (l *LoginLimiter) Turn(patience time.Duration) (done func(), ok bool) {
 	return free, true
 }
 
-// firstRefusal is true once for each address that has to wait. One line for every
+// FirstRefusal is true once for each address that has to wait. One line for every
 // try would push everything else out of the activity log.
 func (l *LoginLimiter) FirstRefusal(ip string) bool {
 	l.mu.Lock()

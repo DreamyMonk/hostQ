@@ -75,5 +75,5 @@ const MaxDepth = 200
 
 var ErrNoWebUser = errors.New("the www-data user is missing on this server")
 
-// owner gives another path the owner of this folder.
+// Owner gives another path the owner of this folder.
 func (d *Dir) Owner() func(string) { return OwnerOf(d.Path + "/.") }

@@ -220,7 +220,7 @@ func (p Plan) Share(version string) (phpShare, bool) {
 
 const Mark = "hostQ managed: written by the tuner (hostq tune). To go back: hostq tune --undo"
 
-// phpPoolConf changes the standard pool from a second file, which PHP reads as
+// PHPPoolConf changes the standard pool from a second file, which PHP reads as
 // a continuation of the first one. The packaged file stays as it is.
 func (p Plan) PHPPoolConf(version string, ownPool bool) string {
 	s, used := p.Share(version)
@@ -242,7 +242,7 @@ func (p Plan) PHPPoolConf(version string, ownPool bool) string {
 	return b + "pm.max_requests = 500\n"
 }
 
-// phpIni sizes the memory that keeps compiled PHP code. The JIT compiler stays
+// PHPIni sizes the memory that keeps compiled PHP code. The JIT compiler stays
 // off: it helps calculations, not websites that wait for a database.
 func (p Plan) PHPIni(version string, own map[string]bool) string {
 	mb := 32
@@ -273,7 +273,7 @@ func (p Plan) PHPIni(version string, own map[string]bool) string {
 	return b
 }
 
-// mariadbConf leaves innodb_flush_log_at_trx_commit alone (no order may be lost
+// MariaDBConf leaves innodb_flush_log_at_trx_commit alone (no order may be lost
 // in a crash) and does not turn on skip_name_resolve: database users here are
 // made for "localhost", and apps that connect to 127.0.0.1 would be refused.
 func (p Plan) MariaDBConf(own map[string]bool) string {
@@ -298,7 +298,7 @@ func (p Plan) MariaDBConf(own map[string]bool) string {
 	return b
 }
 
-// nginxConf is read inside http { }. own names what the operator has set there
+// NginxConf is read inside http { }. own names what the operator has set there
 // already: Nginx refuses most of these twice.
 func (p Plan) NginxConf(own map[string]bool) string {
 	if own["fastcgi_buffers"] || own["fastcgi_buffer_size"] || own["fastcgi_busy_buffers_size"] {
