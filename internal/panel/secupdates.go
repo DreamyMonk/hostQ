@@ -11,7 +11,7 @@ import (
 )
 
 // securityUpdates serves /security-updates: the web-stack CVE report and the
-// explicit "apply security updates" action (see stackcheck.go).
+// explicit "apply security updates" action (see stackcheck.go and internal/stack).
 func (a *App) securityUpdates(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		msg := ""

@@ -655,36 +655,15 @@ GOOS=linux go build .
 See [CONTRIBUTING.md](CONTRIBUTING.md) before you send a change. GitHub runs these for every change, and installs hostQ on fresh systems
 (`.github/workflows/test.yml`).
 
-The panel is one flat Go package, with files grouped by feature:
-
-| Area | Files |
-|---|---|
-| Start-up, login | `main.go`, `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `loginlimit.go`, `twostep.go`, `origin.go`, `nonce.go`, `paneltls.go`, `secretnote.go`, `audit.go` |
-| Customers | `customers.go`, `customers_ui.go`, `customertools.go`, `customersite.go`, `limits.go` |
-| Menus and website tools | `nav.go`, `siteui.go`, `sitetools.go`, `sitewp.go`, `wpcron.go`, `webp.go`, `brandicons.go` |
-| Websites | `sites.go`, `blanksite.go`, `assets/blank-site.html`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `nginxrules.go`, `ssl.go`, `sslresult.go`, `files.go`, `sitefiles.go`, `siteuser_*.go`, `separate.go`, `sitecare.go`, `separatenew.go`, `guard.go`, `codelock.go`, `assets/hostq-lock.php`, `cachefill.go`, `smartcache.go`, `siteredis.go`, `assets/hostq-cache.php`, `staticzip.go`, `analytics.go` |
-| Site Doctor | `sitedoctor.go`, `sitedoctor_ui.go` |
-| SFTP and FTP | `fileusers.go`, `fileusers_ui.go` |
-| Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `cloudflare_ui.go`, `realip.go` |
-| Config safety | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go`, `lock_*.go` |
-| Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go` |
-| PHP and apps | `php.go`, `phpdefault.go`, `phpext.go`, `phppolicy.go`, `phpini.go`, `wordpress.go`, `laravel.go`, `malfix.go` |
-| Backups | `backups.go`, `sitebackup.go`, `offsite.go`, `backupstorage.go`, `cron.go` |
-| Security | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
-| Server | `services.go`, `packages.go`, `redis.go`, `serverinfo.go`, `stats*.go`, `metrics.go`, `sitelogs.go`, `diagnostics.go`, `diagnostics_ui.go`, `crashes.go` |
-| Interface | `ui_style.go` (all styles and tool icons), `ui_templates.go`, `home_ui.go`, `activity.go`, `monitor_ui.go`, `feedback_ui.go`, `jobs.go`, `types.go`, `gzip.go`, `cache.go` |
-| Swap | `swap.go` |
-| Updates | `panelupdate.go`, `update_ui.go`, `version.go` |
-| What's new, Security setup | `welcome.go`, `welcome_ui.go` |
-| Scripts | `install.sh`, `scripts/hostq-update.sh`, `scripts/hostq-go.sh` (the Go version that builds hostQ), `scripts/hostq-mariadb.sh`, `scripts/hostq-swap.sh`, `scripts/check-install.sh` (checks a fresh install) |
-| Demo | `scripts/demo/` (records the pages of a running panel as plain files) |
+[docs/STRUCTURE.md](docs/STRUCTURE.md) shows how the code is organised, and which file does
+what.
 
 To provision servers with Terraform and Ansible, see [infra/README.md](infra/README.md).
 
 To release, push a `vX.Y.Z` tag **and** publish a GitHub release for it.
 For a release, raise `panelVersion` in `version.go` and the version in this file.
-If the release has something to show, change the slides in `welcome_ui.go` and raise
-`newsFor` in `welcome.go`.
+If the release has something to show, change the slides in `internal/panel/slides.go`
+and raise `newsFor` in `internal/panel/welcome.go`.
 `hostq-update` follows the latest release, not the latest tag.
 
 ## Licence

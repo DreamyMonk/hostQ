@@ -26,8 +26,8 @@ GOOS=linux go build .
 ```
 
 GitHub runs the same checks, and also with Go 1.18, so newer language features do
-not work. The README tells [how to start the panel on your own computer](README.md#development)
-and which file does what.
+not work. The README tells [how to start the panel on your own computer](README.md#development),
+and [docs/STRUCTURE.md](docs/STRUCTURE.md) which file does what.
 
 ## What a change should look like
 
