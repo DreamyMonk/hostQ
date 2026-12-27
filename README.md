@@ -32,7 +32,7 @@ It does not do email hosting, billing, Docker, Node.js apps or several servers. 
 out on purpose: a mail server needs more memory than a 1 GB server can spare, and daily care
 so that other providers accept its messages. A mail service does that better.
 
-**Current release:** `v0.25.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.26.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
