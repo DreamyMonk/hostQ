@@ -17,7 +17,8 @@ check "the public part is not root" bash -c 'ps -eo user:32,args | grep -v grep 
 check "Nginx and PHP accept their settings" hostq validate
 check "WP-CLI is there" test -x /usr/local/bin/wp
 check "phpMyAdmin is there" test -d "$pma"
-check "the firewall is on" bash -c 'LC_ALL=C ufw status | grep -q "^Status: active"'
+if [[ -n "$dot" ]]; then check "the firewall is on" bash -c 'LC_ALL=C ufw status | grep -q "^Status: active"'
+else check "the firewall is on" firewall-cmd --state; fi
 check "MariaDB answers only here" bash -c '! ss -Hltn "sport = :3306" | grep -vE "127\.0\.0\.1:|\[::1\]:"'
 [[ "$bad" == 0 ]] || journalctl -u hostq-panel -n 25 --no-pager -o short-precise | grep -vi password
 exit "$bad"

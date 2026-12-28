@@ -101,7 +101,7 @@
       </div>
       <div class="row">
         <div class="field"><label for="fw-from">Only from this IP (optional)</label><input class="input" id="fw-from" name="from" placeholder="Anyone"></div>
-        <div class="field"><label for="fw-note">Note (optional)</label><input class="input" id="fw-note" name="comment" maxlength="60"></div>
+        {{if not .NoNotes}}<div class="field"><label for="fw-note">Note (optional)</label><input class="input" id="fw-note" name="comment" maxlength="60"></div>{{end}}
       </div>
       <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-port">Cancel</button><button class="btn primary" name="action" value="ufw-open">Open port</button></div>
     </form>
@@ -113,6 +113,6 @@
       <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-block">Cancel</button><button class="btn danger solid" name="action" value="ufw-block">Block address</button></div>
     </form>
   </div></div>
-  {{else}}<p class="muted" style="margin:0">The ufw firewall is not installed on this server.</p>{{end}}
+  {{else}}<p class="muted" style="margin:0">The firewall is not installed on this server.</p>{{end}}
 </div>
 {{end}}

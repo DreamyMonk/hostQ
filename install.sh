@@ -444,6 +444,13 @@ log "Nginx configured"
 header "Firewall"
 # SSH may use another port. The one this session came in on is the last to close.
 SSH_PORTS="$( { sshd -T 2>/dev/null | awk '$1 == "port" {print $2}'; ss -Htlnp 2>/dev/null | sed -n 's/.*:\([0-9]\+\) .*"sshd".*/\1/p'; echo "${SSH_CONNECTION:-}" | awk '{print $4}'; } | grep -E '^[0-9]+$' | sort -un || true)"
+FIREWALL_ON=false
+if [[ "$RHEL" == true ]]; then
+  PANEL_PORT=-
+  [[ "$PANEL_IS_PUBLIC" != true ]] || PANEL_PORT="$PANEL_PUBLIC_PORT"
+  # shellcheck disable=SC2086 # one word for each port
+  if bash "$HERE/scripts/hostq-rhel.sh" firewall "$PANEL_PORT" ${SSH_PORTS:-22}; then FIREWALL_ON=true; fi
+else
 for port in ${SSH_PORTS:-22}; do
   ufw allow "$port/tcp" comment SSH >/dev/null 2>&1 || true
 done
@@ -452,22 +459,15 @@ ufw allow 443/tcp comment HTTPS >/dev/null 2>&1 || true
 if [[ "$PANEL_IS_PUBLIC" == true ]]; then
   ufw allow "${PANEL_PUBLIC_PORT}/tcp" comment hostQ >/dev/null 2>&1 || true
 fi
-if [[ "$RHEL" == true ]]; then
-  # Two programs cannot manage the firewall, and hostQ works with ufw. The other one
-  # stays on until this moment.
-  if systemctl is-active --quiet firewalld 2>/dev/null; then
-    systemctl disable --now firewalld >/dev/null 2>&1 || true
-    warn "firewalld is off now, because hostQ manages the firewall with ufw. Ports that you opened there have to be opened again on the page Firewall"
-  fi
-  systemctl enable ufw >/dev/null 2>&1 || true
-fi
 # When the rules cannot be loaded, "block everything" can stay without the rules that
 # open SSH, and nobody gets in any more. Then no firewall is better than this one.
 if ! ufw --force enable >/dev/null 2>&1; then
   ufw disable >/dev/null 2>&1 || true
   for tool in iptables ip6tables; do "$tool" -P INPUT ACCEPT >/dev/null 2>&1 || true; done
 fi
-if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
+if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then FIREWALL_ON=true; fi
+fi
+if [[ "$FIREWALL_ON" == true ]]; then
   log "Firewall on: SSH, the websites$([[ "$PANEL_IS_PUBLIC" != true ]] || echo " and the panel") stay open"
 else
   warn "The firewall could not be turned on. Look at the page Firewall of the panel"
@@ -509,7 +509,11 @@ if [[ "$PANEL_IS_PUBLIC" == true ]]; then
   echo ""
   echo "Next, give the panel its own hostname with a free certificate on the"
   echo "Account & Access page, sign in there, and close the setup port:"
-  echo "  sudo ufw delete allow ${PANEL_PUBLIC_PORT}/tcp"
+  if [[ "$RHEL" == true ]]; then
+    echo "  sudo firewall-cmd --permanent --remove-service=hostq && sudo firewall-cmd --reload"
+  else
+    echo "  sudo ufw delete allow ${PANEL_PUBLIC_PORT}/tcp"
+  fi
 else
   echo -e "${GREEN}hostQ is running on ${PANEL_ADDR}. Open it at the domain you gave it.${NC}"
 fi

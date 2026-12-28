@@ -249,8 +249,13 @@ func (a *App) account(w http.ResponseWriter, r *http.Request) {
 	}
 	acc, _ := a.readAccount()
 	_, port, _ := net.SplitHostPort(a.cfg.Addr)
+	closePort := "sudo ufw delete allow " + port + "/tcp"
+	if usesFirewalld() {
+		closePort = "sudo firewall-cmd --permanent --remove-service=" + panelService + " && sudo firewall-cmd --reload"
+	}
 	data := map[string]any{
 		"Port":      port,
+		"ClosePort": closePort,
 		"Title":     "Account & Access",
 		"Account":   acc,
 		"Output":    r.URL.Query().Get("output"),

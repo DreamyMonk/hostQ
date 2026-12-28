@@ -20,6 +20,7 @@ var rhelNames = map[string]string{
 	"openssl":              "openssl-libs", // what Nginx and PHP use of it
 	"phpmyadmin":           "phpMyAdmin",
 	"pure-ftpd-common":     "",
+	"ufw":                  "firewalld",
 	"valkey-server":        "valkey",
 }
 

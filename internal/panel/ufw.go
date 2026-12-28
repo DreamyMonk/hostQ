@@ -37,6 +37,7 @@ type UFWState struct {
 	Active    bool
 	Rules     []UFWRule
 	Error     string
+	NoNotes   bool // firewalld cannot keep a note with a rule
 }
 
 var (
@@ -324,11 +325,18 @@ func (a *App) essentialPorts(r *http.Request) []int {
 }
 
 func ufwInstalled() bool {
-	_, err := exec.LookPath("ufw")
+	name := "ufw"
+	if usesFirewalld() {
+		name = "firewall-cmd"
+	}
+	_, err := exec.LookPath(name)
 	return err == nil
 }
 
 func ufwState() UFWState {
+	if usesFirewalld() {
+		return firewalldState()
+	}
 	s := UFWState{Installed: ufwInstalled()}
 	if !s.Installed {
 		return s
@@ -412,6 +420,9 @@ func blockIPArgs(ip string, r *http.Request) ([]string, error) {
 }
 
 func runUFW(args ...string) error {
+	if usesFirewalld() {
+		return runFirewalld(args...)
+	}
 	out, err := exec.Command("ufw", args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s", strings.TrimSpace(system.Tail(string(out), 200)))
@@ -438,7 +449,7 @@ func (a *App) ufwAction(r *http.Request) string {
 		return done("", "Firewall installed. Turn it on when you are ready.", err)
 	}
 	if !ufwInstalled() {
-		return "The ufw firewall is not installed."
+		return "The firewall is not installed."
 	}
 	switch action {
 	case "ufw-open":

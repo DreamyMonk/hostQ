@@ -36,7 +36,7 @@
 
 <div class="card" id="panel-address">
   <h2>Panel address</h2>
-  <p class="muted" style="margin-top:4px">The setup port uses a certificate that hostQ made itself, so the connection is encrypted but browsers warn. Give the panel a hostname with a free certificate, sign in there, then close the setup port with <span class="mono">sudo ufw delete allow {{.Port}}/tcp</span>.</p>
+  <p class="muted" style="margin-top:4px">The setup port uses a certificate that hostQ made itself, so the connection is encrypted but browsers warn. Give the panel a hostname with a free certificate, sign in there, then close the setup port with <span class="mono">{{.ClosePort}}</span>.</p>
 
   {{if .PanelHost.Hostname}}
     <div class="card credentials" style="margin:12px 0 0">{{icon "check"}}

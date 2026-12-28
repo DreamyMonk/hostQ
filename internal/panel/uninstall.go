@@ -183,6 +183,10 @@ func (a *App) letGo(site Site, step func(string, error)) {
 
 // closePanelPort removes the firewall rule that the installer made for the panel.
 func closePanelPort() {
+	if usesFirewalld() {
+		_ = changeFirewalld("--remove-service=" + panelService)
+		return
+	}
 	text, err := exec.Command("ufw", "status").Output()
 	if err != nil {
 		return

@@ -539,7 +539,13 @@ func ftpFirewall(open bool) error {
 		if !open {
 			args = []string{"delete", "allow", port}
 		}
-		if _, err := fileCmd("", "ufw", args...); err != nil && open {
+		err := error(nil)
+		if usesFirewalld() {
+			err = runFirewalld(args...)
+		} else {
+			_, err = fileCmd("", "ufw", args...)
+		}
+		if err != nil && open {
 			return err
 		}
 	}

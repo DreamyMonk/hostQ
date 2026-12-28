@@ -8,6 +8,7 @@
 #   hostq-rhel.sh nginx   Nginx, with the folders that hostQ uses
 #   hostq-rhel.sh php     PHP 8.2 to 8.5 from Remi's repository
 #   hostq-rhel.sh tools   Certbot, rclone and phpMyAdmin
+#   hostq-rhel.sh firewall PANEL-PORT SSH-PORT...
 
 set -euo pipefail
 
@@ -22,16 +23,16 @@ cmd_check() {
   local version
   version="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
   [[ "$version" == 10 ]] || fail "hostQ needs version 10 of this system, and this is ${version:-unknown}"
-  # ufw needs parts of the kernel that are not installed here. It then closes every
-  # port, SSH included.
-  [[ "${HOSTQ_RHEL_TEST:-false}" == true ]] || fail "hostQ for this system is still being built and could lock you out of the server. Nothing was changed."
+  [[ "${HOSTQ_RHEL_TEST:-false}" == true ]] || fail "hostQ for this system is still being built. Nothing was changed."
 }
 
 selinux_on() { [[ "$(getenforce 2>/dev/null || echo Disabled)" != Disabled ]]; }
 
 # SELinux allows Nginx and PHP only what it knows. This adds the folders of hostQ, and
 # what websites need: connections (updates, payments, the database) and mail. It stays
-# on, and everything else stays forbidden.
+# on, and everything else stays forbidden. MariaDB from its makers would run without
+# the protection of a database, and websites could not reach it. (Its folder /usr/sbin
+# is called /usr/bin here.)
 cmd_selinux() {
   if ! selinux_on; then say "SELinux is off, so it needs no rules"; return 0; fi
   get policycoreutils-python-utils
@@ -42,12 +43,14 @@ fcontext -a -f a -t httpd_sys_rw_content_t '/var/lib/hostq-pma(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/var/lib/php/sessions(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/run/php(/.*)?'
 fcontext -a -f a -t redis_var_run_t '/var/lib/hostq-redis(/.*)?'
+fcontext -a -f f -t mysqld_exec_t '/usr/bin/mariadbd'
 boolean -m --on httpd_can_network_connect
 boolean -m --on httpd_can_sendmail
 boolean -m --on httpd_setrlimit
 RULES
   mkdir -p /var/www
   restorecon -R /var/www
+  [[ ! -e /usr/sbin/mariadbd ]] || restorecon /usr/sbin/mariadbd
   say "SELinux knows the folders of hostQ and stays on"
 }
 
@@ -56,7 +59,7 @@ cmd_base() {
   get epel-release dnf-plugins-core
   dnf config-manager --set-enabled crb
   get ca-certificates curl gnupg2 unzip rsync git tar openssl cronie logrotate acl procps-ng iproute \
-    openssh-clients policycoreutils ufw
+    openssh-clients policycoreutils
   systemctl enable --now crond >/dev/null 2>&1 || true
   cmd_selinux
 }
@@ -135,7 +138,7 @@ CONF
 
   for v in 8.2 8.3 8.4 8.5; do
     n="${v/./}"; names=("php$n")
-    for part in fpm cli common mysqlnd gd mbstring xml bcmath intl pecl-zip; do names+=("php$n-php-$part"); done
+    for part in fpm cli common process mysqlnd gd mbstring xml bcmath intl pecl-zip; do names+=("php$n-php-$part"); done
     [[ "$v" == 8.5 ]] || names+=("php$n-php-opcache") # built in since 8.5
     # A version that was switched off on a server that already runs stays off.
     off=false
@@ -169,7 +172,30 @@ cmd_tools() {
   rm -f /etc/nginx/default.d/phpMyAdmin.conf /etc/httpd/conf.d/phpMyAdmin.conf
 }
 
+# The rules are stored first and used afterwards, so SSH is never closed in between.
+cmd_firewall() { # port of the panel, or "-" when it is not public; ports of SSH
+  local panel="$1" port tool=firewall-offline-cmd; shift
+  get firewalld
+  if firewall-cmd --state >/dev/null 2>&1; then tool="firewall-cmd --permanent"; fi
+  for port in "${@:-22}"; do
+    [[ "$port" == 22 ]] || $tool --add-port="$port/tcp" >/dev/null
+  done
+  $tool --add-service=ssh --add-service=http --add-service=https >/dev/null 2>&1
+  # A service with a name, so that it can be found and closed again.
+  if [[ "$panel" != - ]]; then
+    printf '<?xml version="1.0" encoding="utf-8"?>\n<service>\n  <short>hostQ</short>\n  <description>The hostQ control panel</description>\n  <port protocol="tcp" port="%s"/>\n</service>\n' "$panel" > /etc/firewalld/services/hostq.xml
+    [[ "$tool" == firewall-offline-cmd ]] || firewall-cmd --reload >/dev/null
+    $tool --add-service=hostq >/dev/null 2>&1
+  fi
+  systemctl enable --now firewalld >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+  if [[ "$(firewall-cmd --state 2>&1)" != running ]] || ! firewall-cmd --query-service=ssh >/dev/null 2>&1; then
+    systemctl disable --now firewalld >/dev/null 2>&1 || true
+    return 1
+  fi
+}
+
 case "${1:-}" in
-  check|base|selinux|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
-  *) echo "usage: hostq-rhel.sh check|base|selinux|nginx|php|tools" >&2; exit 2 ;;
+  check|base|selinux|nginx|php|tools|firewall) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" "${@:2}" ;;
+  *) echo "usage: hostq-rhel.sh check|base|selinux|nginx|php|tools|firewall" >&2; exit 2 ;;
 esac

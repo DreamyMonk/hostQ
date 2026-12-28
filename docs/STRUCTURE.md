@@ -81,7 +81,7 @@ its own when it can work without `App`.
 | Customers | `customers.go`, `customertools.go`, `customersite.go`, `limits.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `realip.go` |
 | Doctors and alerts | `sitedoctor.go`, `serverdoctor.go`, `alerts.go`, `crashes.go`, `diagnostics.go` |
-| Security of the server | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go` |
+| Security of the server | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go`, `firewalld.go` |
 | The server | `services.go`, `packages.go`, `serverinfo.go`, `stats*.go`, `metrics.go`, `logcap.go` |
 | Updating hostQ | `panelupdate.go` |
 
