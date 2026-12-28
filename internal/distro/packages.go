@@ -16,7 +16,7 @@ import (
 var rhelNames = map[string]string{
 	"apache2":              "httpd",
 	"cron":                 "cronie",
-	"libapache2-mod-fcgid": "mod_fcgid",
+	"libapache2-mod-fcgid": "",
 	"openssl":              "openssl-libs", // what Nginx and PHP use of it
 	"phpmyadmin":           "phpMyAdmin",
 	"pure-ftpd-common":     "",

@@ -69,7 +69,7 @@ its own when it can work without `App`.
 | Start, commands, addresses | `run.go`, `commands.go`, `routes.go`, `version.go`, `types.go`, `front*.go`, `watchdog.go`, `lock_*.go`, `prio_*.go` |
 | Signing in | `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `twostep.go`, `ownaddress.go`, `paneltls.go`, `secretnote.go` |
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
-| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `webrules.go`, `ssl.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
+| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `webrules.go`, `ssl.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
 | Taking hostQ off a server | `uninstall.go` |
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go` |

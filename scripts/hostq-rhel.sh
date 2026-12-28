@@ -159,6 +159,7 @@ CONF
     found="$found $v"
   done
   [[ -n "$found" ]] || fail "no PHP version could be installed"
+  php_only_when_asked
   # "php" is the version for WordPress' tool and scheduled tasks.
   if [[ -x /usr/bin/php84 && ! -e /usr/local/bin/php ]]; then ln -s /usr/bin/php84 /usr/local/bin/php; fi
 }
@@ -170,6 +171,22 @@ cmd_tools() {
   # servers would show it to everybody.
   get phpMyAdmin || { say "phpMyAdmin could not be installed"; return 0; }
   rm -f /etc/nginx/default.d/phpMyAdmin.conf /etc/httpd/conf.d/phpMyAdmin.conf
+  php_only_when_asked
+}
+
+# The packages let Nginx and Apache start every PHP. A version that was switched off
+# would come back, and so would the one of the system, which hostQ does not use.
+php_only_when_asked() {
+  local server f
+  for server in nginx httpd; do
+    for f in "/usr/lib/systemd/system/$server.service.d/"php*fpm.conf "/etc/systemd/system/$server.service.d/"php*fpm.conf; do
+      [[ -e "$f" ]] || continue
+      mkdir -p "/etc/systemd/system/$server.service.d"
+      ln -sfn /dev/null "/etc/systemd/system/$server.service.d/${f##*/}"
+    done
+  done
+  systemctl daemon-reload
+  if [[ "$(systemctl is-enabled php-fpm 2>/dev/null || true)" == disabled ]]; then systemctl stop php-fpm >/dev/null 2>&1 || true; fi
 }
 
 # The rules are stored first and used afterwards, so SSH is never closed in between.

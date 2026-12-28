@@ -413,11 +413,11 @@ func clearDisk() (string, error) {
 // ---- PHP of the websites ------------------------------------------------------
 
 // lostSockets finds the PHP versions that run, but whose websites cannot reach
-// them because the file for the connection is gone.
+// them because the file for the connection is gone. Apache uses the same one.
 func (a *App) lostSockets(units map[string]unitState) map[string][]string {
 	lost := map[string][]string{}
 	for _, m := range a.listSiteMeta() {
-		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || a.siteBackend(m.Domain) == "apache" || units[distro.Here.PHPUnit(m.PHPVersion)].Active != "active" {
+		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || units[distro.Here.PHPUnit(m.PHPVersion)].Active != "active" {
 			continue
 		}
 		if !system.PathTaken(onServer(phpSocket(m.PHPVersion, m.User))) {

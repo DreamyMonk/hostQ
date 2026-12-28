@@ -41,6 +41,17 @@ func (a *App) listManagedUnits() []PackageInfo {
 // install.sh smoke tests don't need to change. It just delegates.
 func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 
+// sitesOn lists the websites that would stop without Apache or a version of PHP.
+func (a *App) sitesOn(id string) []string {
+	sites := []string{}
+	for _, m := range a.listSiteMeta() {
+		if id == "apache" && a.siteBackend(m.Domain) == "apache" || id == "php"+strings.ReplaceAll(m.PHPVersion, ".", "") {
+			sites = append(sites, m.Domain)
+		}
+	}
+	return sites
+}
+
 func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	id := r.FormValue("id")
 	action := r.FormValue("action")
@@ -108,6 +119,11 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	case "uninstall":
 		if def.Apt == "" {
 			output = def.Name + " is not managed by apt."
+			break
+		}
+		if sites := a.sitesOn(def.ID); len(sites) > 0 {
+			output = def.Name + " was not removed, because these websites run on it: " + strings.Join(sites, ", ") + ". Switch them first."
+			a.audit("packages.uninstall", "failure", id)
 			break
 		}
 		out, err := aptRemove(def.Apt)

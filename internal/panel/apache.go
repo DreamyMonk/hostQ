@@ -72,7 +72,25 @@ func (a *App) setSiteBackend(domain, backend string) error {
 // apacheInstalled reports whether the apache2 package is on disk.
 func apacheInstalled() bool { return isAptInstalled("apache2") }
 
-const apachePortsPath = "/etc/apache2/ports.conf"
+var apachePortsPath = distro.Here.ApacheDir + "/ports.conf"
+
+// testApache checks the settings without using them.
+func testApache() ([]byte, error) {
+	test := distro.Here.ApacheTest()
+	return exec.Command(test[0], test[1:]...).CombinedOutput()
+}
+
+// switchApacheSite turns the settings of one website on or off.
+func switchApacheSite(domain string, on bool) error {
+	if distro.Here.UsesDNF() {
+		return linkApacheSite(distro.Here.ApacheDir, domain+".conf", on)
+	}
+	name := "a2dissite"
+	if on {
+		name = "a2ensite"
+	}
+	return exec.Command(name, domain+".conf").Run()
+}
 
 var apachePublicListenRe = regexp.MustCompile(`(?mi)^\s*Listen\s+(\S*:)?(80|443)\b`)
 
@@ -90,7 +108,7 @@ func apacheWantsPublicPorts() bool {
 	if !apacheInstalled() {
 		return false
 	}
-	data, err := os.ReadFile(apachePortsPath)
+	data, err := os.ReadFile(apachePortsFile())
 	return err == nil && listensPublicly(string(data))
 }
 
@@ -115,6 +133,11 @@ func (a *App) ensureApacheHybrid() error {
 	if !apacheInstalled() {
 		return fmt.Errorf("apache2 is not installed")
 	}
+	if distro.Here.UsesDNF() {
+		if err := prepareRockyApache(distro.Here.ApacheDir); err != nil {
+			return err
+		}
+	}
 	// Bind Apache to the loopback backend port only. hostQ owns Apache's
 	// listener config in the hybrid model; the original file is kept once.
 	if old, err := os.ReadFile(apachePortsPath); err == nil && !strings.Contains(string(old), "hostQ managed") {
@@ -124,13 +147,11 @@ func (a *App) ensureApacheHybrid() error {
 	if err := os.WriteFile(apachePortsPath, []byte(ports), 0644); err != nil {
 		return err
 	}
-	// Modules required for the proxy-to-php-fpm vhosts + .htaccess rewrites.
-	_ = exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers", "remoteip").Run()
-	// Apache's stock sites listen on *:80 and would fight Nginx.
-	_ = exec.Command("a2dissite", "000-default", "default-ssl").Run()
-	if err := exec.Command("apache2ctl", "configtest").Run(); err != nil {
-		// configtest is best-effort noise on some distros; don't hard-fail here.
-		_ = err
+	if !distro.Here.UsesDNF() {
+		// Modules required for the proxy-to-php-fpm vhosts + .htaccess rewrites.
+		_ = exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers", "remoteip").Run()
+		// Apache's stock sites listen on *:80 and would fight Nginx.
+		_ = exec.Command("a2dissite", "000-default", "default-ssl").Run()
 	}
 	if out, err := exec.Command("systemctl", "restart", distro.Here.Unit("apache2")).CombinedOutput(); err != nil {
 		return fmt.Errorf("apache restart failed: %s", system.Tail(string(out), 200))
@@ -166,15 +187,15 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 		conf = guardApache(conf, wp)
 	}
 
-	dir := "/etc/apache2/sites-available"
+	dir := distro.Here.ApacheDir + "/sites-available"
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
 	if err := system.WriteFileAtomic(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
 		return err
 	}
-	_ = exec.Command("a2ensite", domain+".conf").Run()
-	if out, err := exec.Command("apache2ctl", "configtest").CombinedOutput(); err != nil {
+	_ = switchApacheSite(domain, true)
+	if out, err := testApache(); err != nil {
 		return fmt.Errorf("apache config invalid: %s", system.Tail(string(out), 200))
 	}
 	_ = exec.Command("systemctl", "reload", distro.Here.Unit("apache2")).Run()
@@ -234,8 +255,8 @@ func (a *App) removeApacheSite(domain string) {
 	if !domainRe.MatchString(domain) {
 		return
 	}
-	_ = exec.Command("a2dissite", domain+".conf").Run()
-	_ = os.Remove(filepath.Join("/etc/apache2/sites-available", domain+".conf"))
+	_ = switchApacheSite(domain, false)
+	_ = os.Remove(filepath.Join(distro.Here.ApacheDir, "sites-available", domain+".conf"))
 	if apacheInstalled() {
 		_ = exec.Command("systemctl", "reload", distro.Here.Unit("apache2")).Run()
 	}

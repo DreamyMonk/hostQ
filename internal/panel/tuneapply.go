@@ -56,11 +56,13 @@ const (
 	nginxMainTuneFile = "/etc/nginx/modules-enabled/99-hostq-tuning.conf"
 	nginxMainFile     = "/etc/nginx/nginx.conf"
 	mariadbUnitFile   = "/etc/systemd/system/mariadb.service.d/hostq-tuning.conf"
-	apacheTuneFile    = "/etc/apache2/conf-enabled/hostq-tuning.conf"
 	sysctlTuneFile    = "/etc/sysctl.d/60-hostq-tuning.conf"
 )
 
-var mariadbTuneFile = distro.Here.DBSettings + "/zz-hostq-tuning.cnf"
+var (
+	mariadbTuneFile = distro.Here.DBSettings + "/zz-hostq-tuning.cnf"
+	apacheTuneFile  = distro.Here.ApacheDir + "/conf-enabled/hostq-tuning.conf"
+)
 
 func phpTuneFiles(v string) (pool, ini, unit string) {
 	return distro.Here.PHPPools(v) + "/zz-hostq-tuning.conf", distro.Here.PHPSettings(v) + "/99-hostq-tuning.ini", "/etc/systemd/system/" + distro.Here.PHPUnit(v) + ".service.d/hostq-tuning.conf"
@@ -230,7 +232,7 @@ func (a *App) phpInUse() []tuner.PHPUse {
 		sites[s.PHPVersion]++
 	}
 	admin := map[string]bool{}
-	for _, pattern := range []string{"/etc/nginx/nginx.conf", "/etc/nginx/conf.d/*", "/etc/nginx/snippets/*", "/etc/nginx/sites-enabled/*", "/etc/apache2/conf-enabled/*", "/etc/apache2/sites-enabled/*"} {
+	for _, pattern := range []string{"/etc/nginx/nginx.conf", "/etc/nginx/conf.d/*", "/etc/nginx/snippets/*", "/etc/nginx/sites-enabled/*", distro.Here.ApacheDir + "/conf-enabled/*", distro.Here.ApacheDir + "/sites-enabled/*"} {
 		for _, path := range globServer(pattern) {
 			data, _ := os.ReadFile(path)
 			for _, m := range phpSockRe.FindAllStringSubmatch(string(data), -1) {
@@ -298,7 +300,7 @@ func parseMemInfo(text string) (total, available int64, ok bool) {
 func hasRedis() bool {
 	return system.FileExists(onServer(store().Config)) && system.FileExists(onServer(store().Program))
 }
-func hasApache() bool { return system.FileExists(onServer("/usr/sbin/apache2")) }
+func hasApache() bool { return system.FileExists(onServer(distro.Here.ApacheProgram)) }
 
 func (a *App) currentPlan() (tuner.Plan, error) {
 	mem := serverMemMB()
@@ -572,7 +574,11 @@ func (a *App) apachePart(p tuner.Plan, undo bool) tunePart {
 		files[apacheTuneFile] = p.ApacheConf()
 	}
 	return tunePart{Name: "Apache", Files: files,
-		Test: func() error { _, err := tuneRun("apache2ctl", "configtest"); return err },
+		Test: func() error {
+			test := distro.Here.ApacheTest()
+			_, err := tuneRun(test[0], test[1:]...)
+			return err
+		},
 		Apply: func() error {
 			if !unitActive(distro.Here.Unit("apache2")) {
 				return nil

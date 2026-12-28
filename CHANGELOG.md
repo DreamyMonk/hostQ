@@ -14,6 +14,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
 ### Fixed
 
 - The shared Redis got no memory limit when a website had its own before.
+- Server Doctor did not look at the PHP of websites that run on Apache. It now finds and
+  repairs a lost connection there too.
+- Apache or a PHP version can no longer be removed while a website runs on it.
 
 ## v0.26.0
 

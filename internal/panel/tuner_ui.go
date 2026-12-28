@@ -49,7 +49,7 @@ func memoryNow() map[string]int {
 			kind = "db"
 		case strings.HasPrefix(name, "redis-server"), strings.HasPrefix(name, "valkey-server"):
 			kind = "redis"
-		case strings.HasPrefix(name, "apache2"):
+		case strings.HasPrefix(name, "apache2"), name == "httpd":
 			kind = "apache"
 		case strings.HasPrefix(name, "nginx"):
 			kind = "nginx"

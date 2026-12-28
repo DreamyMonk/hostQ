@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -151,7 +152,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 func (a *App) certUsers(cert string) []string {
 	enabled := filepath.Dir(a.enabledLinkPath("x"))
 	files := []string{}
-	for _, pattern := range []string{enabled + "/*", "/etc/nginx/nginx.conf", "/etc/nginx/conf.d/*", "/etc/nginx/snippets/*", "/etc/apache2/sites-enabled/*",
+	for _, pattern := range []string{enabled + "/*", "/etc/nginx/nginx.conf", "/etc/nginx/conf.d/*", "/etc/nginx/snippets/*", distro.Here.ApacheDir + "/sites-enabled/*",
 		"/etc/postfix/main.cf", "/etc/dovecot/dovecot.conf", "/etc/dovecot/conf.d/*"} {
 		found, _ := filepath.Glob(pattern)
 		files = append(files, found...)

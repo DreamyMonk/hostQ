@@ -333,7 +333,7 @@ func cleanable() []CleanItem {
 			items = append(items, CleanItem{Name: name, Size: size, Human: humanSize(size), Log: strings.Contains(name, " log "), clean: clean})
 		}
 	}
-	logs, size := rotatedLogs("/var/log", nginxLogDir, "/var/log/apache2", "/var/log/mysql", "/var/log/letsencrypt")
+	logs, size := rotatedLogs("/var/log", nginxLogDir, distro.Here.ApacheLogs, "/var/log/mysql", "/var/log/letsencrypt")
 	add("Old copies of log files", size, func() (err error) {
 		for _, f := range logs {
 			if e := os.Remove(f); e != nil && !os.IsNotExist(e) {

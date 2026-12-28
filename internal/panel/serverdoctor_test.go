@@ -288,6 +288,14 @@ func TestServerDoctorDiskAndAnswers(t *testing.T) {
 func TestServerDoctorFindsLostSockets(t *testing.T) {
 	a, units, calls, _ := sickServer(t)
 	addTestSite(t, a, SiteMeta{Domain: "one.com", PHPVersion: "8.4"})
+	for _, backend := range []string{"apache", "nginx"} { // both use the same connection
+		if err := a.setSiteBackend("one.com", backend); err != nil {
+			t.Fatal(err)
+		}
+		if lost := a.lostSockets(map[string]unitState{"php8.4-fpm": {Active: "active"}}); len(lost["8.4"]) != 1 {
+			t.Errorf("%s: %v", backend, lost)
+		}
+	}
 	now := time.Now()
 	for i := 0; i < 9; i++ {
 		a.checkServer(repairAll, false, now.Add(time.Duration(i)*time.Minute))

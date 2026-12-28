@@ -176,14 +176,10 @@ func (a *App) ensurePool(m SiteMeta) error {
 
 // dropPools removes a website's PHP pools, except the one of the version named.
 func (a *App) dropPools(domain, except string) {
-	found, _ := filepath.Glob(poolPath("*", domain))
-	for _, p := range found {
-		version := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(p))))
-		if version == except {
-			continue
-		}
-		if os.Remove(p) == nil {
-			_ = exec.Command("systemctl", "reload-or-restart", distro.Here.PHPUnit(version)).Run()
+	path := func(v string) string { return onServer(poolPath(v, domain)) }
+	for _, v := range installedVersions(path) {
+		if v != except && os.Remove(path(v)) == nil {
+			_, _ = tuneRun("systemctl", "reload-or-restart", distro.Here.PHPUnit(v))
 		}
 	}
 }

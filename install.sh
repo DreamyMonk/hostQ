@@ -370,7 +370,8 @@ ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
 # Apache is optional and only ever a loopback backend. If another package pulled
 # it in, this also moves it off port 80 so it cannot block Nginx.
 if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]] \
-   || [[ "$RHEL" != true && "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" == "installed" ]]; then
+   || [[ "$RHEL" != true && "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" == "installed" ]] \
+   || { [[ "$RHEL" == true ]] && rpm -q httpd >/dev/null 2>&1; }; then
   header "Configuring Apache behind Nginx"
   if /usr/local/bin/hostq-panel install-apache; then
     log "Apache backend ready on 127.0.0.1:8080"

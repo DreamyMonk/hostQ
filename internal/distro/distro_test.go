@@ -52,7 +52,7 @@ func same(t *testing.T, got []string, want string) {
 func TestPackages(t *testing.T) {
 	names := strings.Fields("apache2 libapache2-mod-fcgid php8.4-fpm php8.4-mysql php8.4-curl php8.4-common php8.4-zip valkey-server pure-ftpd pure-ftpd-common phpmyadmin")
 	same(t, Debian.Packages(names...), strings.Join(names, " "))
-	same(t, RHEL.Packages(names...), "httpd mod_fcgid php84-php-fpm php84-php-mysqlnd php84-php-common php84-php-pecl-zip valkey pure-ftpd phpMyAdmin")
+	same(t, RHEL.Packages(names...), "httpd php84-php-fpm php84-php-mysqlnd php84-php-common php84-php-pecl-zip valkey pure-ftpd phpMyAdmin")
 	same(t, Debian.installArgs([]string{"rclone"}), "apt-get -o DPkg::Lock::Timeout=600 install -y -qq rclone")
 	same(t, Debian.removeArgs([]string{"nginx", "nginx-core"}), "apt-get -o DPkg::Lock::Timeout=600 purge -y -qq nginx nginx-core")
 	same(t, RHEL.installArgs([]string{"valkey-server"}), "dnf -y -q install valkey")

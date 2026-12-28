@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -39,7 +40,7 @@ func siteLogPath(domain, kind string) string {
 	case "error":
 		return filepath.Join(nginxLogDir, domain+".error.log")
 	case "apache":
-		return filepath.Join("/var/log/apache2", domain+".error.log")
+		return filepath.Join(distro.Here.ApacheLogs, domain+".error.log")
 	}
 	return ""
 }

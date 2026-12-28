@@ -18,6 +18,8 @@ type System struct {
 
 	PMAProgram, PMAConfig, PMAData string // the folders of phpMyAdmin
 	DBSettings                     string // the folder with the small files for MariaDB
+
+	ApacheDir, ApacheLogs, ApacheProgram string
 }
 
 // Debian is Debian and Ubuntu.
@@ -34,6 +36,9 @@ var Debian = System{
 	PMAConfig:     "/etc/phpmyadmin",
 	PMAData:       "/var/lib/phpmyadmin",
 	DBSettings:    "/etc/mysql/mariadb.conf.d",
+	ApacheDir:     "/etc/apache2",
+	ApacheLogs:    "/var/log/apache2",
+	ApacheProgram: "/usr/sbin/apache2",
 }
 
 // RHEL is Rocky Linux and AlmaLinux 10, with the PHP packages of Remi. hostQ cannot
@@ -51,6 +56,9 @@ var RHEL = System{
 	PMAConfig:     "/etc/phpMyAdmin",
 	PMAData:       "/var/lib/phpMyAdmin",
 	DBSettings:    "/etc/my.cnf.d",
+	ApacheDir:     "/etc/httpd",
+	ApacheLogs:    "/var/log/httpd",
+	ApacheProgram: "/usr/sbin/httpd",
 }
 
 // Here is the system that hostQ runs on.
@@ -87,6 +95,14 @@ func (s System) DBFiles() []string {
 		return []string{"/etc/my.cnf", s.DBSettings + "/*.cnf"}
 	}
 	return []string{"/etc/mysql/my.cnf", "/etc/mysql/mariadb.cnf", "/etc/mysql/conf.d/*.cnf", s.DBSettings + "/*.cnf"}
+}
+
+// ApacheTest is the command that checks the settings of Apache.
+func (s System) ApacheTest() []string {
+	if s.Family == RHEL.Family {
+		return []string{s.ApacheProgram, "-t"}
+	}
+	return []string{"apache2ctl", "configtest"}
 }
 
 // PHPUnit is the service of a PHP version.
