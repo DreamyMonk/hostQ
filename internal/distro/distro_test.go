@@ -1,6 +1,9 @@
 package distro
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestWhichSystem(t *testing.T) {
 	for text, want := range map[string]string{
@@ -35,5 +38,39 @@ func TestNamesOnDebianStay(t *testing.T) {
 		if got != want {
 			t.Errorf("%s, want %s", got, want)
 		}
+	}
+}
+
+func same(t *testing.T, got []string, want string) {
+	t.Helper()
+	if s := strings.Join(got, " "); s != want {
+		t.Errorf("%s\nwant %s", s, want)
+	}
+}
+
+// The names on the right were looked up on Rocky Linux 10.3.
+func TestPackages(t *testing.T) {
+	names := strings.Fields("apache2 libapache2-mod-fcgid php8.4-fpm php8.4-mysql php8.4-curl php8.4-common php8.4-zip redis-server pure-ftpd pure-ftpd-common phpmyadmin")
+	same(t, Debian.Packages(names...), strings.Join(names, " "))
+	same(t, RHEL.Packages(names...), "httpd mod_fcgid php84-php-fpm php84-php-mysqlnd php84-php-common php84-php-pecl-zip valkey pure-ftpd phpMyAdmin")
+	same(t, Debian.installArgs([]string{"rclone"}), "apt-get -o DPkg::Lock::Timeout=600 install -y -qq rclone")
+	same(t, Debian.removeArgs([]string{"nginx", "nginx-core"}), "apt-get -o DPkg::Lock::Timeout=600 purge -y -qq nginx nginx-core")
+	same(t, RHEL.installArgs([]string{"redis-server"}), "dnf -y -q install valkey")
+	same(t, RHEL.removeArgs([]string{"apache2"}), "dnf -y -q --noautoremove remove httpd")
+	for name, want := range map[string]string{"apache2": "httpd", "redis-server": "valkey", "php8.5-fpm": "php85-php-fpm", "nginx": "nginx", "": ""} {
+		if Debian.Unit(name) != name || RHEL.Unit(name) != want {
+			t.Errorf("%s: %s and %s", name, Debian.Unit(name), RHEL.Unit(name))
+		}
+	}
+}
+
+func TestInstalledVersions(t *testing.T) {
+	got := dpkgVersions("nginx\tinstall ok installed\t1.24.0-2ubuntu7.5\nredis-server\tdeinstall ok config-files\t7.0\n\n")
+	if len(got) != 1 || got["nginx"] != "1.24.0-2ubuntu7.5" {
+		t.Error(got)
+	}
+	got = RHEL.rpmVersions("nginx\t1.26.3-16.el10_3.3\npackage valkey is not installed\nphp84-php-fpm\t8.4.29-1.el10.remi\n", []string{"nginx", "redis-server", "php8.4-fpm"})
+	if len(got) != 2 || got["nginx"] != "1.26.3-16.el10_3.3" || got["php8.4-fpm"] != "8.4.29-1.el10.remi" {
+		t.Error(got)
 	}
 }

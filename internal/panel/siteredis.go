@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
@@ -139,7 +140,7 @@ func (a *App) startSiteRedis(m SiteMeta) error {
 			return fmt.Errorf("Redis could not be installed: %w", system.CommandError(out, err))
 		}
 		if !shared { // the package starts one for everybody, which nobody asked for
-			_ = exec.Command("systemctl", "disable", "--now", "redis-server").Run()
+			_ = exec.Command("systemctl", "disable", "--now", distro.Here.Unit("redis-server")).Run()
 		}
 	}
 	if err := a.siteRedisFolder(m); err != nil {

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/distro"
 )
 
 const NginxStableSafe = "1.30.9"
@@ -127,10 +129,10 @@ func NginxUpstreamFixed(v string) bool {
 	return false
 }
 
-// IsDistroBuild is true for Ubuntu/Debian archive packages, which backport
-// security fixes without changing the upstream version number.
+// IsDistroBuild is true for packages of the system itself, which get security fixes
+// without changing the upstream version number.
 func IsDistroBuild(pkgVer string) bool {
-	return strings.Contains(pkgVer, "ubuntu") || regexp.MustCompile(`\+deb\d+u`).MatchString(pkgVer)
+	return strings.Contains(pkgVer, "ubuntu") || regexp.MustCompile(`\+deb\d+u|\.el\d+(?:_\d+(?:\.\d+)?)?$`).MatchString(pkgVer)
 }
 
 // DistroNginxFixed reports whether Ubuntu's own package has every known fix.
@@ -145,6 +147,9 @@ func DistroNginxFixed(pkgVer string) bool {
 }
 
 func DpkgVersion(pkg string) string {
+	if distro.Here.UsesDNF() {
+		return distro.Here.Installed(pkg)[pkg]
+	}
 	out, err := exec.Command("dpkg-query", "-W", "-f=${Version}", pkg).Output()
 	if err != nil {
 		return ""
@@ -152,8 +157,12 @@ func DpkgVersion(pkg string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// AptCandidate returns the version apt would install, "" if unknown.
+// AptCandidate returns the version that an update would install, "" if unknown.
 func AptCandidate(pkg string) string {
+	if distro.Here.UsesDNF() {
+		out, _ := exec.Command("dnf", append([]string{"-q", "repoquery", "--latest-limit=1", "--qf", "%{version}-%{release}\n"}, distro.Here.Packages(pkg)...)...).Output()
+		return strings.TrimSpace(strings.SplitN(string(out), "\n", 2)[0])
+	}
 	out, err := exec.Command("apt-cache", "policy", pkg).Output()
 	if err != nil {
 		return ""
@@ -189,8 +198,16 @@ func NginxRunningVersion() string {
 
 var reStackPkg = regexp.MustCompile(`^(nginx|nginx-[a-z0-9-]+|libnginx-mod-[a-z0-9.-]+|php\d\.\d-[a-z0-9-]+|php\d\.\d|php-common|openssl|libssl3|libssl3t64)$`)
 
+var reStackRPM = regexp.MustCompile(`(?m)^(?:nginx|nginx-[a-z0-9-]+|php\d\d-[a-z0-9-]+|openssl|openssl-libs)$`)
+
 // Packages lists installed packages the updater is allowed to upgrade.
 func Packages() []string {
+	if distro.Here.UsesDNF() {
+		out, _ := exec.Command("rpm", "-qa", "--qf", "%{NAME}\n").Output()
+		pkgs := reStackRPM.FindAllString(string(out), -1)
+		sort.Strings(pkgs)
+		return pkgs
+	}
 	out, err := exec.Command("dpkg-query", "-W", "-f=${binary:Package}\t${db:Status-Abbrev}\n").Output()
 	if err != nil {
 		return nil

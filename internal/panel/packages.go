@@ -3,20 +3,20 @@ package panel
 import (
 	"fmt"
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
-// PackageDef describes an apt package that hostQ knows how to install/uninstall
+// PackageDef describes a package that hostQ knows how to install/uninstall
 // on demand. Kept narrow on purpose — only packages we genuinely manage.
 type PackageDef struct {
 	ID          string // short ID used in URLs
 	Name        string // display name
-	Apt         string // apt-get package name (sometimes a space-separated list)
+	Apt         string // its name on Debian (sometimes a space-separated list), see internal/distro
 	Service     string // systemd unit (empty if not a service)
 	Description string
 	Group       string // grouping for the UI
@@ -31,7 +31,7 @@ type PackageInfo struct {
 }
 
 func managedPackages() []PackageDef {
-	return []PackageDef{
+	defs := []PackageDef{
 		{ID: "nginx", Name: "Nginx", Apt: "nginx", Service: "nginx", Description: "Web server that fronts every hosted site and the panel itself.", Group: "Web"},
 		{ID: "apache", Name: "Apache (hybrid backend)", Apt: "apache2 libapache2-mod-fcgid", Service: "apache2", Description: "Optional per-site backend behind Nginx. Binds to 127.0.0.1:8080 and adds .htaccess support for sites that need it.", Group: "Web"},
 		{ID: "mariadb", Name: "MariaDB", Apt: "mariadb-server", Service: "mariadb", Description: "MySQL-compatible database server. Backs every site's data store.", Group: "Database"},
@@ -47,34 +47,22 @@ func managedPackages() []PackageDef {
 		{ID: "composer", Name: "Composer", Apt: "composer", Description: "PHP dependency manager. Required to scaffold and manage Laravel apps from the panel.", Group: "Tooling"},
 		{ID: "wpcli", Name: "WP-CLI", Apt: "", Description: "Already installed by install.sh from the official phar build.", Group: "Tooling"},
 	}
+	for i := range defs {
+		defs[i].Service = distro.Here.Unit(defs[i].Service)
+	}
+	return defs
 }
 
-// isAptInstalled returns true only when dpkg-query reports the package status
-// as "install ok installed". Works for packages whose Apt field is a single
-// name; multi-package definitions report installed when the first listed
-// package is present (that's typically the umbrella one).
-func isAptInstalled(pkg string) bool {
-	if pkg == "" {
-		return false
-	}
-	first := strings.Fields(pkg)[0]
-	out, err := exec.Command("dpkg-query", "-W", "-f=${Status}", first).Output()
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(out), "install ok installed")
-}
+// isAptInstalled reports whether a package is installed. A definition with several
+// counts as installed when the first one is there, which is the umbrella one.
+func isAptInstalled(pkg string) bool { return aptPackageVersion(pkg) != "" }
 
 func aptPackageVersion(pkg string) string {
 	if pkg == "" {
 		return ""
 	}
 	first := strings.Fields(pkg)[0]
-	out, err := exec.Command("dpkg-query", "-W", "-f=${Version}", first).Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
+	return distro.Here.Installed(first)[first]
 }
 
 func systemdActive(unit string) bool {
@@ -88,16 +76,11 @@ func systemdActive(unit string) bool {
 	return strings.TrimSpace(string(out)) == "active"
 }
 
-// aptInstall handles the special-case preseed for phpmyadmin (since the
-// package is interactive by default and silently fails otherwise).
 func aptInstall(apt string) ([]byte, error) {
 	if apt == "" {
 		return nil, nil
 	}
-	args := append([]string{"-o", system.AptWait, "install", "-y", "-qq"}, strings.Fields(apt)...)
-	cmd := exec.Command("apt-get", args...)
-	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
-	return cmd.CombinedOutput()
+	return distro.Here.Install(strings.Fields(apt)...).CombinedOutput()
 }
 
 // realPackages returns the installed packages that hold the program itself. On
@@ -124,10 +107,7 @@ func aptRemove(apt string) ([]byte, error) {
 	names := strings.Fields(apt)
 	out, _ := exec.Command("dpkg-query", "-W", "-f=${Package}\t${Status}\n").Output()
 	names = append(names, realPackages(names[0], string(out))...)
-	args := append([]string{"-o", system.AptWait, "purge", "-y", "-qq"}, names...)
-	cmd := exec.Command("apt-get", args...)
-	cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
-	return cmd.CombinedOutput()
+	return distro.Here.Remove(names...).CombinedOutput()
 }
 
 func (a *App) listPackagesInfo() []PackageInfo {
@@ -142,7 +122,7 @@ func (a *App) listPackagesInfo() []PackageInfo {
 		}
 	}
 	// Two programs in all, not three for each entry: Home shows this list.
-	versions, states := aptVersions(pkgs), unitStates(units)
+	versions, states := distro.Here.Installed(pkgs...), unitStates(units)
 	out := make([]PackageInfo, 0, len(defs))
 	for _, d := range defs {
 		info := PackageInfo{PackageDef: d, Active: states[d.Service] == "active"}
@@ -155,19 +135,6 @@ func (a *App) listPackagesInfo() []PackageInfo {
 		out = append(out, info)
 	}
 	return out // in the order above: web server, database, PHP, then the rest
-}
-
-// aptVersions returns the versions of those packages that are installed.
-func aptVersions(pkgs []string) map[string]string {
-	// It reports an error when one of them is unknown, and still lists the rest.
-	out, _ := exec.Command("dpkg-query", append([]string{"-W", "-f=${Package}\t${Status}\t${Version}\n"}, pkgs...)...).Output()
-	found := map[string]string{}
-	for _, line := range strings.Split(string(out), "\n") {
-		if f := strings.Split(line, "\t"); len(f) == 3 && f[1] == "install ok installed" {
-			found[f[0]] = strings.TrimSpace(f[2])
-		}
-	}
-	return found
 }
 
 // unitStates asks systemd for all states at once: active, inactive, failed.

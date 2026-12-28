@@ -17,6 +17,7 @@ import (
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
 	"github.com/DreamyMonk/hostQ/internal/cloudflare"
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -236,7 +237,7 @@ func (a *App) customers(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Customers"], data["Uses"] = list, uses
 	if data["Tools"] != nil {
-		data["OpenFolders"], data["Redis"] = a.keepFoldersShut(), unitActive("redis-server")
+		data["OpenFolders"], data["Redis"] = a.keepFoldersShut(), unitActive(distro.Here.Unit("redis-server"))
 	}
 	a.render(w, "customers", data)
 }

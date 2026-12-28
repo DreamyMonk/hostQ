@@ -307,7 +307,7 @@ func (a *App) currentPlan() (tuner.Plan, error) {
 	if mem < 200 {
 		return tuner.Plan{}, errors.New("the size of this server's memory could not be read")
 	}
-	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive("redis-server") || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
+	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive(distro.Here.Unit("redis-server")) || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])
@@ -551,7 +551,7 @@ func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
 	return tunePart{Name: "Redis", Files: files,
 		// Takes effect at once, so nothing in Redis is lost by a restart.
 		Apply: func() error {
-			if !unitActive("redis-server") {
+			if !unitActive(distro.Here.Unit("redis-server")) {
 				return nil
 			}
 			for _, kv := range [][2]string{{"maxmemory-policy", policy}, {"maxmemory", strconv.Itoa(mb) + "mb"}} {
@@ -571,10 +571,10 @@ func (a *App) apachePart(p tuner.Plan, undo bool) tunePart {
 	return tunePart{Name: "Apache", Files: files,
 		Test: func() error { _, err := tuneRun("apache2ctl", "configtest"); return err },
 		Apply: func() error {
-			if !unitActive("apache2") {
+			if !unitActive(distro.Here.Unit("apache2")) {
 				return nil
 			}
-			_, err := tuneRun("systemctl", "restart", "apache2")
+			_, err := tuneRun("systemctl", "restart", distro.Here.Unit("apache2"))
 			return err
 		}}
 }

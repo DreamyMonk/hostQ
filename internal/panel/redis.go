@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -33,7 +34,7 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("redis.flush", "success", "")
 		}
 	case "restart":
-		if err := exec.Command("systemctl", "restart", "redis-server").Run(); err != nil {
+		if err := exec.Command("systemctl", "restart", distro.Here.Unit("redis-server")).Run(); err != nil {
 			output = "restart failed: " + err.Error()
 		} else {
 			output = "Redis restarted."
@@ -52,14 +53,14 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("redis.install", "success", "")
 			a.withConfigLock(func() { a.tuneNew("redis") })
 		}
-		if err := exec.Command("systemctl", "enable", "--now", "redis-server").Run(); err != nil {
+		if err := exec.Command("systemctl", "enable", "--now", distro.Here.Unit("redis-server")).Run(); err != nil {
 			output = "start failed: " + err.Error()
 		} else {
 			output = "Redis is installed and running."
 			a.audit("redis.start", "success", "")
 		}
 	case "stop":
-		if err := exec.Command("systemctl", "stop", "redis-server").Run(); err != nil {
+		if err := exec.Command("systemctl", "stop", distro.Here.Unit("redis-server")).Run(); err != nil {
 			output = "stop failed: " + err.Error()
 		} else {
 			output = "Redis stopped."
@@ -81,8 +82,8 @@ func (a *App) sitesWithRedis() (domains []string) {
 // redisStats shells out to redis-cli once for INFO and once for DBSIZE. Both
 // return immediately when redis is down so the page still renders.
 func (a *App) redisStats() RedisStats {
-	stats := RedisStats{Service: "redis-server", HitRate: "n/a", UptimeDays: "n/a", Installed: isAptInstalled("redis-server")}
-	if data, err := exec.Command("systemctl", "is-active", "redis-server").Output(); err == nil {
+	stats := RedisStats{Service: distro.Here.Unit("redis-server"), HitRate: "n/a", UptimeDays: "n/a", Installed: isAptInstalled("redis-server")}
+	if data, err := exec.Command("systemctl", "is-active", distro.Here.Unit("redis-server")).Output(); err == nil {
 		stats.Active = strings.TrimSpace(string(data)) == "active"
 	}
 	if !stats.Active {

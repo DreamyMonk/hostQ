@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -131,10 +132,10 @@ func (a *App) ensureApacheHybrid() error {
 		// configtest is best-effort noise on some distros; don't hard-fail here.
 		_ = err
 	}
-	if out, err := exec.Command("systemctl", "restart", "apache2").CombinedOutput(); err != nil {
+	if out, err := exec.Command("systemctl", "restart", distro.Here.Unit("apache2")).CombinedOutput(); err != nil {
 		return fmt.Errorf("apache restart failed: %s", system.Tail(string(out), 200))
 	}
-	_ = exec.Command("systemctl", "enable", "apache2").Run()
+	_ = exec.Command("systemctl", "enable", distro.Here.Unit("apache2")).Run()
 	return nil
 }
 
@@ -176,7 +177,7 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 	if out, err := exec.Command("apache2ctl", "configtest").CombinedOutput(); err != nil {
 		return fmt.Errorf("apache config invalid: %s", system.Tail(string(out), 200))
 	}
-	_ = exec.Command("systemctl", "reload", "apache2").Run()
+	_ = exec.Command("systemctl", "reload", distro.Here.Unit("apache2")).Run()
 	return nil
 }
 
@@ -236,6 +237,6 @@ func (a *App) removeApacheSite(domain string) {
 	_ = exec.Command("a2dissite", domain+".conf").Run()
 	_ = os.Remove(filepath.Join("/etc/apache2/sites-available", domain+".conf"))
 	if apacheInstalled() {
-		_ = exec.Command("systemctl", "reload", "apache2").Run()
+		_ = exec.Command("systemctl", "reload", distro.Here.Unit("apache2")).Run()
 	}
 }

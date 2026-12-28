@@ -81,8 +81,8 @@ func (a *App) stackReport() stack.Report {
 		Advisory:   stack.AdvisoryDate,
 		UpdateHint: "Upgrades are never automatic. Apply them from this page or with: sudo hostq security-update",
 	}
-	if _, err := exec.LookPath("dpkg-query"); err != nil {
-		return rep // not a Debian/Ubuntu host (dev box) — nothing to inspect
+	if _, err := exec.LookPath("dpkg-query"); err != nil && !distro.Here.UsesDNF() {
+		return rep // the computer of a developer: nothing to inspect
 	}
 	rep.Supported = true
 
@@ -111,8 +111,8 @@ func (a *App) stackReport() stack.Report {
 			it.Note = "Ubuntu keeps the number " + run + " and adds the fixes to it. This package has every one that concerns it up to " + stack.AdvisoryDate + "."
 		case stack.IsDistroBuild(pkg):
 			it.Level, it.Status = "warn", "Distro build"
-			it.Note = "Ubuntu/Debian backport security fixes into " + run + " without changing the version. " +
-				"It is current for your apt sources, but fixes for nginx's 2026 advisories depend on your distro shipping them."
+			it.Note = map[bool]string{false: "Ubuntu/Debian", true: "Rocky Linux and AlmaLinux"}[distro.Here.UsesDNF()] + " backport security fixes into " + run + " without changing the version. " +
+				"It is current for your package sources, but fixes for nginx's 2026 advisories depend on your distro shipping them."
 		default:
 			it.Level, it.Status = "bad", "Outdated"
 			it.Note = "Upstream " + run + " predates fixes for CVE-2026-42945 / CVE-2026-9256 (rewrite module heap overflows) and later advisories."
@@ -235,20 +235,27 @@ func (a *App) runHarden(w io.Writer) {
 // applies the hardening files. Existing config files are always kept
 // (--force-confold), so hostQ's nginx.conf / php.ini edits survive.
 func (a *App) runSecurityUpdate(w io.Writer) error {
-	if _, err := exec.LookPath("apt-get"); err != nil {
+	dnf := distro.Here.UsesDNF()
+	if _, err := exec.LookPath("apt-get"); err != nil && !dnf {
 		return fmt.Errorf("apt-get not found — security updates need Ubuntu or Debian")
 	}
 	if os.Geteuid() != 0 {
 		return fmt.Errorf("must run as root (sudo hostq security-update)")
 	}
 	fmt.Fprintf(w, "hostQ security update — %s\n", time.Now().Format(time.RFC1123))
-	stack.SwitchPHPSource(w)
-	if err := stack.AptUpdate(w); err != nil {
-		return fmt.Errorf("apt-get update failed: %w", err)
+	if !dnf {
+		stack.SwitchPHPSource(w)
+		if err := stack.AptUpdate(w); err != nil {
+			return fmt.Errorf("apt-get update failed: %w", err)
+		}
 	}
 	pkgs := stack.Packages()
 	if len(pkgs) == 0 {
 		fmt.Fprintln(w, "No nginx/PHP/OpenSSL packages installed.")
+	} else if dnf { // it keeps changed settings by itself
+		if err := stack.RunLogged(w, "dnf", append([]string{"-y", "--refresh", "upgrade"}, pkgs...)...); err != nil {
+			return fmt.Errorf("package upgrade failed: %w", err)
+		}
 	} else {
 		args := append([]string{"-o", system.AptWait, "install", "-y", "--only-upgrade",
 			"-o", "Dpkg::Options::=--force-confdef",

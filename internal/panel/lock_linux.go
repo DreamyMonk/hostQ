@@ -28,7 +28,7 @@ func (a *App) lockConfig() (unlock func()) {
 
 // dpkgBusy reports whether software is being installed or updated.
 func dpkgBusy() bool {
-	for _, path := range []string{"/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"} {
+	for _, path := range []string{"/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock", "/usr/lib/sysimage/rpm/.rpm.lock"} {
 		f, err := os.OpenFile(path, os.O_RDWR, 0)
 		if err != nil {
 			continue

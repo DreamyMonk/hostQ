@@ -607,7 +607,7 @@ func stoppedMeans(unit string) string {
 		return "WordPress shows \"Error establishing a database connection\"."
 	case strings.HasPrefix(unit, "php"):
 		return "Websites that use it show \"502 Bad Gateway\"."
-	case unit == "apache2":
+	case unit == distro.Here.Unit("apache2"):
 		return "Websites that use Apache cannot be opened."
 	case unit == "cron":
 		return "Backups and scheduled tasks do not run."

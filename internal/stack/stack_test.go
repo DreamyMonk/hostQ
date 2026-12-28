@@ -53,6 +53,9 @@ func TestIsDistroBuild(t *testing.T) {
 	if !IsDistroBuild("1.24.0-2ubuntu7.5") || !IsDistroBuild("1.22.1-9+deb12u2") {
 		t.Fatal("distro builds not detected")
 	}
+	if !IsDistroBuild("1.26.3-16.el10_3.3") || !IsDistroBuild("2.4.63-20.el10") || IsDistroBuild("1.30.9-1.el10.ngx") || IsDistroBuild("8.4.29-1.el10.remi") {
+		t.Fatal("packages of Rocky Linux")
+	}
 	if IsDistroBuild("1.30.9-1~noble") {
 		t.Fatal("nginx.org build detected as distro")
 	}
