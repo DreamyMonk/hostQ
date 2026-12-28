@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -218,7 +219,7 @@ func (a *App) prepareSSH() error {
 		err = errors.New("the settings of root would change")
 	}
 	if err == nil {
-		_, err = fileCmd("", "systemctl", "try-reload-or-restart", "ssh")
+		_, err = fileCmd("", "systemctl", "try-reload-or-restart", distro.Here.Unit("ssh"))
 	}
 	if err != nil {
 		undo()
@@ -488,7 +489,7 @@ func (a *App) buildFTPUsers() error {
 func (a *App) turnFTPOn() error {
 	fileUsersMu.Lock()
 	defer fileUsersMu.Unlock()
-	if !system.FileExists(ftpPath("conf")) || !system.FileExists(ftpPath("auth")) {
+	if !ftpInstalled() {
 		return errors.New("Pure-FTPd is not installed. Install it on the Services page first")
 	}
 	if info, err := os.Stat(ftpPath("pureftpd.passwd")); err == nil && info.Size() > 0 {
@@ -508,6 +509,12 @@ func (a *App) turnFTPOn() error {
 	if err := a.buildFTPUsers(); err != nil {
 		return err
 	}
+	if distro.Here.UsesDNF() {
+		if err := writeFTPFile(); err != nil {
+			return err
+		}
+		return startFTP()
+	}
 	for name, value := range map[string]string{
 		"PureDB": ftpPath("hostq.pdb"), "TLS": "2", "MinUID": "100", "PassivePortRange": strings.Replace(ftpPorts, ":", " ", 1),
 		"ChrootEveryone": "yes", "NoAnonymous": "yes", "Umask": "133 022", "MaxClientsPerIP": "10", "PAMAuthentication": "no", "UnixAuthentication": "no",
@@ -521,6 +528,10 @@ func (a *App) turnFTPOn() error {
 			return err
 		}
 	}
+	return startFTP()
+}
+
+func startFTP() error {
 	if _, err := fileCmd("", "systemctl", "enable", "pure-ftpd"); err != nil {
 		return err
 	}
@@ -528,6 +539,54 @@ func (a *App) turnFTPOn() error {
 		return err
 	}
 	return ftpFirewall(true)
+}
+
+// ftpInstalled: Debian has a folder with one file for each setting, and Rocky Linux
+// has one file for all.
+func ftpInstalled() bool {
+	if distro.Here.UsesDNF() {
+		return system.FileExists(ftpPath("pure-ftpd.conf"))
+	}
+	return system.FileExists(ftpPath("conf")) && system.FileExists(ftpPath("auth"))
+}
+
+func ftpFile() string {
+	return `# hostQ managed. The first version is in pure-ftpd.conf.hostq-orig.
+Daemonize yes
+SyslogFacility ftp
+DontResolve yes
+ChrootEveryone yes
+NoAnonymous yes
+PAMAuthentication no
+UnixAuthentication no
+PureDB ` + filepath.ToSlash(ftpPath("hostq.pdb")) + `
+TLS 2
+CertFile ` + filepath.ToSlash(ftpCertPath) + `
+MinUID 100
+Umask 133:022
+PassivePortRange ` + strings.Replace(ftpPorts, ":", " ", 1) + `
+MaxClientsNumber 50
+MaxClientsPerIP 10
+MaxIdleTime 15
+LimitRecursion 10000 8
+MaxDiskUsage 99
+DisplayDotFiles yes
+CustomerProof yes
+`
+}
+
+func writeFTPFile() error {
+	path := ftpPath("pure-ftpd.conf")
+	old, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(old), "hostQ managed") {
+		if err := system.WriteFileAtomic(path+".hostq-orig", old, 0644); err != nil {
+			return err
+		}
+	}
+	return system.WriteFileAtomic(path, []byte(ftpFile()), 0644)
 }
 
 func ftpFirewall(open bool) error {
@@ -552,11 +611,17 @@ func ftpFirewall(open bool) error {
 	return nil
 }
 
+// stopFTP in two steps: "disable --now" does not stop this one on Debian.
+func stopFTP() error {
+	_, _ = fileCmd("", "systemctl", "disable", "pure-ftpd")
+	_, err := fileCmd("", "systemctl", "stop", "pure-ftpd")
+	return err
+}
+
 func turnFTPOff() error {
 	fileUsersMu.Lock()
 	defer fileUsersMu.Unlock()
-	_, _ = fileCmd("", "systemctl", "disable", "pure-ftpd")
-	if _, err := fileCmd("", "systemctl", "stop", "pure-ftpd"); err != nil {
+	if err := stopFTP(); err != nil {
 		return err
 	}
 	for _, name := range []string{"hostq.passwd", "hostq.pdb"} {
@@ -644,7 +709,7 @@ type fileView struct {
 
 func (a *App) filesTab(r *http.Request, site Site, data map[string]any) {
 	m, _ := a.loadSiteMeta(site.Domain)
-	v := fileView{Users: a.fileUsers(site.Domain), Own: m.User != "", Port: 22, FTP: ftpOn(), FTPReady: system.FileExists(ftpPath("conf"))}
+	v := fileView{Users: a.fileUsers(site.Domain), Own: m.User != "", Port: 22, FTP: ftpOn(), FTPReady: ftpInstalled()}
 	v.Max = len(v.Users) >= maxFileUsers
 	if ports, _ := sshPorts(); len(ports) > 0 {
 		v.Port = ports[0]

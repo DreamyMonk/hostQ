@@ -32,6 +32,8 @@ body:
         - Ubuntu 22.04
         - Debian 13
         - Debian 12
+        - Rocky Linux 10
+        - AlmaLinux 10
         - Another one
     validations:
       required: true

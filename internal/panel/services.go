@@ -77,6 +77,14 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("packages.install", "failure", id)
 			break
 		}
+		if def.ID == "pureftpd" && !ftpOn() {
+			// Its own settings accept passwords without encryption.
+			_ = stopFTP()
+			output = def.Name + " installed. It stays off until you turn on FTP on the page SFTP & FTP of a website."
+			a.audit("packages.install", "success", id)
+			a.cache.invalidate("services")
+			break
+		}
 		if def.Service != "" && def.ID != "apache" {
 			_ = exec.Command("systemctl", "enable", "--now", def.Service).Run()
 		}

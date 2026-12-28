@@ -5,6 +5,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ## Next version
 
+### Added
+
+- **Rocky Linux 10 and AlmaLinux 10.** SELinux stays on, and hostQ works with
+  `firewalld` there.
+
 ### Changed
 
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
@@ -16,6 +21,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - The shared Redis got no memory limit when a website had its own before.
 - Server Doctor did not look at the PHP of websites that run on Apache. It now finds and
   repairs a lost connection there too.
+- Pure-FTPd stays off after it is installed, until you turn on FTP. Before, it ran with
+  its own settings, which accept passwords without encryption.
+- `hostq uninstall --all` left FTP on, with its ports open.
 - Apache or a PHP version can no longer be removed while a website runs on it.
 
 ## v0.26.0

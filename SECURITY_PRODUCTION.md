@@ -7,6 +7,7 @@ the main points of this page on your server and shows which ones are left.
 
 - Ubuntu 22.04, 24.04 or 26.04 LTS
 - Debian 12 or 13
+- Rocky Linux 10 or AlmaLinux 10, with SELinux on
 - 1 GB RAM / 1 vCPU minimum for small sites
 
 ## Network

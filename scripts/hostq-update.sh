@@ -200,7 +200,7 @@ main() {
   curl -fsSL --retry 2 -m 300 -o "$WORK/src.tar.gz" "https://codeload.github.com/${REPO}/tar.gz/refs/tags/${TAG}"
   if [[ -n "$SIGNER" && "$UNSIGNED" != true ]]; then
     WHY="$TAG is not signed by the makers of hostQ, or it was changed. Nothing was installed. Please report this on GitHub."
-    command -v ssh-keygen >/dev/null || { WHY="The signature of $TAG could not be checked, because ssh-keygen is missing. Install it with: apt install openssh-client"; false; }
+    command -v ssh-keygen >/dev/null || { WHY="The signature of $TAG could not be checked, because ssh-keygen is missing. Install it with: apt install openssh-client (Rocky Linux: dnf install openssh)"; false; }
     signed_by_us "$WORK/src.tar.gz" "$WORK/src"
     echo "Signature: valid"
     SIGNED=true

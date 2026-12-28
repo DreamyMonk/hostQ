@@ -1,6 +1,7 @@
 #!/bin/bash
 # hostQ - VPS setup script
-# Target: Ubuntu 22.04/24.04/26.04 LTS or Debian 12/13, run as root.
+# Target: Ubuntu 22.04/24.04/26.04 LTS, Debian 12/13, Rocky Linux 10 or AlmaLinux 10,
+# run as root.
 #
 # Options (environment variables):
 #   HOSTQ_ASSUME_YES=true    do not ask for confirmation

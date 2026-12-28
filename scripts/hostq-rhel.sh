@@ -23,7 +23,6 @@ cmd_check() {
   local version
   version="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
   [[ "$version" == 10 ]] || fail "hostQ needs version 10 of this system, and this is ${version:-unknown}"
-  [[ "${HOSTQ_RHEL_TEST:-false}" == true ]] || fail "hostQ for this system is still being built. Nothing was changed."
 }
 
 selinux_on() { [[ "$(getenforce 2>/dev/null || echo Disabled)" != Disabled ]]; }
@@ -44,13 +43,23 @@ fcontext -a -f a -t httpd_var_run_t '/var/lib/php/sessions(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/run/php(/.*)?'
 fcontext -a -f a -t redis_var_run_t '/var/lib/hostq-redis(/.*)?'
 fcontext -a -f f -t mysqld_exec_t '/usr/bin/mariadbd'
+fcontext -a -f f -t ftpd_exec_t '/usr/bin/pure-ftpd'
 boolean -m --on httpd_can_network_connect
 boolean -m --on httpd_can_sendmail
 boolean -m --on httpd_setrlimit
 RULES
+  # FTP may change websites, and nothing else on the server.
+  local rules; rules="$(mktemp -d)"
+  cat > "$rules/hostq-ftp.cil" <<'CIL'
+(allow ftpd_t httpd_sys_rw_content_t (dir (getattr search open read lock ioctl write add_name remove_name create rename reparent rmdir setattr)))
+(allow ftpd_t httpd_sys_rw_content_t (file (getattr open read lock ioctl map write append create rename unlink link setattr)))
+(allow ftpd_t httpd_sys_rw_content_t (lnk_file (getattr read unlink rename)))
+CIL
+  semodule -i "$rules/hostq-ftp.cil" || say "the SELinux rules for FTP were not accepted, so FTP may not work"
+  rm -rf "$rules"
   mkdir -p /var/www
   restorecon -R /var/www
-  [[ ! -e /usr/sbin/mariadbd ]] || restorecon /usr/sbin/mariadbd
+  local f; for f in /usr/sbin/mariadbd /usr/sbin/pure-ftpd; do [[ ! -e "$f" ]] || restorecon "$f"; done
   say "SELinux knows the folders of hostQ and stays on"
 }
 

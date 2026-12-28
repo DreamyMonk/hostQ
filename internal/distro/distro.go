@@ -41,8 +41,7 @@ var Debian = System{
 	ApacheProgram: "/usr/sbin/apache2",
 }
 
-// RHEL is Rocky Linux and AlmaLinux 10, with the PHP packages of Remi. hostQ cannot
-// be installed there yet.
+// RHEL is Rocky Linux and AlmaLinux 10, with the PHP packages of Remi.
 var RHEL = System{
 	Family:        "rhel",
 	WebUser:       "nginx",

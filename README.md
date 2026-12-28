@@ -102,6 +102,8 @@ A **fresh** VPS with root access, 1 vCPU, 1 GB RAM and 10 GB disk or more.
 | **Ubuntu 22.04 LTS** | Supported | 8.2, 8.3, 8.4, 8.5 |
 | **Debian 13** | Supported, new in v0.24.0 | 8.2, 8.3, 8.4, 8.5 |
 | **Debian 12** | Supported | 8.2, 8.3, 8.4, 8.5 |
+| **Rocky Linux 10** | New in the next version, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
+| **AlmaLinux 10** | New in the next version, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
 
 Other releases have not been tested.
 

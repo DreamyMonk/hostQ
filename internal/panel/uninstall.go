@@ -120,6 +120,9 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 			for _, db := range databases {
 				step("Database "+db, a.dropDatabase(db))
 			}
+			if ftpOn() { // there is nobody left who could sign in
+				step("FTP is off", turnFTPOff())
+			}
 		} else {
 			for _, site := range sites {
 				a.letGo(site, step)
@@ -185,6 +188,7 @@ func (a *App) letGo(site Site, step func(string, error)) {
 func closePanelPort() {
 	if usesFirewalld() {
 		_ = changeFirewalld("--remove-service=" + panelService)
+		_ = os.Remove(onServer("/etc/firewalld/services/" + panelService + ".xml"))
 		return
 	}
 	text, err := exec.Command("ufw", "status").Output()

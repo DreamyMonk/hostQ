@@ -57,7 +57,7 @@ func TestPackages(t *testing.T) {
 	same(t, Debian.removeArgs([]string{"nginx", "nginx-core"}), "apt-get -o DPkg::Lock::Timeout=600 purge -y -qq nginx nginx-core")
 	same(t, RHEL.installArgs([]string{"valkey-server"}), "dnf -y -q install valkey")
 	same(t, RHEL.removeArgs([]string{"apache2"}), "dnf -y -q --noautoremove remove httpd")
-	for name, want := range map[string]string{"ufw": "ufw", "cron": "crond", "apache2": "httpd", "valkey-server": "valkey", "php8.5-fpm": "php85-php-fpm", "nginx": "nginx", "": ""} {
+	for name, want := range map[string]string{"ssh": "sshd", "ufw": "ufw", "cron": "crond", "apache2": "httpd", "valkey-server": "valkey", "php8.5-fpm": "php85-php-fpm", "nginx": "nginx", "": ""} {
 		if Debian.Unit(name) != name || RHEL.Unit(name) != want {
 			t.Errorf("%s: %s and %s", name, Debian.Unit(name), RHEL.Unit(name))
 		}

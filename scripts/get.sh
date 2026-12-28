@@ -49,8 +49,8 @@ main() {
   [[ $EUID -eq 0 ]] || stop "run this as root, for example: curl ... | sudo bash"
   system="$(. /etc/os-release 2>/dev/null && echo "${ID:-} ${VERSION_ID:-}")" || true
   case "$system" in
-    "ubuntu 22.04" | "ubuntu 24.04" | "ubuntu 26.04" | "debian 12" | "debian 13") ;;
-    *) stop "it needs Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13. This is ${system:-something else}." ;;
+    "ubuntu 22.04" | "ubuntu 24.04" | "ubuntu 26.04" | "debian 12" | "debian 13" | "rocky 10"* | "almalinux 10"*) ;;
+    *) stop "it needs Ubuntu 22.04, 24.04 or 26.04, Debian 12 or 13, or Rocky Linux or AlmaLinux 10. This is ${system:-something else}." ;;
   esac
   ! systemctl is-active --quiet hostq-panel 2>/dev/null || stop "it already runs here. To update it: sudo hostq-update"
   # Everything comes through a pipe, so questions have to go to the screen itself.
@@ -60,9 +60,11 @@ main() {
 
   command -v ssh-keygen >/dev/null || need="openssh-client"
   command -v diff >/dev/null || need="$need diffutils"
+  command -v tar >/dev/null || need="$need tar"
   if [[ -n "$need" ]]; then
     # shellcheck disable=SC2086
-    { apt-get -o DPkg::Lock::Timeout=600 update -qq && DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need >/dev/null; } \
+    if [[ -x /usr/bin/dnf && ! -e /etc/debian_version ]]; then dnf -y -q install ${need/openssh-client/openssh} >/dev/null
+    else apt-get -o DPkg::Lock::Timeout=600 update -qq && DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need >/dev/null; fi \
       || stop "these packages could not be installed: $need"
   fi
 

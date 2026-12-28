@@ -67,6 +67,9 @@ func (s System) Unit(name string) string {
 	if s.Family == RHEL.Family && name == "cron" {
 		return "crond"
 	}
+	if s.Family == RHEL.Family && name == "ssh" {
+		return "sshd"
+	}
 	if s.Family == RHEL.Family && (name == "apache2" || name == "valkey-server") {
 		return rhelNames[name]
 	}
