@@ -2,10 +2,10 @@ package panel
 
 import (
 	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -58,13 +58,13 @@ func (a *App) listPHP() []PHPInfo {
 	out := []PHPInfo{}
 	units := []string{}
 	for _, version := range versions {
-		units = append(units, "php"+version+"-fpm")
+		units = append(units, distro.Here.PHPUnit(version))
 	}
 	states := unitStates(units)
 	for _, version := range versions {
-		service := "php" + version + "-fpm"
+		service := distro.Here.PHPUnit(version)
 		status := states[service]
-		if status != "active" && (status == "" || !system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+version))) {
+		if status != "active" && (status == "" || !system.FileExists(phpDaemonPath(version))) {
 			status = "missing"
 		}
 		out = append(out, PHPInfo{Version: version, Service: service, Status: status})

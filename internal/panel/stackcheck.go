@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/stack"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -276,7 +277,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		}
 	}
 	for _, br := range stack.InstalledFPMBranches() {
-		bin := "php-fpm" + br
+		bin := distro.Here.PHPDaemon(br)
 		if _, err := exec.LookPath(bin); err != nil {
 			continue
 		}

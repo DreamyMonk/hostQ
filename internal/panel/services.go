@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -184,10 +185,13 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 func testServiceConfig(service string) error {
 	service = strings.TrimSuffix(service, ".service")
 	cmd := []string{"nginx", "-t"}
-	if v := strings.TrimSuffix(service, "-fpm"); v != service && strings.HasPrefix(v, "php") {
-		cmd[0] = "php-fpm" + strings.TrimPrefix(v, "php")
-	} else if service != "nginx" {
-		return nil
+	if service != "nginx" {
+		cmd[0] = ""
+		for _, v := range installedVersions(phpDaemonPath) {
+			if service == distro.Here.PHPUnit(v) {
+				cmd[0] = distro.Here.PHPDaemon(v)
+			}
+		}
 	}
 	if _, err := exec.LookPath(cmd[0]); err != nil {
 		return nil

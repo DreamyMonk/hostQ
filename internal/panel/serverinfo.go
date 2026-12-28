@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -57,14 +56,7 @@ func (a *App) serverFacts() (machine, software []Fact) {
 
 	add(&software, "hostQ", panelVersion)
 	add(&software, "Nginx", toolVersion("nginx", "-v"))
-	php := []string{}
-	fpm, _ := filepath.Glob(filepath.Join(phpFPMDir, "php-fpm*"))
-	for _, path := range fpm {
-		if v := strings.TrimPrefix(filepath.Base(path), "php-fpm"); phpVersionRe.MatchString(v) {
-			php = append(php, v)
-		}
-	}
-	add(&software, "PHP", strings.Join(php, ", "))
+	add(&software, "PHP", strings.Join(installedVersions(phpDaemonPath), ", "))
 	add(&software, "Database", toolVersion(mysqlBin(), "--version"))
 	add(&software, "Certbot", toolVersion("certbot", "--version"))
 	return machine, software

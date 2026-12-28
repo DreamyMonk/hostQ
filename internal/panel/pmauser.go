@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
@@ -36,7 +37,7 @@ const (
 var pmaSecrets = []string{pmaConfigDBPath, "/var/lib/phpmyadmin/blowfish_secret.inc.php", pmaConfDPath}
 
 func pmaPoolPath(version string) string {
-	return filepath.Join("/etc/php", version, "fpm/pool.d", pmaPoolName)
+	return filepath.Join(distro.Here.PHPPools(version), pmaPoolName)
 }
 
 // pmaPoolConf starts PHP only while somebody uses phpMyAdmin. The folders are the
@@ -75,13 +76,13 @@ const pmaOwnSettings = "<?php\n// hostQ managed: phpMyAdmin runs as its own user
 func (a *App) pmaVersion() string {
 	had, installed := "", ""
 	for _, v := range a.pmaVersions() {
-		if !system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) || !system.FileExists(filepath.Dir(pmaPoolPath(v))) {
+		if !system.FileExists(phpDaemonPath(v)) || !system.FileExists(filepath.Dir(pmaPoolPath(v))) {
 			continue
 		}
 		if system.PathTaken(phpSocket(v, "")) {
 			return v
 		}
-		if out, _ := tuneRun("systemctl", "is-enabled", "php"+v+"-fpm"); out == "enabled" {
+		if out, _ := tuneRun("systemctl", "is-enabled", distro.Here.PHPUnit(v)); out == "enabled" {
 			return v
 		}
 		if had == "" && system.FileExists(pmaPoolPath(v)) {
@@ -99,13 +100,11 @@ func (a *App) pmaVersion() string {
 
 // dropPMAPools takes phpMyAdmin away from every PHP version except the one named.
 func dropPMAPools(except string) {
-	found, _ := filepath.Glob(pmaPoolPath("*"))
-	for _, p := range found {
-		v := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(p))))
-		if v == except || os.Remove(p) != nil {
+	for _, v := range installedVersions(pmaPoolPath) {
+		if v == except || os.Remove(pmaPoolPath(v)) != nil {
 			continue
 		}
-		if unit := "php" + v + "-fpm"; unitActive(unit) {
+		if unit := distro.Here.PHPUnit(v); unitActive(unit) {
 			_ = exec.Command("systemctl", "reload-or-restart", unit).Run()
 		}
 	}
@@ -157,7 +156,7 @@ func (a *App) ensurePMAPool() error {
 	if err := startPHP(version); err != nil {
 		return err
 	}
-	path, want, unit := pmaPoolPath(version), pmaPoolConf(), "php"+version+"-fpm"
+	path, want, unit := pmaPoolPath(version), pmaPoolConf(), distro.Here.PHPUnit(version)
 	old, err := os.ReadFile(path)
 	if err != nil || string(old) != want || !system.PathTaken(phpmyadmin.Socket) {
 		dropPMAPools(version) // two versions cannot have the same socket

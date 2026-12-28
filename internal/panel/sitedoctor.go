@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -454,7 +455,7 @@ func (a *App) doctorReport(site Site) DoctorReport {
 	// Files that the website cannot change itself.
 	owner := siteuser.RunnerName(site.Root)
 	if owner == "" {
-		owner = "www-data"
+		owner = distro.Here.WebUser
 	}
 	find := []string{site.Root, "!", "-user", owner}
 	if reader, locked := siteuser.ReaderOf(site.Root); locked {
@@ -602,7 +603,7 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 		}
 		return "The database server is running again.", nil, nil
 	case "start-web":
-		for _, unit := range []string{"php" + site.PHPVersion + "-fpm", "nginx"} {
+		for _, unit := range []string{distro.Here.PHPUnit(site.PHPVersion), "nginx"} {
 			if err := testServiceConfig(unit); err != nil {
 				return "", nil, err
 			}

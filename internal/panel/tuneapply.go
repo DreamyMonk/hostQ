@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/stack"
 	"github.com/DreamyMonk/hostQ/internal/system"
@@ -64,7 +65,7 @@ const (
 )
 
 func phpTuneFiles(v string) (pool, ini, unit string) {
-	return "/etc/php/" + v + "/fpm/pool.d/zz-hostq-tuning.conf", "/etc/php/" + v + "/fpm/conf.d/99-hostq-tuning.ini", "/etc/systemd/system/php" + v + "-fpm.service.d/hostq-tuning.conf"
+	return distro.Here.PHPPools(v) + "/zz-hostq-tuning.conf", distro.Here.PHPSettings(v) + "/99-hostq-tuning.ini", "/etc/systemd/system/" + distro.Here.PHPUnit(v) + ".service.d/hostq-tuning.conf"
 }
 
 // TuneState remembers what to put back.
@@ -220,13 +221,7 @@ func unitActive(unit string) bool {
 var phpSockRe = regexp.MustCompile(`/run/php/(?:php|` + siteuser.Prefix + `[0-9a-f]+-)(\d\.\d)(?:-fpm)?\.sock`)
 
 func fpmVersions() []string {
-	out := []string{}
-	for _, dir := range globServer("/etc/php/*/fpm/pool.d") {
-		if v := filepath.Base(filepath.Dir(filepath.Dir(dir))); phpVersionRe.MatchString(v) {
-			out = append(out, v)
-		}
-	}
-	return out
+	return installedVersions(func(v string) string { return onServer(distro.Here.PHPPools(v)) })
 }
 
 // phpInUse finds the PHP versions that this server needs. When in doubt, a
@@ -251,7 +246,7 @@ func (a *App) phpInUse() []tuner.PHPUse {
 	}
 	out := []tuner.PHPUse{}
 	for _, v := range fpmVersions() {
-		for _, path := range globServer("/etc/php/" + v + "/fpm/pool.d/*.conf") {
+		for _, path := range globServer(distro.Here.PHPPools(v) + "/*.conf") {
 			base := filepath.Base(path)
 			if base == pmaPoolName {
 				admin[v] = true
@@ -356,7 +351,7 @@ func ownMariaDB() map[string]bool {
 // ownPHP finds what the operator set. opcache.ini is hostQ's own, from install.sh.
 func ownPHP(v string) map[string]bool {
 	own := map[string]bool{}
-	for _, path := range append(globServer("/etc/php/"+v+"/fpm/conf.d/*.ini"), onServer("/etc/php/"+v+"/fpm/php.ini")) {
+	for _, path := range append(globServer(distro.Here.PHPSettings(v)+"/*.ini"), onServer(distro.Here.PHPMainConfig(v))) {
 		if base := filepath.Base(path); base == "99-hostq-tuning.ini" || strings.HasSuffix(base, "-opcache.ini") {
 			continue
 		}
@@ -373,7 +368,7 @@ var poolValueRe = regexp.MustCompile(`(?m)^\s*(pm|pm\.max_children|pm\.max_reque
 // ownPHPPool reports whether the standard pool has other numbers than those it
 // is packaged with, or is not there at all.
 func ownPHPPool(v string) bool {
-	text := readServer("/etc/php/" + v + "/fpm/pool.d/www.conf")
+	text := readServer(distro.Here.PHPPools(v) + "/www.conf")
 	if !strings.Contains(text, "[www]") {
 		return true
 	}
@@ -433,9 +428,9 @@ func (a *App) phpPart(p tuner.Plan, v string, undo bool) tunePart {
 		files[ini] = p.PHPIni(v, ownPHP(v))
 		files[unit] = tuner.PHPUnitConf
 	}
-	name := "php" + v + "-fpm"
+	name := distro.Here.PHPUnit(v)
 	return tunePart{Name: "PHP " + v, Files: files,
-		Test: func() error { _, err := tuneRun("php-fpm"+v, "-t"); return err },
+		Test: func() error { _, err := tuneRun(distro.Here.PHPDaemon(v), "-t"); return err },
 		Apply: func() error {
 			_, _ = tuneRun("systemctl", "daemon-reload")
 			if !unitActive(name) {
@@ -696,7 +691,7 @@ func (a *App) tuneServer() (TuneReport, error) {
 			rep.add("PHP "+v, false, err)
 			continue
 		}
-		if unit := "php" + v + "-fpm"; unitActive(unit) {
+		if unit := distro.Here.PHPUnit(v); unitActive(unit) {
 			_, err := tuneRun("systemctl", "disable", "--now", unit)
 			if err == nil {
 				state.StoppedPHP = append(without(state.StoppedPHP, v), v)
@@ -753,7 +748,7 @@ func (a *App) untuneServer() TuneReport {
 		do(a.phpPart(tuner.Plan{}, v, true))
 	}
 	for _, v := range state.StoppedPHP {
-		if _, err := tuneRun("systemctl", "enable", "--now", "php"+v+"-fpm"); err != nil {
+		if _, err := tuneRun("systemctl", "enable", "--now", distro.Here.PHPUnit(v)); err != nil {
 			rep.add("PHP "+v, false, err)
 		}
 	}
@@ -804,13 +799,13 @@ func (a *App) keepTuneBackups(n int) {
 
 // unitWasOff reports whether an installed PHP version is not running.
 func unitWasOff(v string) bool {
-	return system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v)) && !system.PathTaken(phpSocket(v, ""))
+	return system.FileExists(phpDaemonPath(v)) && !system.PathTaken(phpSocket(v, ""))
 }
 
 // startPHP turns a PHP version on when a website is about to use it. The tuner
 // switches off the ones that nothing uses.
 func startPHP(v string) error {
-	unit := "php" + v + "-fpm"
+	unit := distro.Here.PHPUnit(v)
 	if !unitWasOff(v) || unitActive(unit) {
 		return nil
 	}
@@ -822,7 +817,7 @@ func startPHP(v string) error {
 
 // restartPHP restarts a PHP version, but does not wake one that is switched off.
 func restartPHP(w io.Writer, v string) {
-	unit := "php" + v + "-fpm"
+	unit := distro.Here.PHPUnit(v)
 	if out, _ := tuneRun("systemctl", "is-enabled", unit); out == "disabled" && !unitActive(unit) {
 		return
 	}

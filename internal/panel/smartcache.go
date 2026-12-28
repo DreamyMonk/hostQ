@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/assets"
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -128,7 +129,7 @@ func folderForSite(base, name string, m SiteMeta) error {
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
-	owner, also := "www-data", ""
+	owner, also := distro.Here.WebUser, ""
 	if m.User != "" {
 		if owner = m.phpUser(); m.Locked {
 			also = m.User // hostQ and scheduled tasks change pages as this one

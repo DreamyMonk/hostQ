@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -101,7 +102,7 @@ func (a *App) runValidate() ValidateResult {
 	res.NginxOut = strings.TrimSpace(system.Tail(string(out), 600))
 
 	for _, v := range []string{"8.2", "8.3", "8.4", "8.5"} {
-		bin := "php-fpm" + v
+		bin := distro.Here.PHPDaemon(v)
 		if _, err := exec.LookPath(bin); err != nil {
 			continue
 		}
@@ -174,8 +175,8 @@ func (a *App) runStatus() StatusReport {
 	s.Port = a.panelPort()
 	s.PanelPort = portListening(s.Port)
 	for _, v := range []string{"8.2", "8.3", "8.4", "8.5"} {
-		if systemdActive("php" + v + "-fpm") {
-			s.PHPFPM = append(s.PHPFPM, "php"+v+"-fpm")
+		if systemdActive(distro.Here.PHPUnit(v)) {
+			s.PHPFPM = append(s.PHPFPM, distro.Here.PHPUnit(v))
 		}
 	}
 	s.Sites = len(a.listSiteMeta())

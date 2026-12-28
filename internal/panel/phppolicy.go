@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -64,7 +65,7 @@ func (a *App) savePHPPolicy(p PHPPolicy) error {
 }
 
 func phpInstalled(v string) bool {
-	return phpVersionRe.MatchString(v) && system.FileExists(filepath.Join(phpFPMDir, "php-fpm"+v))
+	return phpVersionRe.MatchString(v) && system.FileExists(phpDaemonPath(v))
 }
 
 // newSitePHP is the version for new websites: the operator's choice while it is
@@ -153,7 +154,7 @@ var tryExtensions = func(ver, dir string, names []string) error {
 	for _, n := range names {
 		args = append(args, "-d", "extension="+n+".so")
 	}
-	cmd, cancel, ok := webCommand(20*time.Second, dir, "php"+ver, append(args, "-m")...)
+	cmd, cancel, ok := webCommand(20*time.Second, dir, distro.Here.PHPCommand(ver), append(args, "-m")...)
 	defer cancel()
 	if !ok {
 		return siteuser.ErrNoWebUser
@@ -334,7 +335,7 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 	if err := a.savePHPPolicy(p); err != nil {
 		return "", err
 	}
-	_ = exec.Command("systemctl", "reload", "php"+ver+"-fpm").Run()
+	_ = exec.Command("systemctl", "reload", distro.Here.PHPUnit(ver)).Run()
 	// Websites may have lost or gained the right to load one of their own.
 	a.withConfigLock(func() {
 		for _, m := range a.listSiteMeta() {

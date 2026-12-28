@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
@@ -163,7 +164,7 @@ func webHome(name string) string {
 	dir := webHomeOf(name)
 	if err := os.MkdirAll(dir, 0755); err == nil {
 		if name == "" {
-			name = "www-data"
+			name = distro.Here.WebUser
 		}
 		siteuser.ChownToRunner(dir, name)
 	}

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -251,8 +252,8 @@ func cleanCronName(value string) string {
 
 func cleanCronUser(value string) string {
 	switch strings.TrimSpace(value) {
-	case "www-data":
-		return "www-data"
+	case distro.Here.WebUser:
+		return distro.Here.WebUser
 	default:
 		return "root"
 	}

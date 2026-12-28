@@ -44,6 +44,7 @@ None of them may use `internal/panel`. Go refuses to build it otherwise.
 | Package | What it does |
 |---|---|
 | `system` | Small tools for files and commands. Everything else builds on it |
+| `distro` | What differs between Linux systems: names of services, users and folders. Nothing else writes them down |
 | `siteuser` | File work with the rights of a website. **All work inside a website goes through this**, because hostQ is root and a website can swap a folder for a link at any moment |
 | `nginxrules` | Checks the Nginx rules that customers write |
 | `web` | Compression, the visitor's real address, and the limit of sign-in attempts |

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -715,7 +716,7 @@ func (a *App) siteNginx(w http.ResponseWriter, r *http.Request) {
 		tab = "cache"
 		_ = os.RemoveAll("/var/cache/nginx/hostq-fastcgi")
 		_ = os.MkdirAll("/var/cache/nginx/hostq-fastcgi", 0755)
-		_ = exec.Command("chown", "-h", "www-data:www-data", "/var/cache/nginx/hostq-fastcgi").Run()
+		_ = exec.Command("chown", "-h", distro.Here.WebUser+":"+distro.Here.WebUser, "/var/cache/nginx/hostq-fastcgi").Run()
 		_ = exec.Command("systemctl", "reload", "nginx").Run()
 		output = "The stored pages of all websites were cleared."
 		a.audit("nginx.flush", "success", domain)

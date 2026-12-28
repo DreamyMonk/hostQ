@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
@@ -148,7 +149,7 @@ func parseWebP(out string) (u WebPUse, err error) {
 
 // makeWebP makes the copies that are missing, for some time at most.
 func (a *App) makeWebP(m SiteMeta, limit time.Duration) (WebPUse, error) {
-	php := "php" + m.PHPVersion
+	php := distro.Here.PHPCommand(m.PHPVersion)
 	// With the lowest priority, so that visitors always come first.
 	cmd, cancel, ok := webCommand(limit+2*time.Minute, m.Root, "nice", "-n", "19", php, "-d", "memory_limit=256M", "-d", "opcache.enable_cli=0",
 		"-r", webpScript, "--", m.Root, a.webpDir(m.Domain), strconv.Itoa(int(limit.Seconds())))

@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -349,8 +350,8 @@ var needFolders = []needFolder{
 	{path: "/run/php", owner: "root:root", mode: 0755},
 	{path: "/var/log/nginx", owner: "root:adm", mode: 0755},
 	{path: "/var/cache/nginx", owner: "root:root", mode: 0755},
-	{path: "/var/cache/nginx/hostq-fastcgi", owner: "www-data:www-data", mode: 0755},
-	{path: "/var/cache/nginx/hostq-static", owner: "www-data:root", mode: 0700},
+	{path: "/var/cache/nginx/hostq-fastcgi", owner: distro.Here.WebUser + ":" + distro.Here.WebUser, mode: 0755},
+	{path: "/var/cache/nginx/hostq-static", owner: distro.Here.WebUser + ":root", mode: 0700},
 }
 
 func (f needFolder) missing() bool {
@@ -415,7 +416,7 @@ func clearDisk() (string, error) {
 func (a *App) lostSockets(units map[string]unitState) map[string][]string {
 	lost := map[string][]string{}
 	for _, m := range a.listSiteMeta() {
-		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || a.siteBackend(m.Domain) == "apache" || units["php"+m.PHPVersion+"-fpm"].Active != "active" {
+		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || a.siteBackend(m.Domain) == "apache" || units[distro.Here.PHPUnit(m.PHPVersion)].Active != "active" {
 			continue
 		}
 		if !system.PathTaken(onServer(phpSocket(m.PHPVersion, m.User))) {
@@ -438,7 +439,7 @@ func (a *App) healSockets(version string, domains []string) (note string, err er
 		}
 		for _, d := range domains {
 			if m, ok := a.loadSiteMeta(d); ok && !system.PathTaken(onServer(phpSocket(version, m.User))) {
-				unit := "php" + version + "-fpm"
+				unit := distro.Here.PHPUnit(version)
 				if err = testServiceConfig(unit); err == nil {
 					err = a.startUnit(unit)
 				}

@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -34,7 +35,7 @@ func LookupRunner(name string) (Runner, bool) {
 	}
 	uid, err1 := strconv.Atoi(u.Uid)
 	gid, err2 := strconv.Atoi(u.Gid)
-	return Runner{Name: name, UID: uid, GID: gid, Own: name != "www-data"}, err1 == nil && err2 == nil && uid > 0
+	return Runner{Name: name, UID: uid, GID: gid, Own: name != distro.Here.WebUser}, err1 == nil && err2 == nil && uid > 0
 }
 
 // runnerOf tells whose rights to use in a folder. It goes by the owner of the
@@ -48,7 +49,7 @@ func runnerOf(path string) (Runner, bool) {
 			}
 		}
 	}
-	return LookupRunner("www-data")
+	return LookupRunner(distro.Here.WebUser)
 }
 
 // fileOwner is runnerOf for the file manager: folders that belong to another
@@ -100,7 +101,7 @@ func RunnerName(path string) string {
 }
 
 func ChownToWebUser(path string) {
-	if run, ok := LookupRunner("www-data"); ok {
+	if run, ok := LookupRunner(distro.Here.WebUser); ok {
 		_ = os.Lchown(path, run.UID, run.GID)
 	}
 }
@@ -288,7 +289,7 @@ func ChownTree(real string, run Runner) error {
 // in through the group.
 func closeTop(path string, run Runner) {
 	top := Top(path)
-	web, ok := LookupRunner("www-data")
+	web, ok := LookupRunner(distro.Here.WebUser)
 	if !run.Own || !ok || top == "" {
 		return
 	}
@@ -349,7 +350,7 @@ var FolderRunsAs = func(top, name string) bool { return name != "" && RunnerName
 // users of separated websites. Nginx and PHP get in as www-data. It reports
 // false for a folder it must leave alone, because another account uses it.
 func ShutFolder(top string) bool {
-	web, ok := LookupRunner("www-data")
+	web, ok := LookupRunner(distro.Here.WebUser)
 	real, err := filepath.EvalSymlinks(top)
 	if !ok || err != nil {
 		return ok // a folder that is gone is not open

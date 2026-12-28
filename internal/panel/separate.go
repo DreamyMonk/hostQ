@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
@@ -54,7 +55,7 @@ func closePHPFolder() {
 }
 
 func poolPath(phpVersion, domain string) string {
-	return filepath.Join("/etc/php", phpVersion, "fpm/pool.d", "hostq-"+domain+".conf")
+	return filepath.Join(distro.Here.PHPPools(phpVersion), "hostq-"+domain+".conf")
 }
 
 // poolWorkers is how many visitors PHP answers at once for one separated website.
@@ -87,8 +88,8 @@ func poolConf(domain, phpVersion, user string, workers int, extensions ...string
 user = %s
 group = %s
 listen = %s
-listen.owner = www-data
-listen.group = www-data
+listen.owner = %s
+listen.group = %s
 listen.mode = 0660
 pm = ondemand
 pm.max_children = %d
@@ -97,7 +98,7 @@ pm.max_requests = 500
 ; Compiled PHP is kept in memory that all websites share. This makes PHP check
 ; that the website may read a file before it uses the stored copy.
 php_admin_value[opcache.validate_permission] = 1
-`, domain, user, user, user, phpSocket(phpVersion, user), workers)
+`, domain, user, user, user, phpSocket(phpVersion, user), distro.Here.WebUser, distro.Here.WebUser, workers)
 	for _, name := range extensions {
 		if phpExtRe.MatchString(name) {
 			conf += "php_admin_value[extension] = " + name + ".so\n"
@@ -154,7 +155,7 @@ func (a *App) ensurePool(m SiteMeta) error {
 		}
 	}
 	dropSharedLimit(m.PHPVersion)
-	unit := "php" + m.PHPVersion + "-fpm"
+	unit := distro.Here.PHPUnit(m.PHPVersion)
 	if err := testServiceConfig(unit); err != nil {
 		undo()
 		return err
@@ -182,7 +183,7 @@ func (a *App) dropPools(domain, except string) {
 			continue
 		}
 		if os.Remove(p) == nil {
-			_ = exec.Command("systemctl", "reload-or-restart", "php"+version+"-fpm").Run()
+			_ = exec.Command("systemctl", "reload-or-restart", distro.Here.PHPUnit(version)).Run()
 		}
 	}
 }
@@ -243,7 +244,7 @@ func (a *App) separateSite(site Site, on bool) error {
 		}
 		return err
 	}
-	names := map[bool]string{true: siteuser.Name(site.Domain), false: "www-data"}
+	names := map[bool]string{true: siteuser.Name(site.Domain), false: distro.Here.WebUser}
 	if err = give(names[on]); err == nil {
 		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
 			a.moveCronJobs(site.Domain, names[!on], names[on])
@@ -302,7 +303,7 @@ func (a *App) moveCronJobs(domain, from, to string) {
 // cronUser returns the user a new task runs as: tasks of a separated website run
 // as that website's user, not as www-data.
 func (a *App) cronUser(job CronJob) string {
-	if job.User == "www-data" {
+	if job.User == distro.Here.WebUser {
 		for _, m := range a.listSiteMeta() {
 			if m.User != "" && cronJobOf(job, m.Domain) {
 				return m.User

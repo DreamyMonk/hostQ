@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/scripts"
 )
 
@@ -35,9 +36,9 @@ var PHPSecurityEnds = map[string]string{
 var PHPBranchesKnown = []string{"7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6"}
 
 func PHPRunningVersion(branch string) string {
-	bin := "php" + branch
+	bin := distro.Here.PHPCommand(branch)
 	if _, err := exec.LookPath(bin); err != nil {
-		bin = "php-fpm" + branch
+		bin = distro.Here.PHPDaemon(branch)
 		if _, err := exec.LookPath(bin); err != nil {
 			return ""
 		}
@@ -61,7 +62,7 @@ func PHPRunningVersion(branch string) string {
 func InstalledFPMBranches() []string {
 	out := []string{}
 	for _, br := range PHPBranchesKnown {
-		if _, err := os.Stat("/etc/php/" + br + "/fpm/conf.d"); err == nil {
+		if _, err := os.Stat(distro.Here.PHPSettings(br)); err == nil {
 			out = append(out, br)
 		}
 	}

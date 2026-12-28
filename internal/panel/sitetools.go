@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
@@ -96,7 +97,7 @@ func (a *App) siteRunsAs(domain string) string {
 	if m, ok := a.loadSiteMeta(domain); ok && m.User != "" {
 		return m.User
 	}
-	return "www-data"
+	return distro.Here.WebUser
 }
 
 // siteCrons lists the tasks of a website. A customer sees only those that run

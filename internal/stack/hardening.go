@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -137,7 +138,7 @@ func HardeningStatus() []Item {
 	}
 	for _, br := range InstalledFPMBranches() {
 		it := Item{Name: "PHP " + br + "-FPM: hardening ini"}
-		if _, err := os.Stat(filepath.Join("/etc/php", br, "fpm/conf.d", phpHardeningName)); err == nil {
+		if _, err := os.Stat(filepath.Join(distro.Here.PHPSettings(br), phpHardeningName)); err == nil {
 			it.Level, it.Status = "ok", "On"
 			it.Note = "cgi.fix_pathinfo=0, expose_php=Off, strict sessions"
 		} else {
@@ -190,7 +191,7 @@ func EnsureNginxHardening(w io.Writer) error {
 func EnsurePHPHardening(w io.Writer) []string {
 	changed := []string{}
 	for _, br := range InstalledFPMBranches() {
-		path := filepath.Join("/etc/php", br, "fpm/conf.d", phpHardeningName)
+		path := filepath.Join(distro.Here.PHPSettings(br), phpHardeningName)
 		if data, err := os.ReadFile(path); err == nil && string(data) == phpHardeningIni {
 			continue
 		}
@@ -198,8 +199,8 @@ func EnsurePHPHardening(w io.Writer) []string {
 			fmt.Fprintf(w, "php%s: could not write hardening ini: %v\n", br, err)
 			continue
 		}
-		if _, err := exec.LookPath("php-fpm" + br); err == nil {
-			if out, err := exec.Command("php-fpm"+br, "-t").CombinedOutput(); err != nil {
+		if _, err := exec.LookPath(distro.Here.PHPDaemon(br)); err == nil {
+			if out, err := exec.Command(distro.Here.PHPDaemon(br), "-t").CombinedOutput(); err != nil {
 				_ = os.Remove(path)
 				fmt.Fprintf(w, "php%s: config test failed, hardening removed: %s\n", br, strings.TrimSpace(system.Tail(string(out), 200)))
 				continue
