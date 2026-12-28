@@ -57,6 +57,7 @@ WEB_USER=www-data
 if (. /etc/os-release; [[ " ${ID:-} ${ID_LIKE:-} " == *" rhel "* ]]); then # Rocky Linux and AlmaLinux
   RHEL=true
   WEB_USER=nginx
+  bash "$HERE/scripts/hostq-rhel.sh" check # before anything is changed
 fi
 
 apt-get() { # waits while Ubuntu's own automatic updates run, instead of failing

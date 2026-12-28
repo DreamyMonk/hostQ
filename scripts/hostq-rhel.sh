@@ -2,6 +2,7 @@
 # Prepares Rocky Linux 10 and AlmaLinux 10 for hostQ. install.sh calls it. What
 # differs from Debian and Ubuntu is done here, so that everything after it is the same.
 #
+#   hostq-rhel.sh check   can hostQ run here? Changes nothing
 #   hostq-rhel.sh base    repositories and tools
 #   hostq-rhel.sh nginx   Nginx, with the folders that hostQ uses
 #   hostq-rhel.sh php     PHP 8.2 to 8.5 from Remi's repository
@@ -16,7 +17,7 @@ say()  { echo "[rhel] $*"; }
 fail() { echo "[rhel] ERROR: $*" >&2; exit 1; }
 get()  { dnf -y -q install "$@"; }
 
-cmd_base() {
+cmd_check() {
   local version
   version="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
   [[ "$version" == 10 ]] || fail "hostQ needs version 10 of this system, and this is ${version:-unknown}"
@@ -25,6 +26,9 @@ cmd_base() {
   if [[ "$(getenforce 2>/dev/null || echo Disabled)" == Enforcing ]]; then
     fail "SELinux is on, and hostQ does not work with it yet. Nothing was changed."
   fi
+}
+
+cmd_base() {
   dnf -y -q upgrade
   get epel-release dnf-plugins-core
   dnf config-manager --set-enabled crb
@@ -142,6 +146,6 @@ cmd_tools() {
 }
 
 case "${1:-}" in
-  base|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
-  *) echo "usage: hostq-rhel.sh base|nginx|php|tools" >&2; exit 2 ;;
+  check|base|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
+  *) echo "usage: hostq-rhel.sh check|base|nginx|php|tools" >&2; exit 2 ;;
 esac
