@@ -52,6 +52,7 @@ None of them may use `internal/panel`. Go refuses to build it otherwise.
 | `certs` | Reads what Certbot says, and explains it |
 | `cloudflare` | Talks to Cloudflare |
 | `remote` | The places for backups outside the server |
+| `oldserver` | Reads websites from another server, for a move. It never changes anything there |
 | `phpmyadmin` | Passes requests on to phpMyAdmin |
 | `stack` | Known security holes in versions of Nginx and PHP |
 | `tuner` | Calculates the memory for PHP, MariaDB, Nginx and Redis |
@@ -71,6 +72,7 @@ its own when it can work without `App`.
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
 | Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `webrules.go`, `ssl.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
+| Moving websites from another server | `moving.go`, `movingcopy.go`, `movingpage.go` |
 | Taking hostQ off a server | `uninstall.go` |
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go` |
 | Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |

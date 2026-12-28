@@ -55,7 +55,7 @@
     </header>
     <div class="content">
       {{if .Nav.Domain}}{{else if .Customer}}
-      {{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Home</a>{{if eq .View "siteadd"}}<span class="sep">›</span><a href="/sites">Websites</a>{{end}}</nav>{{end}}
+      {{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Home</a>{{if eq .View "siteadd" "moving"}}<span class="sep">›</span><a href="/sites">Websites</a>{{end}}</nav>{{end}}
       {{if eq .View "dashboard"}}{{template "dashboard" .}}
       {{else if eq .View "sites"}}{{template "sites" .}}
       {{else if eq .View "site"}}{{template "site" .}}
@@ -77,7 +77,7 @@
       {{else if eq .View "serverdoctor"}}{{template "serverdoctor" .}}
       {{else if eq .View "alerts"}}{{template "alerts" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
-      {{else if eq .View "siteadd"}}{{template "siteadd" .}}
+      {{else if eq .View "siteadd"}}{{template "siteadd" .}}{{else if eq .View "moving"}}{{template "moving" .}}
       {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
       {{else if eq .View "secsetup"}}{{template "secsetup" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}

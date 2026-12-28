@@ -477,17 +477,33 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 		}
 		return err
 	}
+	src, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	mode := os.FileMode(0644)
+	if f.CreatorVersion>>8 == 3 { // older backups did not store the mode
+		mode = f.Mode().Perm()
+	}
+	err = a.putEntry(src, where, link, mode, time.Time{})
+	if err == errLinkLeads {
+		return nil
+	}
+	return err
+}
+
+var errLinkLeads = errors.New("the link leads out of the web root")
+
+// putEntry writes a file into a website, or a link to the text in src. The time is
+// kept when there is one.
+func (a *App) putEntry(src io.Reader, where string, link bool, mode os.FileMode, changed time.Time) error {
 	dir, err := a.pinFolder(filepath.Dir(where))
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
 	target := filepath.Join(dir.Path, filepath.Base(where))
-	src, err := f.Open()
-	if err != nil {
-		return err
-	}
-	defer src.Close()
 	own := dir.Owner()
 	if old, err := os.Lstat(target); err == nil {
 		if old.IsDir() {
@@ -509,7 +525,7 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 			full = filepath.Join(filepath.Dir(where), dest)
 		}
 		if !a.inWebRoot(full) || !a.staysInWebRoot(full) {
-			return nil // it pointed out of the web root
+			return errLinkLeads
 		}
 		_ = os.Remove(target)
 		if err := os.Symlink(dest, target); err != nil {
@@ -517,10 +533,6 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 		}
 		own(target)
 		return nil
-	}
-	mode := os.FileMode(0644)
-	if f.CreatorVersion>>8 == 3 { // older backups did not store the mode
-		mode = f.Mode().Perm()
 	}
 	// Written next to the old file and then swapped in, so that a full disk
 	// leaves the old one, and a link at this place is replaced, not followed.
@@ -535,6 +547,9 @@ func (a *App) restoreEntry(f *zip.File, where string, link bool) error {
 	}
 	if e := out.Close(); err == nil {
 		err = e
+	}
+	if err == nil && !changed.IsZero() {
+		err = os.Chtimes(tmp, changed, changed)
 	}
 	if err == nil {
 		own(tmp)

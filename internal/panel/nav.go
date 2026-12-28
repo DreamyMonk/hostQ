@@ -73,7 +73,7 @@ func buildNav(data map[string]any) Nav {
 		bad, _ := data["SecBad"].(int)
 		n.Groups = adminNav(updates, bad)
 		switch page {
-		case "site", "siteadd", "backups":
+		case "site", "siteadd", "backups", "moving":
 			page = "sites"
 		case "fileedit":
 			page = "files"

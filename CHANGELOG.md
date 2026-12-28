@@ -9,6 +9,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 - **Rocky Linux 10 and AlmaLinux 10.** SELinux stays on, and hostQ works with
   `firewalld` there.
+- **Move websites here.** A new hostQ server fetches websites from an old one: files,
+  databases, certificates, scheduled tasks and settings. You run one line on the old
+  server, which is only read. Scheduled tasks wait until you say that the DNS is changed.
 
 ### Changed
 

@@ -24,7 +24,7 @@
   <span class="eic">{{icon "globe"}}</span>
   <h3>Add your first website</h3>
   <p>hostQ creates its folder, web server settings and PHP for you. You can start empty or with WordPress or Laravel.</p>
-  <a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a>
+  <div class="actions" style="justify-content:center"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/move">Move websites here</a></div>
 </div>{{end}}
 
 {{define "sites"}}
@@ -35,7 +35,7 @@
 {{if .Shared}}<form class="pk-alert warn" method="post" action="/sites" data-busy="Separating…" data-hint="Large websites take a few minutes." data-confirm="Give each of these websites its own user? Their files change owner and their PHP restarts. Make a backup first. You can go back on the page of a website."><input type="hidden" name="action" value="separate-all">{{icon "shield"}}<div class="grow"><b>{{.Shared}} website{{if gt .Shared 1}}s share one user{{else}} uses the common user{{end}} of this server.</b> {{template "why" "If one of them is hacked, it can read the files of others, with their passwords. With its own user, a website is closed to the others and just as fast."}}</div><button class="btn">Separate them</button></form>{{end}}
 </div>
 <div class="pk-toolbar">
-  <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
+  <div class="actions"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/move">{{icon "download"}} Move websites here</a><a class="btn" href="/files?path=/">{{icon "folder"}} All files</a></div>
   {{if gt (len .Sites) 1}}<div class="find">{{icon "search"}}<input class="input" type="search" placeholder="Find a website" aria-label="Find a website" data-find=".site-item" aria-describedby="nohit"></div>{{end}}
 </div>
 {{if .Sites}}{{template "sitelist" .Sites}}<p class="muted" id="nohit" hidden>No website matches that.</p>{{else}}{{template "nosites"}}{{end}}

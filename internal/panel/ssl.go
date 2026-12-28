@@ -205,6 +205,9 @@ func (a *App) siteCert(domain string) (cert, key string) {
 			}
 		}
 	}
+	if cert, key = a.movedCert(domain); !a.certExists(domain) && system.FileExists(cert) && system.FileExists(key) {
+		return cert, key
+	}
 	live := "/etc/letsencrypt/live/" + domain
 	return live + "/fullchain.pem", live + "/privkey.pem"
 }

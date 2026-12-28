@@ -1,0 +1,85 @@
+{{/* Websites from another server. */}}
+{{define "moving"}}
+<div class="page-head">
+  <div><h1>Move websites here</h1><p>This server fetches the websites from another hostQ server. The old server is only read, and its websites stay online.</p></div>
+  {{if .Open}}<div class="actions"><form method="post" action="/move" data-busy="Ending…" data-confirm="End the move? This server then can no longer sign in to the old one. The copies here stay."><button class="btn" name="action" value="end" {{if .Running}}disabled{{end}}>End the move</button></form></div>{{end}}
+</div>
+
+{{if not .Open}}
+<div class="pk-box"><div class="pk-box-h">{{if .Rows}}Move more websites{{else}}Which server do they come from?{{end}}</div><div class="pk-box-b">
+  <form method="post" action="/move" data-busy="Making a key…">
+    <div class="row">
+      <div class="field" style="flex:3"><label for="mv-address">Address of the old server</label><input class="input mono" id="mv-address" name="address" placeholder="203.0.113.5" required spellcheck="false" autocomplete="off"></div>
+      <div class="field" style="flex:1"><label for="mv-port">SSH port</label><input class="input mono" id="mv-port" name="port" value="22" inputmode="numeric" required></div>
+    </div>
+    <button class="btn primary" name="action" value="start">Continue</button>
+  </form>
+</div></div>
+{{else if not .Move.Connected}}
+<div class="pk-box"><div class="pk-box-h">Let this server in</div><div class="pk-box-b">
+  <p style="margin-top:0">Sign in to <b class="mono">{{.Move.Address}}</b> as root and run this line there. It lets this server read the old one until {{.Move.Until.Format "January 2"}}, or until you end the move.</p>
+  <div class="mv-line"><code class="mono">{{.Move.Line}}</code>{{template "copy" (dict "T" .Move.Line "N" "line")}}</div>
+  <form method="post" action="/move" data-busy="Connecting…" data-hint="A server with many files takes a few minutes."><button class="btn primary" name="action" value="look">I ran it, connect</button></form>
+</div></div>
+{{else}}
+<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>Connected to {{.Move.Panel}} on {{.Move.Address}}.</b>{{with .Move.Fingerprint}} The line you ran there has printed the same name: <span class="mono" style="overflow-wrap:anywhere">{{.}}</span>{{end}}</div>
+  <form method="post" action="/move" data-busy="Reading…" data-hint="A server with many files takes a few minutes."><button class="btn" name="action" value="look" {{if .Running}}disabled{{end}}>{{icon "refresh"}} Read the list again</button></form></div>
+{{end}}
+
+{{if .Rows}}{{$open := .Open}}{{$here := .Here}}{{$running := .Running}}
+<div id="mv-list">
+<form method="post" action="/move" id="mv-copy" data-busy="Starting…"></form>
+<div class="pk-box">
+  <div class="pk-box-h">Websites</div>
+  {{range .Rows}}<div class="mv-site">
+    <div class="mv-row">
+      {{if and $open (not .Blocked) (ne .State "live")}}<input type="checkbox" form="mv-copy" name="domains" value="{{.Domain}}" id="mv-{{.Domain}}" aria-label="Copy {{.Domain}}"{{if and (not .State) (not .Suspended)}} checked{{end}}{{if $running}} disabled{{end}}>{{else}}<span></span>{{end}}
+      <div class="mv-name"><label for="mv-{{.Domain}}"><b>{{.Domain}}</b></label>
+        <span class="muted">{{.SizeHuman}}, PHP {{.PHP}}{{with len .Databases}}, {{.}} database{{if gt . 1}}s{{end}}{{end}}{{if .Settings.Apache}}, Apache{{end}}</span></div>
+      {{if eq .State "copying"}}<span class="badge info">Copying</span>{{else if eq .State "queued"}}<span class="badge">Waiting its turn</span>{{else if eq .State "failed"}}<span class="badge bad">Not finished</span>{{else if eq .State "copied"}}<span class="badge warn">Copied, not live yet</span>{{else if eq .State "live"}}<span class="badge ok">Live here</span>{{else if .Blocked}}<span class="badge">Not possible</span>{{else if .Suspended}}<span class="badge">Suspended</span>{{end}}
+    </div>
+    {{if .Blocked}}<p class="muted">{{.Blocked}}</p>
+    {{else if and (not .State) (not .PHPHere)}}<p class="muted">PHP {{.PHP}} is not installed here. <a href="/services">Install it</a> first, or the website runs with another version.</p>{{end}}
+    {{if eq .State "copying"}}<p class="muted" role="status">{{.Step}}{{if and .Total (eq .Step "Copying files")}}: {{.Moved}}{{end}}</p>{{if and .Total (eq .Step "Copying files")}}<div class="mv-bar"><i style="width:{{.Percent}}%"></i></div>{{end}}{{end}}
+    {{with .Err}}<p class="mv-err">{{.}}</p>{{end}}
+    {{if eq .State "copied"}}
+      {{if .Same}}<p>{{icon "check"}} Both servers show the same front page: {{.New}}.</p>{{else}}<p class="mv-err">The front pages differ. Old server: {{.Old}}. This server: {{.New}}. Look at the website here before you change its DNS.</p>{{end}}
+    {{end}}
+    {{if and .Told (or (eq .State "copied") (eq .State "live"))}}<ul class="mv-told">{{range .Told}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if eq .State "copied"}}
+      <ol class="mv-next">
+        <li><b>Look at it.</b> Add this line to the hosts file of your computer, open the website, and take the line out again.<div class="mv-line"><code class="mono">{{$here}} {{.Domain}} www.{{.Domain}}</code>{{template "copy" (dict "T" (printf "%s %s www.%s" $here .Domain .Domain) "N" "line")}}</div></li>
+        <li><b>Copy it again</b> right before you go on, if there can be new orders or comments. Tick it above and press Copy. Only what changed is fetched.</li>
+        <li><b>Change its DNS</b> to <span class="mono">{{$here}}</span>, then press the button. {{with len .Jobs}}It starts {{if eq . 1}}the scheduled task{{else}}the {{.}} scheduled tasks{{end}} here, which wait{{if eq . 1}}s{{end}} until then. {{end}}{{if .Cert}}hostQ then also takes care of its certificate.{{end}}
+          {{with .Elsewhere}}<p class="mv-err">{{.}}</p>{{end}}
+          <div class="actions"><form method="post" action="/move" data-busy="Checking…"><input type="hidden" name="domain" value="{{.Domain}}"><button class="btn primary" name="action" value="live">DNS is changed</button></form>
+          {{if .Elsewhere}}<form method="post" action="/move" data-busy="Starting…" data-confirm="Start the scheduled tasks of {{.Domain}} here although its DNS leads elsewhere? If the old server still runs them, they run twice."><input type="hidden" name="domain" value="{{.Domain}}"><button class="btn" name="action" value="live-anyway">Go live anyway</button></form>{{end}}</div></li>
+      </ol>
+    {{end}}
+    {{if and .Ours (ne .State "copying") (ne .State "queued")}}<p><a href="/site?domain={{.Domain}}">Open {{.Domain}} in the panel</a></p>{{end}}
+  </div>{{end}}
+  {{if .Open}}<div class="pk-box-b"><div class="actions">
+    {{if .Running}}<form method="post" action="/move" data-busy="Stopping…" data-confirm="Stop the copy? You can start it again later, and it goes on where it was."><button class="btn" name="action" value="stop">Stop the copy</button></form>
+    {{else}}<button class="btn primary" form="mv-copy" name="action" value="copy">{{icon "download"}} Copy to this server</button>{{end}}
+  </div><p class="muted" style="margin-bottom:0">Not copied: customers, SFTP and FTP logins, and backups.{{if .Waiting}} Copying a website again overwrites what was changed on its copy here.{{end}}</p></div>{{end}}
+</div>
+</div>
+{{else if .Move.Connected}}<div class="card empty"><h3>No websites found</h3><p>hostQ runs on the old server, but it has no websites.</p></div>{{end}}
+{{if .Running}}<script>
+(function(){
+  function again(){
+    fetch('/move',{credentials:'same-origin',cache:'no-store'}).then(function(r){
+      if(!r.ok||r.redirected) throw 0;
+      return r.text();
+    }).then(function(html){
+      var d=new DOMParser().parseFromString(html,'text/html'), next=d.getElementById('mv-list'), now=document.getElementById('mv-list');
+      if(!next||!now) return;
+      if(!d.querySelector('#mv-list button[value=stop]')){ location.assign('/move'); return; }
+      now.replaceWith(document.adoptNode(next));
+      setTimeout(again,2000);
+    }).catch(function(){ setTimeout(again,4000); });
+  }
+  setTimeout(again,2000);
+})();
+</script>{{end}}
+{{end}}

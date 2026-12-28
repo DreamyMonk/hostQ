@@ -54,6 +54,7 @@ so that other providers accept its messages. A mail service does that better.
 - [Site Doctor](#site-doctor)
 - [Cloudflare](#cloudflare)
 - [Backups](#backups)
+- [Moving websites to a new server](#moving-websites-to-a-new-server)
 - [Benchmarks](#benchmarks)
 - [Commands](#commands)
 - [Troubleshooting](#troubleshooting)
@@ -586,6 +587,29 @@ only its `public` folder.
 
 Run the `rclone authorize` command on your own computer, sign in, and paste the
 token it prints into hostQ.
+
+## Moving websites to a new server
+
+Install hostQ on the new server, open **Websites → Move websites here** and type the
+address of the old one. This is new in the next version; the old server can stay
+on hostQ v0.26.
+
+1. Run the line that the page shows on the old server, as root. It lets the new server
+   sign in there with a key made for this move, for 7 days or until you end it.
+2. Choose the websites. Their files, databases, certificates, other names, PHP settings,
+   scheduled tasks and web rules are copied. hostQ then compares the front page on both
+   servers.
+3. Look at the copy, copy again if there were new orders or comments, and change the DNS.
+4. Press **DNS is changed**. Only now do the scheduled tasks start on the new server.
+
+hostQ changes no website and no database on the old server. **End the move** takes the
+key away there.
+
+Not moved: customers, SFTP and FTP logins, backups and their schedules, and scheduled
+tasks that run as root. A website whose name is already on the new server is not
+overwritten. If a database name is taken there, the copy gets a new one, and hostQ
+writes it into the settings of WordPress and Laravel. For other apps it tells you what
+to type.
 
 ## Benchmarks
 

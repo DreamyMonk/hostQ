@@ -158,6 +158,7 @@ type App struct {
 	tpl   *template.Template
 	cache *memCache
 	pma   http.HandlerFunc // phpMyAdmin, see pmaProxy
+	move  moveKeeper
 }
 
 type RedisStats struct {
