@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
@@ -29,7 +28,6 @@ import (
 var siteRedisDir = "/var/lib/hostq-redis"
 
 const (
-	redisProgram    = "/usr/bin/redis-server"
 	redisPluginLine = "Plugin Name: Redis Object Cache"
 )
 
@@ -68,7 +66,7 @@ CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target
-`, domain, user, dir, mb, redisProgram, mb*2+32)
+`, domain, user, dir, mb, store().Program, mb*2+32)
 }
 
 // siteRedisUsers lists the websites' users that have a Redis of their own.
@@ -101,7 +99,7 @@ func (a *App) redisUse(site Site) RedisUse {
 	if u.Running = unitActive(siteRedisUnit(user)); u.Running {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if out, err := exec.CommandContext(ctx, "redis-cli", "-s", u.Socket, "INFO", "memory").Output(); err == nil {
+		if out, err := exec.CommandContext(ctx, store().CLI, "-s", u.Socket, "INFO", "memory").Output(); err == nil {
 			// The website could answer here itself, so only a number is believed.
 			if n, err := strconv.ParseInt(parseRedisInfo(string(out))["used_memory"], 10, 64); err == nil && n > 0 {
 				u.Used = humanSize(n)
@@ -134,13 +132,13 @@ func (a *App) startSiteRedis(m SiteMeta) error {
 	if others := len(siteRedisUsers()); !hasSiteRedis(m.Domain) && mem > 0 && (others+1)*mb > mem/4 {
 		return fmt.Errorf("%d websites have a Redis of their own already, and this server has no memory left for one more", others)
 	}
-	if !system.FileExists(onServer(redisProgram)) {
-		shared := isAptInstalled("redis-server")
-		if out, err := aptInstall("redis-server"); err != nil {
+	if !system.FileExists(onServer(store().Program)) {
+		shared := isAptInstalled(store().Package)
+		if out, err := aptInstall(store().Package); err != nil {
 			return fmt.Errorf("Redis could not be installed: %w", system.CommandError(out, err))
 		}
 		if !shared { // the package starts one for everybody, which nobody asked for
-			_ = exec.Command("systemctl", "disable", "--now", distro.Here.Unit("redis-server")).Run()
+			_ = exec.Command("systemctl", "disable", "--now", store().unit()).Run()
 		}
 	}
 	if err := a.siteRedisFolder(m); err != nil {
@@ -167,7 +165,7 @@ func (a *App) startSiteRedis(m SiteMeta) error {
 func siteRedisAnswers(user string, wait time.Duration) bool {
 	for end := time.Now().Add(wait); ; time.Sleep(50 * time.Millisecond) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		out, _ := exec.CommandContext(ctx, "redis-cli", "-s", siteRedisSocket(user), "PING").Output()
+		out, _ := exec.CommandContext(ctx, store().CLI, "-s", siteRedisSocket(user), "PING").Output()
 		cancel()
 		if strings.TrimSpace(string(out)) == "PONG" {
 			return true

@@ -161,6 +161,7 @@ type App struct {
 }
 
 type RedisStats struct {
+	Name        string // Redis or Valkey
 	Active      bool
 	Version     string
 	UptimeDays  string

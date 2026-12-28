@@ -73,7 +73,7 @@ its own when it can work without `App`.
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
 | Taking hostQ off a server | `uninstall.go` |
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go` |
-| Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |
+| Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |
 | PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpext.go`, `phppolicy.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |

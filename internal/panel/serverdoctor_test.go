@@ -147,6 +147,7 @@ func TestServerDoctorModes(t *testing.T) {
 
 func TestServerDoctorLeavesAlone(t *testing.T) {
 	a, units, calls, fail := sickServer(t)
+	put(t, onServer(redisStore.Program), "")
 	units["redis-server"], units["fail2ban"] = "inactive", "disabled" // stopped by hand, and never turned on
 	r := a.checkServer(repairAll, true, time.Now())
 	for _, c := range *calls {

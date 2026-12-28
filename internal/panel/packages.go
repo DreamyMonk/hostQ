@@ -31,6 +31,7 @@ type PackageInfo struct {
 }
 
 func managedPackages() []PackageDef {
+	kv := store()
 	defs := []PackageDef{
 		{ID: "nginx", Name: "Nginx", Apt: "nginx", Service: "nginx", Description: "Web server that fronts every hosted site and the panel itself.", Group: "Web"},
 		{ID: "apache", Name: "Apache (hybrid backend)", Apt: "apache2 libapache2-mod-fcgid", Service: "apache2", Description: "Optional per-site backend behind Nginx. Binds to 127.0.0.1:8080 and adds .htaccess support for sites that need it.", Group: "Web"},
@@ -40,7 +41,7 @@ func managedPackages() []PackageDef {
 		{ID: "php83", Name: "PHP 8.3 FPM", Apt: "php8.3-fpm php8.3-cli php8.3-mysql php8.3-xml php8.3-mbstring php8.3-curl php8.3-zip php8.3-gd php8.3-intl", Service: "php8.3-fpm", Description: "PHP 8.3 FastCGI Process Manager.", Group: "PHP"},
 		{ID: "php84", Name: "PHP 8.4 FPM", Apt: "php8.4-fpm php8.4-cli php8.4-mysql php8.4-xml php8.4-mbstring php8.4-curl php8.4-zip php8.4-gd php8.4-intl", Service: "php8.4-fpm", Description: "PHP 8.4 FastCGI Process Manager.", Group: "PHP"},
 		{ID: "php85", Name: "PHP 8.5 FPM", Apt: "php8.5-fpm php8.5-cli php8.5-mysql php8.5-xml php8.5-mbstring php8.5-curl php8.5-zip php8.5-gd php8.5-intl", Service: "php8.5-fpm", Description: "PHP 8.5 FastCGI Process Manager.", Group: "PHP"},
-		{ID: "redis", Name: "Redis", Apt: "redis-server", Service: "redis-server", Description: "Optional in-memory cache for WordPress object-cache plugins.", Group: "Cache"},
+		{ID: "redis", Name: kv.Name, Apt: kv.Package, Service: kv.Unit, Description: "Optional in-memory cache for WordPress object-cache plugins.", Group: "Cache"},
 		{ID: "certbot", Name: "Certbot (Let's Encrypt)", Apt: "certbot python3-certbot-nginx", Description: "Free TLS certificates via ACME.", Group: "TLS"},
 		{ID: "pureftpd", Name: "Pure-FTPd", Apt: "pure-ftpd pure-ftpd-common", Service: "pure-ftpd", Description: "Lightweight FTP server.", Group: "Transfer"},
 		{ID: "rclone", Name: "rclone", Apt: "rclone", Description: "Copies website backups off-site to Amazon S3, Cloudflare R2, Google Drive or OneDrive (Backup Storage).", Group: "Backup"},

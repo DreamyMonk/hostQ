@@ -19,7 +19,7 @@ var rhelNames = map[string]string{
 	"openssl":              "openssl-libs", // what Nginx and PHP use of it
 	"phpmyadmin":           "phpMyAdmin",
 	"pure-ftpd-common":     "",
-	"redis-server":         "valkey", // the successor of Redis, with the same commands
+	"valkey-server":        "valkey",
 }
 
 // rhelPHP has the parts of PHP that are named otherwise by Remi.
@@ -62,7 +62,7 @@ func (s System) Unit(name string) string {
 	if m := phpPackage.FindStringSubmatch(name); m != nil && m[2] == "fpm" {
 		return s.PHPUnit(m[1])
 	}
-	if s.Family == RHEL.Family && (name == "apache2" || name == "redis-server") {
+	if s.Family == RHEL.Family && (name == "apache2" || name == "valkey-server") {
 		return rhelNames[name]
 	}
 	return name

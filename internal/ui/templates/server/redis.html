@@ -1,6 +1,6 @@
 {{define "redis"}}
 <div class="page-head">
-  <div><h1>Redis Cache</h1><p>The Redis that all websites share. A website can also have its own, on its page Caching.</p></div>
+  <div><h1>Redis Cache</h1><p>The {{.Stats.Name}} that all websites share. A website can also have its own, on its page Caching.{{if eq .Stats.Name "Valkey"}} Valkey continues Redis: plugins and apps for Redis work with it as they are.{{end}}</p></div>
   {{if .Stats.Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}
 </div>
 {{if .Stats.Active}}
@@ -20,7 +20,7 @@
         <button class="btn danger" name="action" value="flush">{{icon "trash"}} Flush all keys</button>
       </form>
       <form method="post" action="/redis">
-        <button class="btn" name="action" value="restart">{{icon "refresh"}} Restart Redis</button>
+        <button class="btn" name="action" value="restart">{{icon "refresh"}} Restart {{.Stats.Name}}</button>
       </form>
       <form method="post" action="/redis">
         <button class="btn" name="action" value="stop">{{icon "stop"}} Stop</button>
@@ -32,7 +32,7 @@
   <div class="card empty">
     <div class="empty-ic">{{icon "activity"}}</div>
     <div>
-      <h3 style="margin:0 0 4px;color:var(--ink)">The shared Redis is not running</h3>
+      <h3 style="margin:0 0 4px;color:var(--ink)">The shared {{.Stats.Name}} is not running</h3>
       <p class="muted" style="margin:0 0 10px">Most servers do not need it. It is safer to give each website that needs Redis its own, on its page Caching.</p>
       <form method="post" action="/redis"><button class="btn" name="action" value="start">{{icon "play"}} {{if .Stats.Installed}}Start{{else}}Install and start{{end}} Redis</button></form>
     </div>

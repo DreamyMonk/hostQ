@@ -47,7 +47,7 @@ func memoryNow() map[string]int {
 			kind = "php"
 		case strings.HasPrefix(name, "mariadb"), strings.HasPrefix(name, "mysqld"):
 			kind = "db"
-		case strings.HasPrefix(name, "redis-server"):
+		case strings.HasPrefix(name, "redis-server"), strings.HasPrefix(name, "valkey-server"):
 			kind = "redis"
 		case strings.HasPrefix(name, "apache2"):
 			kind = "apache"

@@ -3,6 +3,18 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
+## Next version
+
+### Changed
+
+- **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
+  and 26.04, and Debian 13. Plugins for Redis work with it as they are. A server that
+  has Redis keeps it.
+
+### Fixed
+
+- The shared Redis got no memory limit when a website had its own before.
+
 ## v0.26.0
 
 ### Added

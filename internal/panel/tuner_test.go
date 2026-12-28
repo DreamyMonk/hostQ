@@ -126,7 +126,7 @@ func TestTuneAndUndo(t *testing.T) {
 	if s := readServer(nginxTuneFile); !strings.Contains(s, "gzip_types ") || strings.Contains(s, "gzip on;") {
 		t.Error("gzip is on already, and Nginx refuses it twice:\n" + s)
 	}
-	if s := readServer(redisMainFile); !strings.HasSuffix(s, redisInclude+"\n") || !strings.Contains(readServer(redisTuneFile), "allkeys-lru") {
+	if s := readServer(redisStore.Config); !strings.HasSuffix(s, redisStore.include()+"\n") || !strings.Contains(readServer(redisStore.Tuning), "allkeys-lru") {
 		t.Error(s)
 	}
 	if readServer("/etc/php/8.4/fpm/pool.d/www.conf") != before[onServer("/etc/php/8.4/fpm/pool.d/www.conf")] {
@@ -242,7 +242,7 @@ func TestOperatorsSettingsWin(t *testing.T) {
 			t.Errorf("%s: %s", file, s)
 		}
 	}
-	if system.FileExists(onServer(redisTuneFile)) || system.FileExists(onServer(sysctlTuneFile)) {
+	if system.FileExists(onServer(redisStore.Tuning)) || system.FileExists(onServer(sysctlTuneFile)) {
 		t.Error("a limit of the operator was replaced")
 	}
 	if s, _ := a.tuneState(); len(s.StoppedPHP) > 0 {

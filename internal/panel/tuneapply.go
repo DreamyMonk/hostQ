@@ -57,9 +57,6 @@ const (
 	nginxMainFile     = "/etc/nginx/nginx.conf"
 	mariadbTuneFile   = "/etc/mysql/mariadb.conf.d/zz-hostq-tuning.cnf"
 	mariadbUnitFile   = "/etc/systemd/system/mariadb.service.d/hostq-tuning.conf"
-	redisMainFile     = "/etc/redis/redis.conf"
-	redisTuneFile     = "/etc/redis/hostq-tuning.conf"
-	redisInclude      = "include /etc/redis/hostq-tuning.conf"
 	apacheTuneFile    = "/etc/apache2/conf-enabled/hostq-tuning.conf"
 	sysctlTuneFile    = "/etc/sysctl.d/60-hostq-tuning.conf"
 )
@@ -298,7 +295,7 @@ func parseMemInfo(text string) (total, available int64, ok bool) {
 }
 
 func hasRedis() bool {
-	return system.FileExists(onServer(redisMainFile)) && system.FileExists(onServer("/usr/bin/redis-server"))
+	return system.FileExists(onServer(store().Config)) && system.FileExists(onServer(store().Program))
 }
 func hasApache() bool { return system.FileExists(onServer("/usr/sbin/apache2")) }
 
@@ -307,7 +304,7 @@ func (a *App) currentPlan() (tuner.Plan, error) {
 	if mem < 200 {
 		return tuner.Plan{}, errors.New("the size of this server's memory could not be read")
 	}
-	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive(distro.Here.Unit("redis-server")) || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
+	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive(store().unit()) || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache()}
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])
@@ -509,8 +506,8 @@ func (a *App) redisPolicy() string {
 			}
 		}
 	}
-	if out, err := tuneRun("redis-cli", "INFO", "keyspace"); err == nil && strings.Contains(out, "keys=") {
-		if q, err := tuneRun("bash", "-c", `for db in $(redis-cli INFO keyspace | sed -n 's/^db\([0-9]*\):.*/\1/p'); do redis-cli -n "$db" --scan --pattern '*queues:*' | head -n 1; done`); err == nil && q != "" {
+	if out, err := tuneRun(store().CLI, "INFO", "keyspace"); err == nil && strings.Contains(out, "keys=") {
+		if q, err := tuneRun("bash", "-c", `for db in $(`+store().CLI+` INFO keyspace | sed -n 's/^db\([0-9]*\):.*/\1/p'); do `+store().CLI+` -n "$db" --scan --pattern '*queues:*' | head -n 1; done`); err == nil && q != "" {
 			return "volatile-lru"
 		}
 	}
@@ -518,6 +515,8 @@ func (a *App) redisPolicy() string {
 }
 
 func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
+	kv := store()
+	redisMainFile, redisTuneFile, redisInclude := kv.Config, kv.Tuning, kv.include()
 	main := readServer(redisMainFile)
 	plain := strings.TrimSuffix(strings.ReplaceAll(main, "\n# "+tuner.Mark+"\n"+redisInclude+"\n", "\n"), "\n") + "\n"
 	files := map[string]string{redisTuneFile: ""}
@@ -527,7 +526,7 @@ func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
 		}
 		return tunePart{Name: "Redis", Files: files, Apply: func() error {
 			for _, kv := range [][2]string{{"maxmemory", "0"}, {"maxmemory-policy", "noeviction"}} {
-				_, _ = tuneRun("redis-cli", "CONFIG", "SET", kv[0], kv[1])
+				_, _ = tuneRun(store().CLI, "CONFIG", "SET", kv[0], kv[1])
 			}
 			return nil
 		}}
@@ -535,10 +534,13 @@ func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
 	if m := redisOwnRe.FindStringSubmatch(main); m != nil && m[1] != "0" {
 		return tunePart{Name: "Redis"} // the operator has set a limit
 	}
+	if p.RedisMB <= 0 {
+		return tunePart{Name: "Redis"} // not in the plan, and 0 would mean no limit
+	}
 	policy, mb := a.redisPolicy(), p.RedisMB
 	if policy == "volatile-lru" {
 		// Queues cannot be thrown away, so a full Redis would refuse new work.
-		if out, err := tuneRun("redis-cli", "INFO", "memory"); err == nil {
+		if out, err := tuneRun(store().CLI, "INFO", "memory"); err == nil {
 			if used, _ := strconv.Atoi(parseRedisInfo(out)["used_memory"]); used>>20 >= mb {
 				mb = used>>20 + 32
 			}
@@ -551,11 +553,11 @@ func (a *App) redisPart(p tuner.Plan, undo bool) tunePart {
 	return tunePart{Name: "Redis", Files: files,
 		// Takes effect at once, so nothing in Redis is lost by a restart.
 		Apply: func() error {
-			if !unitActive(distro.Here.Unit("redis-server")) {
+			if !unitActive(store().unit()) {
 				return nil
 			}
 			for _, kv := range [][2]string{{"maxmemory-policy", policy}, {"maxmemory", strconv.Itoa(mb) + "mb"}} {
-				if out, err := tuneRun("redis-cli", "CONFIG", "SET", kv[0], kv[1]); err != nil || out != "OK" {
+				if out, err := tuneRun(store().CLI, "CONFIG", "SET", kv[0], kv[1]); err != nil || out != "OK" {
 					return fmt.Errorf("Redis did not take the new limit: %s", out)
 				}
 			}
@@ -758,7 +760,7 @@ func (a *App) untuneServer() TuneReport {
 	if system.FileExists(onServer(mariadbTuneFile)) || system.FileExists(onServer(mariadbUnitFile)) {
 		do(a.mariadbPart(tuner.Plan{}, true))
 	}
-	if system.FileExists(onServer(redisTuneFile)) {
+	if system.FileExists(onServer(store().Tuning)) {
 		do(a.redisPart(tuner.Plan{}, true))
 	}
 	if system.FileExists(onServer(apacheTuneFile)) {

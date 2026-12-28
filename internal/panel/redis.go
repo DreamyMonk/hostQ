@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -27,43 +26,45 @@ func (a *App) redisAction(w http.ResponseWriter, r *http.Request) {
 	output := ""
 	switch action {
 	case "flush":
-		if err := exec.Command("redis-cli", "FLUSHALL").Run(); err != nil {
+		if err := exec.Command(store().CLI, "FLUSHALL").Run(); err != nil {
 			output = "flush failed: " + err.Error()
 		} else {
-			output = "Redis cache flushed."
+			output = store().Name + " cache flushed."
 			a.audit("redis.flush", "success", "")
 		}
 	case "restart":
-		if err := exec.Command("systemctl", "restart", distro.Here.Unit("redis-server")).Run(); err != nil {
+		if err := exec.Command("systemctl", "restart", store().unit()).Run(); err != nil {
 			output = "restart failed: " + err.Error()
 		} else {
-			output = "Redis restarted."
+			output = store().Name + " restarted."
 			a.audit("redis.restart", "success", "")
 		}
 	case "start":
 		// Auto-install if the package isn't on the box yet, so the empty-state
 		// "Start Redis" button on the /redis page works on a stock install.
-		if !isAptInstalled("redis-server") {
-			out, err := aptInstall("redis-server")
+		if !isAptInstalled(store().Package) {
+			out, err := aptInstall(store().Package)
 			if err != nil {
 				output = "auto-install failed: " + system.Tail(string(out), 200)
 				a.audit("redis.install", "failure", "")
 				break
 			}
 			a.audit("redis.install", "success", "")
-			a.withConfigLock(func() { a.tuneNew("redis") })
 		}
-		if err := exec.Command("systemctl", "enable", "--now", distro.Here.Unit("redis-server")).Run(); err != nil {
+		if err := exec.Command("systemctl", "enable", "--now", store().unit()).Run(); err != nil {
 			output = "start failed: " + err.Error()
 		} else {
-			output = "Redis is installed and running."
+			// Also when it was installed for a website before, and has no limit yet. The
+			// plan counts it only while it runs.
+			a.withConfigLock(func() { a.tuneNew("redis") })
+			output = store().Name + " is installed and running."
 			a.audit("redis.start", "success", "")
 		}
 	case "stop":
-		if err := exec.Command("systemctl", "stop", distro.Here.Unit("redis-server")).Run(); err != nil {
+		if err := exec.Command("systemctl", "stop", store().unit()).Run(); err != nil {
 			output = "stop failed: " + err.Error()
 		} else {
-			output = "Redis stopped."
+			output = store().Name + " stopped."
 			a.audit("redis.stop", "success", "")
 		}
 	}
@@ -82,19 +83,22 @@ func (a *App) sitesWithRedis() (domains []string) {
 // redisStats shells out to redis-cli once for INFO and once for DBSIZE. Both
 // return immediately when redis is down so the page still renders.
 func (a *App) redisStats() RedisStats {
-	stats := RedisStats{Service: distro.Here.Unit("redis-server"), HitRate: "n/a", UptimeDays: "n/a", Installed: isAptInstalled("redis-server")}
-	if data, err := exec.Command("systemctl", "is-active", distro.Here.Unit("redis-server")).Output(); err == nil {
+	stats := RedisStats{Name: store().Name, Service: store().unit(), HitRate: "n/a", UptimeDays: "n/a", Installed: isAptInstalled(store().Package)}
+	if data, err := exec.Command("systemctl", "is-active", store().unit()).Output(); err == nil {
 		stats.Active = strings.TrimSpace(string(data)) == "active"
 	}
 	if !stats.Active {
 		return stats
 	}
-	out, err := exec.Command("redis-cli", "INFO").Output()
+	out, err := exec.Command(store().CLI, "INFO").Output()
 	if err != nil {
 		return stats
 	}
 	info := parseRedisInfo(string(out))
 	stats.Version = info["redis_version"]
+	if v := info["valkey_version"]; v != "" { // the other one is the Redis that it stands in for
+		stats.Version = v
+	}
 	stats.UptimeDays = info["uptime_in_days"]
 	stats.UsedMemory = info["used_memory_human"]
 	stats.PeakMemory = info["used_memory_peak_human"]
@@ -106,7 +110,7 @@ func (a *App) redisStats() RedisStats {
 	if hits+misses > 0 {
 		stats.HitRate = strconv.FormatFloat(100*hits/(hits+misses), 'f', 1, 64) + "%"
 	}
-	if dbs, err := exec.Command("redis-cli", "DBSIZE").Output(); err == nil {
+	if dbs, err := exec.Command(store().CLI, "DBSIZE").Output(); err == nil {
 		n, _ := strconv.Atoi(strings.TrimSpace(string(dbs)))
 		stats.TotalKeys = n
 	}
