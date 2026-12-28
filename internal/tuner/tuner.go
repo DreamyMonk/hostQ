@@ -35,6 +35,7 @@ type Input struct {
 	PHP           []PHPUse
 	Redis, Apache bool
 	OwnRedis      int // websites with their own Redis
+	OwnApache     int // websites with their own Apache
 	// PeakConnections is the most database connections seen at once.
 	PeakConnections int
 }
@@ -85,6 +86,9 @@ func tierFor(mem int) tuneTier {
 	return tuneTier{"8 GB or more", 300 + mem/10, mem * 28 / 100, 300, 256, Min(mem*6/100, 2048), 64, 512, 60, 80, 150}
 }
 
+// siteApacheMB is what the Apache of one website takes while few visitors come.
+const siteApacheMB = 12
+
 // Make is deliberately careful: a visitor who waits a moment is better than
 // a database that the system kills.
 func Make(in Input) Plan {
@@ -103,7 +107,7 @@ func Make(in Input) Plan {
 	// Few of them fill up at the same time.
 	p.OwnRedisMB = in.OwnRedis * SiteRedisMB(in.MemMB) / 2
 	if in.Apache {
-		p.ApacheMB, p.ApacheWorkers = t.apacheMB, t.apacheWorkers
+		p.ApacheMB, p.ApacheWorkers = t.apacheMB+in.OwnApache*siteApacheMB, t.apacheWorkers
 	}
 	uses := append([]PHPUse{}, in.PHP...)
 	if len(uses) == 0 {

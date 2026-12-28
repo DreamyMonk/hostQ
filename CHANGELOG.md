@@ -15,6 +15,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ### Changed
 
+- **Each website on Apache has an Apache of its own**, which works as the website's
+  own user. Before, all of them shared one Apache, and a `.htaccess` file could reach
+  the PHP of other websites. A website now needs its own user before it can switch to
+  Apache. Websites that switched without one under an older version stay in the shared
+  Apache until you separate them.
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
   and 26.04, and Debian 13. Plugins for Redis work with it as they are. A server that
   has Redis keeps it.

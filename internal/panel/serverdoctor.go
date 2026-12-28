@@ -109,6 +109,9 @@ func watchedUnits() []string {
 			units = append(units, d.Service)
 		}
 	}
+	for _, user := range siteApacheUsers() {
+		units = append(units, strings.TrimSuffix(siteApacheUnit(user), ".service"))
+	}
 	return units
 }
 
@@ -169,6 +172,10 @@ func unitName(service string) string {
 		if d.Service == service {
 			return strings.TrimSuffix(d.Name, " (hybrid backend)")
 		}
+	}
+	if user := strings.TrimPrefix(service, "hostq-apache-"); user != service {
+		data, _ := os.ReadFile(siteApacheConf(user))
+		return "Apache of " + system.FirstMatch(string(data), `hostQ managed - (\S+)`)
 	}
 	return map[string]string{distro.Here.Unit("cron"): "The scheduler", "fail2ban": "Fail2ban"}[service]
 }
@@ -608,6 +615,8 @@ func stoppedMeans(unit string) string {
 		return "WordPress shows \"Error establishing a database connection\"."
 	case strings.HasPrefix(unit, "php"):
 		return "Websites that use it show \"502 Bad Gateway\"."
+	case strings.HasPrefix(unit, "hostq-apache-"):
+		return "One website that uses Apache cannot be opened."
 	case unit == distro.Here.Unit("apache2"):
 		return "Websites that use Apache cannot be opened."
 	case unit == distro.Here.Unit("cron"):

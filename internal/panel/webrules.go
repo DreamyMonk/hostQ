@@ -197,6 +197,10 @@ func (a *App) setBackend(site Site, to string) error {
 		}
 		return err
 	}
+	m, _ := a.siteMetaOf(site.Domain)
+	if m.User == "" { // the shared Apache may open the PHP of every website
+		return errors.New("the website needs its own user first. Give it one on its page Web server")
+	}
 	if !apacheInstalled() {
 		return errors.New("install Apache on the Services page first")
 	}
@@ -205,10 +209,9 @@ func (a *App) setBackend(site Site, to string) error {
 	}
 	// Both halves must succeed before the site counts as switched. The page cache
 	// belongs to Nginx's own PHP, so it is off with Apache.
-	m, _ := a.siteMetaOf(site.Domain)
-	err := a.writeApacheSite(m)
+	err := a.setSiteBackend(site.Domain, "apache") // first: it decides who may reach the PHP
 	if err == nil {
-		if err = a.setSiteBackend(site.Domain, "apache"); err == nil {
+		if err = a.writeApacheSite(m); err == nil {
 			err = a.writeNginxSite(site.Domain, site.Root, false, site.PHPVersion)
 		}
 	}
@@ -221,8 +224,7 @@ func (a *App) setBackend(site Site, to string) error {
 	return nil
 }
 
-// customerBackend is the switch for customers that the administrator trusts with
-// it: .htaccess files can reach the PHP of other websites.
+// customerBackend is the switch for customers that the administrator allowed it.
 func (a *App) customerBackend(c Customer, site Site, to string) (string, error) {
 	name := map[string]string{"nginx": "Nginx", "apache": "Apache"}[to]
 	switch {

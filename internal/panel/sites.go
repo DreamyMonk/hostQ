@@ -785,7 +785,7 @@ func (a *App) listSites() []Site {
 		sites = append(sites, Site{
 			CacheMin: kept.cacheMinutes(),
 			Domain:   domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
-			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n"),
+			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n") || kept.User != "" && strings.Contains(text, "proxy_pass http://"+apacheBackendAddr+";"),
 			SSL:     strings.Contains(text, "ssl_certificate") && (a.certExists(domain) || ownCertificate(text) != nil),
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),
 			HeroHue: hue, HeroLetter: letter,
@@ -862,6 +862,7 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 	if err := a.saveSiteMeta(m); err != nil {
 		return fmt.Errorf("the website works, but its settings were not recorded: %w", err)
 	}
+	a.tidyApache(m)
 	if m.User != "" {
 		a.dropPools(m.Domain, m.PHPVersion)
 	}
@@ -1118,7 +1119,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
-`, accessLog, root, apacheBackendAddr)
+`, accessLog, root, apacheAddress(m))
 	}
 
 	cacheLabel := "off"

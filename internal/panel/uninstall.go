@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -140,7 +141,7 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 		"/opt/hostq", "/usr/local/bin/hostq-update", "/usr/local/bin/hostq", "/usr/local/bin/hostq-panel", "/usr/local/bin/hostq-panel.prev",
 	}
 	if all {
-		gone = append(gone, hostqCronFile, "/var/lib/hostq-cache", "/var/lib/hostq-redis", "/var/cache/hostq", serverBackups)
+		gone = append(gone, hostqCronFile, "/var/lib/hostq-cache", "/var/lib/hostq-redis", distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
 	}
 	var err error
 	for _, path := range gone {

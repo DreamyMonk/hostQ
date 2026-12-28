@@ -135,7 +135,7 @@ func TestLockCodeNeedsWordPressAndItsOwnUser(t *testing.T) {
 }
 
 func TestApacheUploadsCannotMakePrograms(t *testing.T) {
-	conf := renderApacheVhost("one.com", "www.one.com", "/var/www/one.com/htdocs", "/run/x.sock")
+	conf := renderApacheVhost(apacheBackendAddr, "one.com", "www.one.com", "/var/www/one.com/htdocs", "/run/x.sock")
 	s := guardApache(conf, "/var/www/one.com/htdocs")
 	if !strings.Contains(s, `<Directory "/var/www/one.com/htdocs/wp-content/uploads">`) || strings.Count(s, "<FilesMatch") != 1 {
 		t.Error(s)

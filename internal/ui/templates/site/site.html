@@ -132,7 +132,7 @@ when "Customer" is set; the tests check that. */}}
         </form>
       {{end}}
     </div>
-    <p class="muted" style="font-size:12px;margin-top:8px">Install Apache on the <a href="/services">Services</a> page first. It listens privately on <span class="mono">127.0.0.1:8080</span> and never touches ports 80/443.</p>
+    <p class="muted" style="font-size:12px;margin-top:8px">Install Apache on the <a href="/services">Services</a> page first. It answers only to Nginx on this server. The website needs its own user. It then gets an Apache of its own, which takes about 12 MB of memory.</p>
   </div>
   <div class="card">
     <h3>Custom Nginx config block</h3>

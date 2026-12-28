@@ -133,6 +133,10 @@ func (a *App) ensureApacheHybrid() error {
 	if !apacheInstalled() {
 		return fmt.Errorf("apache2 is not installed")
 	}
+	settings := func() string {
+		return readServer(distro.Here.ApacheDir+"/conf/httpd.conf") + readServer(apachePortsPath)
+	}
+	before, said := settings(), ""
 	if distro.Here.UsesDNF() {
 		if err := prepareRockyApache(distro.Here.ApacheDir); err != nil {
 			return err
@@ -149,9 +153,14 @@ func (a *App) ensureApacheHybrid() error {
 	}
 	if !distro.Here.UsesDNF() {
 		// Modules required for the proxy-to-php-fpm vhosts + .htaccess rewrites.
-		_ = exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers", "remoteip").Run()
+		mods, _ := exec.Command("a2enmod", "proxy", "proxy_fcgi", "setenvif", "rewrite", "headers", "remoteip").CombinedOutput()
 		// Apache's stock sites listen on *:80 and would fight Nginx.
-		_ = exec.Command("a2dissite", "000-default", "default-ssl").Run()
+		stock, _ := exec.Command("a2dissite", "000-default", "default-ssl").CombinedOutput()
+		said = string(mods) + string(stock)
+	}
+	// A restart takes the Apache of every website along.
+	if before == settings() && !strings.Contains(said, "Enabling module") && !strings.Contains(said, " disabled.") && unitActive(distro.Here.Unit("apache2")) {
+		return nil
 	}
 	if out, err := exec.Command("systemctl", "restart", distro.Here.Unit("apache2")).CombinedOutput(); err != nil {
 		return fmt.Errorf("apache restart failed: %s", system.Tail(string(out), 200))
@@ -177,21 +186,28 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 	if aliases := a.loadAliases(domain); len(aliases) > 0 {
 		serverAlias += " " + strings.Join(aliases, " ")
 	}
-	conf := renderApacheVhost(domain, serverAlias, root, phpSocket(phpVersion, m.User))
+	vhost := func(addr string) string {
+		conf := renderApacheVhost(addr, domain, serverAlias, root, phpSocket(phpVersion, m.User))
+		if m.User != "" {
+			conf = strings.Replace(conf, "+FollowSymLinks", "+SymLinksIfOwnerMatch", 1)
+		}
+		if wp, ok := a.siteWP(Site{Domain: domain, Root: root}); ok && !a.loadWebRules(domain).UploadPHP {
+			conf = guardApache(conf, wp)
+		}
+		return conf
+	}
 	if m.User != "" {
-		// Apache can read every website, so links must lead to files of this one.
-		conf = strings.Replace(conf, "+FollowSymLinks", "+SymLinksIfOwnerMatch", 1)
+		if err := a.ensurePool(m); err != nil {
+			return err
+		}
+		return a.startSiteApache(m, vhost)
 	}
+	conf := vhost(apacheBackendAddr)
 
-	if wp, ok := a.siteWP(Site{Domain: domain, Root: root}); ok && !a.loadWebRules(domain).UploadPHP {
-		conf = guardApache(conf, wp)
-	}
-
-	dir := distro.Here.ApacheDir + "/sites-available"
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sharedApacheFile(domain)), 0755); err != nil {
 		return err
 	}
-	if err := system.WriteFileAtomic(filepath.Join(dir, domain+".conf"), []byte(conf), 0644); err != nil {
+	if err := system.WriteFileAtomic(sharedApacheFile(domain), []byte(conf), 0644); err != nil {
 		return err
 	}
 	_ = switchApacheSite(domain, true)
@@ -206,7 +222,7 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 // has to pass two facts on to PHP: that the visitor used HTTPS (without it
 // WordPress redirects forever) and the visitor's real address (X-Real-IP is
 // always set by Nginx, so a visitor cannot forge it).
-func renderApacheVhost(domain, serverAlias, root, socket string) string {
+func renderApacheVhost(addr, domain, serverAlias, root, socket string) string {
 	return fmt.Sprintf(`# hostQ managed - %s (Apache backend behind Nginx)
 <VirtualHost %s>
     ServerName %s
@@ -246,7 +262,7 @@ func renderApacheVhost(domain, serverAlias, root, socket string) string {
     ErrorLog ${APACHE_LOG_DIR}/%s.error.log
     CustomLog ${APACHE_LOG_DIR}/%s.access.log combined
 </VirtualHost>
-`, domain, apacheBackendAddr, domain, serverAlias, root, root, socket, domain, domain)
+`, domain, addr, domain, serverAlias, root, root, socket, domain, domain)
 }
 
 // removeApacheSite disables and deletes a domain's Apache vhost. Called when a
@@ -255,8 +271,17 @@ func (a *App) removeApacheSite(domain string) {
 	if !domainRe.MatchString(domain) {
 		return
 	}
+	dropSiteApache(domain)
+	dropSharedApache(domain)
+}
+
+func sharedApacheFile(domain string) string {
+	return onServer(distro.Here.ApacheDir + "/sites-available/" + domain + ".conf")
+}
+
+func dropSharedApache(domain string) {
 	_ = switchApacheSite(domain, false)
-	_ = os.Remove(filepath.Join(distro.Here.ApacheDir, "sites-available", domain+".conf"))
+	_ = os.Remove(sharedApacheFile(domain))
 	if apacheInstalled() {
 		_ = exec.Command("systemctl", "reload", distro.Here.Unit("apache2")).Run()
 	}

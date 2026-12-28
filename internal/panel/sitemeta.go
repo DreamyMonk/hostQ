@@ -270,6 +270,9 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 	for domain, conf := range confs {
 		a.saveGoodConf(domain, conf)
 	}
+	for _, m := range metas {
+		a.tidyApache(m)
+	}
 	a.cache.invalidate("sites")
 	return nil
 }

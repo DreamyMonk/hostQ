@@ -113,6 +113,9 @@ func (a *App) poolFor(m SiteMeta) string {
 	if run := m.phpUser(); run != m.User {
 		conf = strings.Replace(conf, "\nuser = "+m.User+"\ngroup = "+m.User+"\n", "\nuser = "+run+"\ngroup = "+run+"\n", 1)
 	}
+	if a.siteBackend(m.Domain) == "apache" { // see socketFor
+		conf = strings.Replace(conf, "\nlisten.owner = "+distro.Here.WebUser+"\n", "\nlisten.owner = "+m.phpUser()+"\n", 1)
+	}
 	if m.NoPrograms {
 		conf += noProgramsLine
 	}
@@ -134,6 +137,7 @@ func (a *App) ensurePool(m SiteMeta) error {
 		}
 		siteuser.Relock(siteFolder(a.cfg.WebRoot, m.Domain))
 	}
+	defer a.socketFor(m)
 	sock := phpSocket(m.PHPVersion, m.User)
 	path, want := poolPath(m.PHPVersion, m.Domain), a.poolFor(m)
 	old, err := os.ReadFile(path)
@@ -199,6 +203,9 @@ func (a *App) separateSite(site Site, on bool) error {
 	}
 	if !on && len(a.fileUsers(site.Domain)) > 0 {
 		return errors.New("delete the SFTP logins of this website first")
+	}
+	if !on && site.Backend == "apache" {
+		return errors.New("switch the website to Nginx first: Apache works only for websites with their own user")
 	}
 	if !on && hasSiteRedis(site.Domain) {
 		return errors.New("turn off Redis on the page Caching of this website first")
@@ -268,6 +275,7 @@ func (a *App) separateSite(site Site, on bool) error {
 // any more: the next user could get the same number.
 func (a *App) removeSiteUser(domain string) {
 	name := siteuser.Name(domain)
+	dropSiteApache(domain)
 	dropSiteRedis(domain)
 	defer siteuser.Drop(siteuser.ReaderName(domain)) // after the pool that uses it
 	if _, ok := siteuser.LookupRunner(name); !ok {

@@ -19,7 +19,7 @@ type System struct {
 	PMAProgram, PMAConfig, PMAData string // the folders of phpMyAdmin
 	DBSettings                     string // the folder with the small files for MariaDB
 
-	ApacheDir, ApacheLogs, ApacheProgram string
+	ApacheDir, ApacheLogs, ApacheProgram, ApacheModules string
 }
 
 // Debian is Debian and Ubuntu.
@@ -39,6 +39,7 @@ var Debian = System{
 	ApacheDir:     "/etc/apache2",
 	ApacheLogs:    "/var/log/apache2",
 	ApacheProgram: "/usr/sbin/apache2",
+	ApacheModules: "/usr/lib/apache2/modules",
 }
 
 // RHEL is Rocky Linux and AlmaLinux 10, with the PHP packages of Remi.
@@ -58,6 +59,7 @@ var RHEL = System{
 	ApacheDir:     "/etc/httpd",
 	ApacheLogs:    "/var/log/httpd",
 	ApacheProgram: "/usr/sbin/httpd",
+	ApacheModules: "/etc/httpd/modules",
 }
 
 // Here is the system that hostQ runs on.

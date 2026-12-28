@@ -130,13 +130,25 @@ first, and how to build hostQ from its source.
 ## Apache with Nginx
 
 Nginx always stays in front and handles ports 80 and 443, HTTPS and the panel.
-Apache is optional. It runs privately on `127.0.0.1:8080` and serves only the
-sites you switch to it.
+Apache is optional. It answers only to Nginx, and serves only the sites you switch
+to it.
 
 ```text
 Visitor ──> Nginx :80/:443 ──┬──> PHP-FPM                              (default)
-                             └──> Apache 127.0.0.1:8080 ──> PHP-FPM    (.htaccess sites)
+                             └──> Apache of this site ──> PHP-FPM      (.htaccess sites)
 ```
+
+A site needs its own Linux user before it can switch to Apache. It then gets its own
+Apache, which works as that user, so a `.htaccess` file there cannot reach the PHP or
+the files of other sites. Each of them takes about 12 MB of memory.
+
+Older versions of hostQ let sites without their own user switch too. They stay in one
+shared Apache on `127.0.0.1:8080`, which can reach the PHP of every site. Give them
+their own user with **Separate websites** on the page Websites, and they move to an
+Apache of their own.
+
+Such an Apache can read every file of its site, also one that Nginx may not open
+(mode `0600`). Keep private files outside the public folder.
 
 | Use Nginx only | Use Nginx + Apache |
 |---|---|
@@ -163,10 +175,11 @@ puts the site back on Nginx and shows the reason.
 **3. Check it.**
 
 ```bash
-sudo ss -ltnp | grep -E ':80 |:443 |:8080 '
+sudo ss -ltnp | grep -E ':80 |:443 |:8080 |:488 '
 ```
 
-Nginx should be on 80 and 443, and Apache on `127.0.0.1:8080` only.
+Nginx should be on 80 and 443. Apache should only be on addresses that start with
+`127.`: the shared one on port 8080, those of single sites on port 488.
 
 To go back, use **Switch to Nginx (php-fpm)** in the same place.
 
@@ -380,8 +393,8 @@ to enable it".
   that stay inside the website, such as `rewrite`, `location` and `try_files`. Nginx
   then tests the result. If it fails, the old rules stay.
 - **Switch to Apache.** Customers may do this only if you tick **May switch
-  websites to Apache** and Apache is installed. Tick it only for people you trust:
-  with `.htaccess`, a website can reach the PHP of other websites.
+  websites to Apache** and Apache is installed. Each website then runs its own
+  Apache, as its own user.
 
 You can set limits for each customer:
 
