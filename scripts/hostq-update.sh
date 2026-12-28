@@ -250,7 +250,12 @@ main() {
   SWAPPED=false
 
   step 5 "Finishing" "$TAG is running, but its files could not be copied to $PANEL_DIR. Run the update again."
-  rsync -a --delete --exclude .env.local "$WORK/src"/ "$PANEL_DIR"/
+  if [[ -x /usr/bin/dnf && ! -e /etc/debian_version ]]; then # SELinux does not let rsync write here
+    find "$PANEL_DIR" -mindepth 1 -maxdepth 1 ! -name .env.local -exec rm -rf {} +
+    tar -c -C "$WORK/src" --exclude=./.env.local . | tar -x --no-same-owner -C "$PANEL_DIR"
+  else
+    rsync -a --delete --exclude .env.local "$WORK/src"/ "$PANEL_DIR"/
+  fi
   install -m 0750 "$PANEL_DIR/scripts/hostq-update.sh" /usr/local/bin/hostq-update
   ln -sf "$BIN" /usr/local/bin/hostq
   systemctl reload nginx || true

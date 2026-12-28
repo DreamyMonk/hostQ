@@ -4,6 +4,7 @@
 #
 #   hostq-rhel.sh check   can hostQ run here? Changes nothing
 #   hostq-rhel.sh base    repositories and tools
+#   hostq-rhel.sh selinux rules for the folders of hostQ; part of base
 #   hostq-rhel.sh nginx   Nginx, with the folders that hostQ uses
 #   hostq-rhel.sh php     PHP 8.2 to 8.5 from Remi's repository
 #   hostq-rhel.sh tools   Certbot, rclone and phpMyAdmin
@@ -21,11 +22,33 @@ cmd_check() {
   local version
   version="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
   [[ "$version" == 10 ]] || fail "hostQ needs version 10 of this system, and this is ${version:-unknown}"
-  # Websites would get "permission denied" everywhere: their folders need labels
-  # that hostQ does not set yet.
-  if [[ "$(getenforce 2>/dev/null || echo Disabled)" == Enforcing ]]; then
-    fail "SELinux is on, and hostQ does not work with it yet. Nothing was changed."
-  fi
+  # ufw needs parts of the kernel that are not installed here. It then closes every
+  # port, SSH included.
+  [[ "${HOSTQ_RHEL_TEST:-false}" == true ]] || fail "hostQ for this system is still being built and could lock you out of the server. Nothing was changed."
+}
+
+selinux_on() { [[ "$(getenforce 2>/dev/null || echo Disabled)" != Disabled ]]; }
+
+# SELinux allows Nginx and PHP only what it knows. This adds the folders of hostQ, and
+# what websites need: connections (updates, payments, the database) and mail. It stays
+# on, and everything else stays forbidden.
+cmd_selinux() {
+  if ! selinux_on; then say "SELinux is off, so it needs no rules"; return 0; fi
+  get policycoreutils-python-utils
+  semanage import <<'RULES'
+fcontext -a -f a -t httpd_sys_rw_content_t '/var/www(/.*)?'
+fcontext -a -f a -t httpd_sys_rw_content_t '/var/lib/hostq-cache(/.*)?'
+fcontext -a -f a -t httpd_sys_rw_content_t '/var/lib/hostq-pma(/.*)?'
+fcontext -a -f a -t httpd_var_run_t '/var/lib/php/sessions(/.*)?'
+fcontext -a -f a -t httpd_var_run_t '/run/php(/.*)?'
+fcontext -a -f a -t redis_var_run_t '/var/lib/hostq-redis(/.*)?'
+boolean -m --on httpd_can_network_connect
+boolean -m --on httpd_can_sendmail
+boolean -m --on httpd_setrlimit
+RULES
+  mkdir -p /var/www
+  restorecon -R /var/www
+  say "SELinux knows the folders of hostQ and stays on"
 }
 
 cmd_base() {
@@ -35,6 +58,7 @@ cmd_base() {
   get ca-certificates curl gnupg2 unzip rsync git tar openssl cronie logrotate acl procps-ng iproute \
     openssh-clients policycoreutils ufw
   systemctl enable --now crond >/dev/null 2>&1 || true
+  cmd_selinux
 }
 
 # Nginx reads the websites from sites-enabled, as on Debian. Its own default website
@@ -146,6 +170,6 @@ cmd_tools() {
 }
 
 case "${1:-}" in
-  check|base|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
-  *) echo "usage: hostq-rhel.sh check|base|nginx|php|tools" >&2; exit 2 ;;
+  check|base|selinux|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
+  *) echo "usage: hostq-rhel.sh check|base|selinux|nginx|php|tools" >&2; exit 2 ;;
 esac

@@ -374,6 +374,7 @@ func (f needFolder) put() error {
 	if _, err := tuneRun("chown", f.owner, onServer(f.path)); err != nil {
 		return err
 	}
+	distro.Relabel(onServer(f.path))
 	if _, err := tuneRun("chmod", fmt.Sprintf("%o", f.mode), onServer(f.path)); err != nil {
 		return err
 	}

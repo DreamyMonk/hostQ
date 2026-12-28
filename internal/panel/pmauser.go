@@ -146,6 +146,7 @@ func (a *App) ensurePMAPool() error {
 			return err
 		}
 	}
+	distro.Relabel(pmaHome, pmaHome+"/tmp", pmaHome+"/sessions")
 	if err := os.MkdirAll(pmaConfDDir, 0755); err != nil {
 		return err
 	}

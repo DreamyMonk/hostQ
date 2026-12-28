@@ -305,7 +305,12 @@ chmod 700 /etc/hostq
 if [[ -f "./go.mod" ]]; then
   SOURCE_DIR="$(pwd)"
   if [[ "$SOURCE_DIR" != "$PANEL_DIR" ]]; then
-    rsync -a --delete --exclude .env.local ./ "$PANEL_DIR/"
+    if [[ "$RHEL" == true ]]; then # SELinux does not let rsync write here when a service starts it
+      find "$PANEL_DIR" -mindepth 1 -maxdepth 1 ! -name .env.local -exec rm -rf {} +
+      tar -c --exclude=./.env.local . | tar -x --no-same-owner -C "$PANEL_DIR"
+    else
+      rsync -a --delete --exclude .env.local ./ "$PANEL_DIR/"
+    fi
     log "Copied hostQ files to $PANEL_DIR"
   else
     log "Using hostQ files already in $PANEL_DIR"
@@ -456,7 +461,12 @@ if [[ "$RHEL" == true ]]; then
   fi
   systemctl enable ufw >/dev/null 2>&1 || true
 fi
-ufw --force enable >/dev/null 2>&1 || true
+# When the rules cannot be loaded, "block everything" can stay without the rules that
+# open SSH, and nobody gets in any more. Then no firewall is better than this one.
+if ! ufw --force enable >/dev/null 2>&1; then
+  ufw disable >/dev/null 2>&1 || true
+  for tool in iptables ip6tables; do "$tool" -P INPUT ACCEPT >/dev/null 2>&1 || true; done
+fi
 if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then
   log "Firewall on: SSH, the websites$([[ "$PANEL_IS_PUBLIC" != true ]] || echo " and the panel") stay open"
 else

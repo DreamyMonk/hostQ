@@ -129,6 +129,7 @@ func folderForSite(base, name string, m SiteMeta) error {
 	if err := os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
 		return err
 	}
+	distro.Relabel(base, dir)
 	owner, also := distro.Here.WebUser, ""
 	if m.User != "" {
 		if owner = m.phpUser(); m.Locked {
