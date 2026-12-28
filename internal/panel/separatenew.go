@@ -25,7 +25,7 @@ func (a *App) separateNew(domain string) (warning string) {
 	if !ok {
 		return ""
 	}
-	if err := a.separateSite(site, true); err != nil {
+	if err := a.separateSite(site); err != nil {
 		log.Printf("%s has no user of its own: %v", domain, err)
 		return " It shares its Linux user with other websites, because: " + err.Error() + "."
 	}
@@ -59,7 +59,7 @@ func (a *App) separateAll(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			if err := a.separateSite(site, true); err != nil {
+			if err := a.separateSite(site); err != nil {
 				failed = append(failed, site.Domain+": "+err.Error())
 				return
 			}

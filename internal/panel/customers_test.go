@@ -208,7 +208,6 @@ func TestCustomerLoginAndAdminPage(t *testing.T) {
 		"admin name":   {"action": {"create"}, "username": {"boss"}, "site": {"mine.com"}},
 		"taken name":   {"action": {"create"}, "username": {"anna"}, "site": {"mine.com"}},
 		"bad name":     {"action": {"create"}, "username": {"a:9999999999:x"}, "site": {"mine.com"}},
-		"no website":   {"action": {"create"}, "username": {"bob"}},
 		"unknown site": {"action": {"create"}, "username": {"bob"}, "site": {"nothere.com"}},
 	} {
 		if w := post(form); w.Header().Get(resultHeader) != "failed" {

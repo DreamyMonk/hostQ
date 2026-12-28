@@ -122,6 +122,13 @@ func (a *App) poolFor(m SiteMeta) string {
 	return conf
 }
 
+var listenOwnerRe = regexp.MustCompile(`(?m)^listen\.owner = .*$`)
+
+// sameButOwner reports whether two pools differ at most in who owns the socket.
+func sameButOwner(a, b string) bool {
+	return listenOwnerRe.ReplaceAllString(a, "") == listenOwnerRe.ReplaceAllString(b, "")
+}
+
 // ensurePool makes sure that a separated website's user and PHP pool exist
 // before Nginx is sent there.
 func (a *App) ensurePool(m SiteMeta) error {
@@ -143,6 +150,11 @@ func (a *App) ensurePool(m SiteMeta) error {
 	old, err := os.ReadFile(path)
 	if err == nil && string(old) == want && system.PathTaken(sock) {
 		return nil
+	}
+	if err == nil && sameButOwner(string(old), want) && system.PathTaken(sock) {
+		// PHP reads this line only when it makes the socket, and socketFor changes the one
+		// that is there. A reload would cut off the pages that PHP is making.
+		return system.WriteFileAtomic(path, []byte(want), confMode)
 	}
 	if !system.FileExists(filepath.Dir(path)) {
 		return fmt.Errorf("PHP %s is not installed", m.PHPVersion)
@@ -188,37 +200,23 @@ func (a *App) dropPools(domain, except string) {
 	}
 }
 
-// separateSite gives a website its own user (on) or makes it use www-data again.
-// The caller holds the configuration lock.
-func (a *App) separateSite(site Site, on bool) error {
+// separateSite gives a website its own user. There is no way back: a website that shares
+// its user can be read by the others. The caller holds the configuration lock.
+func (a *App) separateSite(site Site) error {
 	m, ok := a.siteMetaOf(site.Domain)
 	if !ok {
 		return errors.New("the website was not found")
 	}
-	if on == (m.User != "") {
+	if m.User != "" {
 		return nil
 	}
-	if !on && m.Locked {
-		return errors.New("unlock the code of this website first")
-	}
-	if !on && len(a.fileUsers(site.Domain)) > 0 {
-		return errors.New("delete the SFTP logins of this website first")
-	}
-	if !on && site.Backend == "apache" {
-		return errors.New("switch the website to Nginx first: Apache works only for websites with their own user")
-	}
-	if !on && hasSiteRedis(site.Domain) {
-		return errors.New("turn off Redis on the page Caching of this website first")
-	}
 	top := filepath.Join(a.cfg.WebRoot, site.Domain)
-	if on {
-		if !strings.HasPrefix(site.Root, top+string(os.PathSeparator)) {
-			return fmt.Errorf("the website's files must be in %s first", top)
-		}
-		for _, other := range a.listSites() {
-			if other.Domain != site.Domain && (other.Root == top || strings.HasPrefix(other.Root, top+string(os.PathSeparator))) {
-				return fmt.Errorf("%s uses files in the same folder", other.Domain)
-			}
+	if !strings.HasPrefix(site.Root, top+string(os.PathSeparator)) {
+		return fmt.Errorf("the website's files must be in %s first", top)
+	}
+	for _, other := range a.listSites() {
+		if other.Domain != site.Domain && (other.Root == top || strings.HasPrefix(other.Root, top+string(os.PathSeparator))) {
+			return fmt.Errorf("%s uses files in the same folder", other.Domain)
 		}
 	}
 	real, err := filepath.EvalSymlinks(top)
@@ -229,12 +227,10 @@ func (a *App) separateSite(site Site, on bool) error {
 		return errors.New("the website folder is outside the web root")
 	}
 	old := m
-	if m.User, m.NoPrograms = "", false; on {
-		m.User = siteuser.Name(site.Domain)
-		if err := a.ensurePool(m); err != nil {
-			a.dropPools(site.Domain, "")
-			return err
-		}
+	m.User = siteuser.Name(site.Domain)
+	if err := a.ensurePool(m); err != nil {
+		a.dropPools(site.Domain, "")
+		return err
 	}
 	give := func(name string) error {
 		run, ok := siteuser.LookupRunner(name)
@@ -247,27 +243,21 @@ func (a *App) separateSite(site Site, on bool) error {
 		}
 		return err
 	}
-	names := map[bool]string{true: siteuser.Name(site.Domain), false: distro.Here.WebUser}
-	if err = give(names[on]); err == nil {
+	if err = give(m.User); err == nil {
 		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
-			a.moveCronJobs(site.Domain, names[!on], names[on])
+			a.moveCronJobs(site.Domain, distro.Here.WebUser, m.User)
 			a.closeSecrets(site.Domain)
-			if !on {
-				a.removeSiteUser(site.Domain)
-			}
 			return nil
 		}
 	}
 	// Put everything back as it was.
-	if e := give(names[!on]); e != nil {
+	if e := give(distro.Here.WebUser); e != nil {
 		return fmt.Errorf("%v. The files could not be given back either: %w", err, e)
 	}
 	if e := a.applySite(old, a.hasCert(site.Domain), false); e != nil {
 		return fmt.Errorf("%v. The old settings did not come back either: %w", err, e)
 	}
-	if on {
-		a.removeSiteUser(site.Domain)
-	}
+	a.removeSiteUser(site.Domain)
 	return err
 }
 

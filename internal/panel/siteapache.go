@@ -22,9 +22,9 @@ import (
 // Apache of its own that works as that user: Linux keeps it away from the others.
 //
 // The first process is root, as usual: it opens the port and the logs, and answers no
-// visitor. Only websites with their own user may use Apache. Some that an older
-// hostQ switched without one are still in the shared Apache (apache.go), until they
-// get their own user.
+// visitor. Only websites with their own user may use Apache. Those that an older hostQ
+// switched are in the shared Apache (apache.go) until their settings are written again,
+// and those without their own user until they get one.
 
 func siteApacheUnit(user string) string { return "hostq-apache-" + user + ".service" }
 func siteApacheFile(user string) string {
@@ -244,6 +244,10 @@ func dropSiteApache(domain string) {
 		_ = exec.Command("systemctl", "daemon-reload").Run()
 	}
 	_ = os.Remove(siteApacheConf(user))
+	sockets, _ := filepath.Glob(phpSocket("*", user))
+	for _, s := range sockets {
+		giveSocket(s, distro.Here.WebUser)
+	}
 }
 
 // tidyApache removes the Apache that Nginx does not ask any more, after a website got
@@ -262,15 +266,19 @@ func (a *App) tidyApache(m SiteMeta) {
 // socketFor lets the website's own Apache reach its PHP. Nginx may in any case, by the
 // group. PHP gives new sockets this owner, but keeps an old one as it is.
 func (a *App) socketFor(m SiteMeta) {
-	owner := distro.Here.WebUser
 	if a.siteBackend(m.Domain) == "apache" {
-		owner = m.phpUser()
+		giveSocket(phpSocket(m.PHPVersion, m.User), m.phpUser())
+	} else if !system.FileExists(siteApacheConf(m.User)) { // it still answers until Nginx took over
+		giveSocket(phpSocket(m.PHPVersion, m.User), distro.Here.WebUser)
 	}
+}
+
+func giveSocket(path, owner string) {
 	run, ok := siteuser.LookupRunner(owner)
 	if !ok {
 		return
 	}
-	if err := os.Lchown(phpSocket(m.PHPVersion, m.User), run.UID, -1); err != nil && !os.IsNotExist(err) {
-		log.Printf("the PHP socket of %s: %v", m.Domain, err)
+	if err := os.Lchown(path, run.UID, -1); err != nil && !os.IsNotExist(err) {
+		log.Printf("the PHP socket %s: %v", path, err)
 	}
 }

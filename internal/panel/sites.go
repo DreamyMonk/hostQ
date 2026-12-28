@@ -66,43 +66,12 @@ func (a *App) sites(w http.ResponseWriter, r *http.Request) {
 		a.separateAll(w, r)
 		return
 	}
-	if r.Method == http.MethodPost {
-		domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
-		if !domainRe.MatchString(domain) {
-			a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.listSites(), "Error": "Invalid domain"})
-			return
-		}
-		defer a.lockConfig()()
-		if err := a.checkNewSite(domain); err != nil {
-			w.Header().Set(resultHeader, "failed")
-			http.Redirect(w, r, "/sites?output="+queryEscape("Failed: "+err.Error()), http.StatusSeeOther)
-			return
-		}
-		root := filepath.Join(a.cfg.WebRoot, domain, "htdocs")
-		err := a.makeSiteFolder(root)
-		if err == nil {
-			if e := siteuser.AsFileOwner(root, func() { err = writeBlankSite(root, domain) }); e != nil {
-				err = e
-			}
-		}
-		if err != nil {
-			log.Printf("starter page for %s: %v", domain, err)
-		}
-		if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
-			a.audit("site.create", "failure", domain)
-			http.Redirect(w, r, "/sites?output="+queryEscape("Failed: Nginx did not accept the new site: "+err.Error()), http.StatusSeeOther)
-			return
-		}
-		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/sites?output="+queryEscape(domain+" is ready."+a.separateNew(domain)), http.StatusSeeOther)
-		return
-	}
 	sites := a.listSites()
 	shared := 0
 	if len(sites) > 1 { // one website alone has nobody to hide from
 		shared = len(a.sharedSites())
 	}
-	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": sites, "OldConfigs": oldConfigs(sites), "Shared": shared})
+	a.render(w, "sites", map[string]any{"Title": "Websites & Domains", "Sites": a.withManagers(sites), "OldConfigs": oldConfigs(sites), "Shared": shared})
 }
 
 // refreshSites rewrites every website's Nginx configuration with the current
@@ -145,19 +114,28 @@ var docrootRe = regexp.MustCompile(`^[a-zA-Z0-9._][a-zA-Z0-9._-]*(/[a-zA-Z0-9._-
 // siteAdd renders the mode-picker page (Blank vs Install WordPress) and
 // handles the create + optional WP install in one shot.
 func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
+	show := func(data map[string]any) {
+		data["Title"], data["Customers"], data["Manager"] = "Add website", a.customerNames(), r.FormValue("manager")
+		a.render(w, "siteadd", data)
+	}
 	if r.Method != http.MethodPost {
-		a.render(w, "siteadd", map[string]any{"Title": "Add website"})
+		show(map[string]any{})
 		return
 	}
 	domain := strings.ToLower(strings.TrimSpace(r.FormValue("domain")))
 	domain = strings.TrimPrefix(domain, "www.")
 	if !domainRe.MatchString(domain) {
-		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Invalid domain", "Domain": r.FormValue("domain")})
+		show(map[string]any{"Error": "Invalid domain", "Domain": r.FormValue("domain")})
 		return
 	}
 	docroot, ok := cleanDocroot(r.FormValue("docroot"))
 	if !ok {
-		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Invalid document root", "Domain": domain})
+		show(map[string]any{"Error": "Invalid document root", "Domain": domain})
+		return
+	}
+	manager, err := a.pickedManager(r.FormValue("manager"))
+	if err != nil {
+		show(map[string]any{"Error": err.Error(), "Domain": domain})
 		return
 	}
 	mode := r.FormValue("mode")
@@ -177,13 +155,13 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	if err := a.checkNewSite(domain); err != nil {
-		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": err.Error(), "Domain": domain})
+		show(map[string]any{"Error": err.Error(), "Domain": domain})
 		return
 	}
 	root := filepath.Join(a.cfg.WebRoot, domain, docroot)
 	if err := a.makeSiteFolder(root); err != nil {
 		a.audit("site.create", "failure", domain)
-		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "The website folder could not be made: " + err.Error(), "Domain": domain})
+		show(map[string]any{"Error": "The website folder could not be made: " + err.Error(), "Domain": domain})
 		return
 	}
 
@@ -197,11 +175,11 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 			PHPVersion: a.newSitePHP(),
 		})
 		if err != nil {
-			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Laravel install failed", "Domain": domain, "Output": out})
+			show(map[string]any{"Error": "Laravel install failed", "Domain": domain, "Output": out})
 			return
 		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape("Site created and Laravel installed."), http.StatusSeeOther)
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape("Site created and Laravel installed."+a.giveToManager(domain, manager)), http.StatusSeeOther)
 		return
 	}
 
@@ -216,11 +194,11 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		msg := domain + " is ready. Point its DNS to this server, then install SSL."
 		if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
 			a.audit("site.create", "failure", domain)
-			a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
+			show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 			return
 		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg+a.separateNew(domain)), http.StatusSeeOther)
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg+a.separateNew(domain)+a.giveToManager(domain, manager)), http.StatusSeeOther)
 		return
 	}
 
@@ -229,11 +207,11 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	// page if anything fails.
 	if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
 		a.audit("site.create", "failure", domain)
-		a.render(w, "siteadd", map[string]any{"Title": "Add website", "Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
+		show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 		return
 	}
 	a.audit("site.create", "success", domain)
-	a.separateNew(domain) // before WordPress, which then belongs to that user
+	note := a.separateNew(domain) + a.giveToManager(domain, manager) // before WordPress, which then belongs to that user
 	wpTitle := strings.TrimSpace(r.FormValue("wp_title"))
 	if wpTitle == "" {
 		wpTitle = domain
@@ -251,7 +229,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/wordpress?output="+queryEscape(out), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape("Site created and WordPress installed."), http.StatusSeeOther)
+	http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape("Site created and WordPress installed."+note), http.StatusSeeOther)
 }
 
 func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
@@ -278,7 +256,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	}
 	data := map[string]any{
 		"Title":  site.Domain,
-		"Site":   site,
+		"Site":   a.withManagers([]Site{site})[0],
 		"Tab":    tab,
 		"Output": r.URL.Query().Get("output"),
 		"Use":    a.siteUse(site.Domain),
@@ -413,15 +391,10 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/site?domain="+domain+"&tab="+tab+"&output="+queryEscape(ok), http.StatusSeeOther)
 	}
 	switch action {
-	case "separate", "join":
-		on := action == "separate"
-		msg := domain + " now runs as its own user. Other websites cannot read its files."
-		if !on {
-			msg = domain + " runs as www-data again, like the other websites."
-		}
-		err := a.separateSite(site, on)
+	case "separate":
+		err := a.separateSite(site)
 		a.retunePHP()
-		done("nginx", msg, err)
+		done("nginx", domain+" now runs as its own user. Other websites cannot read its files.", err)
 		return
 	case "enable":
 		msg := domain + " is online."
@@ -850,6 +823,9 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 		// Keep the Apache vhost in sync on every render (alias/PHP/root change).
 		if err := a.writeApacheSite(m); err != nil {
 			log.Printf("%s: apache vhost: %v", m.Domain, err)
+			if m.User != "" { // Nginx would ask an Apache that does not know the website
+				return fmt.Errorf("Apache did not accept the website: %w", err)
+			}
 		}
 	}
 	err := a.applyNginxConf(m.Domain, []byte(a.renderSite(m, ssl, a.sslOverIPv6(m.Domain))), relink)

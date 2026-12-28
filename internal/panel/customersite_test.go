@@ -65,7 +65,7 @@ func TestCustomerSiteToolsStayInside(t *testing.T) {
 		}
 	}
 	try("website of others", "other.com")
-	for path, actions := range map[string][]string{"/site-doctor": {"clean", "start-db", "start-web", "x"}, "/backups": {"delete", "policy"}, "/site-nginx": {"save"}, "/site-action": {"separate", "join", "disable", "delete"}} {
+	for path, actions := range map[string][]string{"/site-doctor": {"clean", "start-db", "start-web", "x"}, "/backups": {"delete", "policy"}, "/site-nginx": {"save"}, "/site-action": {"separate", "disable", "delete"}} {
 		for _, action := range actions {
 			if code, _ := customerDo(a, c, path, url.Values{"domain": {"mine.com"}, "action": {action}}); code != http.StatusForbidden {
 				t.Errorf("%s %s answers %d", path, action, code)

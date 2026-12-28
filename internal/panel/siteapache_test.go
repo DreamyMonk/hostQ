@@ -125,6 +125,19 @@ func TestOnlyItsOwnApacheReachesThePHP(t *testing.T) {
 	if got := line(m); got != m.User {
 		t.Errorf("with Apache: %q", got)
 	}
+	withApache := a.poolFor(m)
+	if err := a.setSiteBackend("one.com", "nginx"); err != nil {
+		t.Fatal(err)
+	}
+	if !sameButOwner(withApache, a.poolFor(m)) {
+		t.Error("the switch to Apache reloads PHP, which cuts off visitors")
+	}
+	other := m
+	other.NoPrograms = true
+	if sameButOwner(withApache, a.poolFor(other)) {
+		t.Error("another PHP setting is not noticed")
+	}
+	_ = a.setSiteBackend("one.com", "apache")
 	m.Locked = true
 	if got := line(m); got != siteuser.ReaderName("one.com") {
 		t.Errorf("with locked code: %q", got)
@@ -137,11 +150,5 @@ func TestApacheNeedsItsOwnUser(t *testing.T) {
 	site, _ := a.findSite("one.com")
 	if err := a.setBackend(site, "apache"); err == nil || !strings.Contains(err.Error(), "own user") || a.siteBackend("one.com") == "apache" {
 		t.Errorf("a website without its own user went to Apache: %v", err)
-	}
-	addTestSite(t, a, SiteMeta{Domain: "two.com", Root: filepath.Join(a.cfg.WebRoot, "two.com", "htdocs"), PHPVersion: "8.4", User: siteuser.Name("two.com")})
-	site, _ = a.findSite("two.com")
-	site.Backend = "apache"
-	if err := a.separateSite(site, false); err == nil || !strings.Contains(err.Error(), "Nginx first") {
-		t.Error("an Apache website gave its user back")
 	}
 }

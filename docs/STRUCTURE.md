@@ -80,7 +80,7 @@ its own when it can work without `App`.
 | PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |
 | Backups, scheduled tasks | `backups.go`, `sitebackup.go`, `backupstorage.go`, `offsite.go`, `rclone.go`, `cron.go` |
-| Customers | `customers.go`, `customertools.go`, `customersite.go`, `limits.go` |
+| Customers | `customers.go`, `managers.go`, `customertools.go`, `customersite.go`, `limits.go` |
 | Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `realip.go` |
 | Doctors and alerts | `sitedoctor.go`, `serverdoctor.go`, `alerts.go`, `crashes.go`, `diagnostics.go` |
 | Security of the server | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go`, `firewalld.go` |

@@ -14,6 +14,11 @@
       <div class="field"><label>Domain</label><input class="input mono" name="domain" placeholder="example.com" value="{{.Domain}}" required autofocus></div>
       <div class="field"><label>Document root <span class="muted" style="font-weight:500">(under /var/www/&lt;domain&gt;/)</span></label><input class="input mono" name="docroot" placeholder="htdocs" value="htdocs"></div>
     </div>
+    <div class="field"><label for="sa-manager">Who manages it?</label>
+      <select class="input" id="sa-manager" name="manager" required>{{if .Customers}}<option value="">Choose</option>{{end}}
+        <option value="-"{{if eq .Manager "-"}} selected{{end}}>You, the administrator</option>
+        {{range .Customers}}<option{{if eq . $.Manager}} selected{{end}}>{{.}}</option>{{end}}</select>
+      <span class="muted" style="font-size:13px">A customer has a login of their own and can manage one website or several. You always see all of them. <a href="/customers">Add a customer</a></span></div>
   </div>
 
   <div class="card" id="wpFields" style="display:none">

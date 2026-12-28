@@ -18,8 +18,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - **Each website on Apache has an Apache of its own**, which works as the website's
   own user. Before, all of them shared one Apache, and a `.htaccess` file could reach
   the PHP of other websites. A website now needs its own user before it can switch to
-  Apache. Websites that switched without one under an older version stay in the shared
-  Apache until you separate them.
+  Apache. After the update, press **Refresh all websites** to move the ones you have.
+- **Add website asks who manages it**: you, or one of your customers. One customer can
+  manage several websites, and can be added before the first one.
+- **A website keeps its own Linux user for good.** The button to share the common user
+  again is gone.
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
   and 26.04, and Debian 13. Plugins for Redis work with it as they are. A server that
   has Redis keeps it.

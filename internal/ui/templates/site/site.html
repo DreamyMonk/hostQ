@@ -13,6 +13,7 @@ when "Customer" is set; the tests check that. */}}
 {{define "sitefacts"}}<table class="kv"><tbody>
   <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a>{{template "copy" (dict "T" .Root "N" "folder")}}</td></tr>
   <tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{.PHPVersion}}</a></td></tr>
+  {{with .Managers}}<tr><td>Managed by</td><td><a href="/customers">{{.}}</a></td></tr>{{end}}
   <tr><td>Web server</td><td>{{if eq .Backend "apache"}}Nginx and Apache{{else}}Nginx{{end}}</td></tr>
 </tbody></table>{{end}}
 
@@ -102,8 +103,7 @@ when "Customer" is set; the tests check that. */}}
     <h3>{{icon "shield"}} Separate this website</h3>
     <p class="muted">{{if .OwnUser}}This website runs as its own Linux user, <span class="mono">{{.OwnUser}}</span>. Other websites cannot read its files or its database password.{{else}}This website shares one Linux user with the other websites. If one of them is hacked, it can read this website's files too. With its own user it cannot.{{end}}</p>
     <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
-      {{if .OwnUser}}<button class="btn" name="action" value="join" data-confirm="Let {{.Site.Domain}} share the www-data user with the other websites again?">Share the common user again</button>
-      {{else}}<button class="btn primary" name="action" value="separate" data-busy="Separating…" data-confirm="Give {{.Site.Domain}} its own user? All its files change owner, and its PHP restarts. If something fails, hostQ puts everything back. This is new in the beta: make a backup first.">Give it its own user</button>{{end}}
+      {{if not .OwnUser}}<button class="btn primary" name="action" value="separate" data-busy="Separating…" data-confirm="Give {{.Site.Domain}} its own user? All its files change owner, and its PHP restarts. If something fails, hostQ puts everything back. There is no way back, so make a backup first.">Give it its own user</button>{{end}}
     </form>
     <p class="muted" style="font-size:12px;margin-top:8px">FTP or deploy accounts that write to this website need new permissions afterwards.</p>
   </div>

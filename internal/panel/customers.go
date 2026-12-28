@@ -254,7 +254,7 @@ func (a *App) customerAction(action, name string, r *http.Request) (password str
 		if err := readLimits(r, &made); err != nil {
 			return "", err
 		}
-		if made.Sites, err = a.pickedSites(r, made.MaxSites > 0); err != nil {
+		if made.Sites, err = a.pickedSites(r, true); err != nil {
 			return "", err
 		}
 		password = randomToken()[:20]

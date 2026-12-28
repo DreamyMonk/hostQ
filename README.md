@@ -142,10 +142,10 @@ A site needs its own Linux user before it can switch to Apache. It then gets its
 Apache, which works as that user, so a `.htaccess` file there cannot reach the PHP or
 the files of other sites. Each of them takes about 12 MB of memory.
 
-Older versions of hostQ let sites without their own user switch too. They stay in one
-shared Apache on `127.0.0.1:8080`, which can reach the PHP of every site. Give them
-their own user with **Separate websites** on the page Websites, and they move to an
-Apache of their own.
+Older versions of hostQ put all of them in one shared Apache on `127.0.0.1:8080`, which
+can reach the PHP of every site. After the update, the page Websites shows a button:
+**Refresh all websites** moves them to an Apache of their own. Sites without their own
+user need **Separate websites** first.
 
 Such an Apache can read every file of its site, also one that Nginx may not open
 (mode `0600`). Keep private files outside the public folder.
@@ -373,6 +373,11 @@ only measured for the whole server.
 Open **Customers** in the panel to give somebody a login for their own websites.
 hostQ makes the password and shows it once. They sign in on the same page as you.
 
+One customer can manage one website or several. **Add website** always asks who manages
+the new one: you, or one of your customers. You can change it later under **Customers >
+Edit**. The websites of one customer still have a Linux user each, so a hacked one
+cannot reach the others.
+
 | Every customer can | With **website tools** they can also | No customer can |
 |---|---|---|
 | See status, visitors, usage and logs | Manage files, only inside their own websites | See other websites or the server |
@@ -427,8 +432,8 @@ logs or PHP sessions of the others. This costs no measurable speed.
 Websites made by an older hostQ share the user `www-data`. **Websites & Domains**
 shows how many there are and a button that separates all of them; **Web server >
 Give it its own user** does it for one. Make a backup first. Separate all of them:
-one that is still shared can read most files of the others. You can go back on the
-page of each website.
+one that is still shared can read most files of the others. There is no way back to the
+shared user.
 
 ### Protection against hackers
 

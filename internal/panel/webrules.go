@@ -191,6 +191,9 @@ func (a *App) setBackend(site Site, to string) error {
 		if err == nil {
 			if err = a.writeNginxSite(site.Domain, site.Root, site.Cache, site.PHPVersion); err != nil {
 				_ = a.setSiteBackend(site.Domain, "apache")
+				if m, ok := a.siteMetaOf(site.Domain); ok && m.User != "" {
+					_ = a.ensurePool(m) // its Apache still needs the PHP
+				}
 				return fmt.Errorf("the site stays on Apache: %w", err)
 			}
 			a.removeApacheSite(site.Domain)

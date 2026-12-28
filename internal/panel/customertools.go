@@ -76,7 +76,7 @@ func (a *App) prepareTools(domains []string) (failed []string) {
 			if !ok || a.ownUser(d) {
 				return
 			}
-			if err := a.separateSite(site, true); err != nil {
+			if err := a.separateSite(site); err != nil {
 				failed = append(failed, d+": "+err.Error())
 			}
 		})
@@ -381,7 +381,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 		}
 		if err == nil {
 			a.cache.invalidate("sites")
-			err = a.separateSite(site, true)
+			err = a.separateSite(site)
 		}
 		if err != nil {
 			a.audit("customer.site-create", "failure", domain+" by "+c.Username+": "+err.Error())
