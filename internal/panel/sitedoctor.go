@@ -385,6 +385,12 @@ func (a *App) doctorReport(site Site) DoctorReport {
 		switch {
 		case loop:
 			add(DoctorCheck{Level: "bad", Title: "The front page redirects in a circle", Text: "Browsers say \"too many redirects\". The cause is usually an address in WordPress, a redirect plugin, or a rule in .htaccess.", Detail: "Comes back to " + last})
+		case site.App != "" && (code == 0 || code == 502 || code == 504):
+			add(DoctorCheck{Level: "bad", Title: "The app does not answer", Text: "It is stopped, it ends right after it starts, or it does not listen on the port that hostQ gives it. Its page App shows what it wrote.",
+				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open the page App", Primary: true}}})
+		case site.App != "" && code >= 500:
+			add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("Visitors see an error page (%d)", code), Text: "The app answers with an error. Its page App shows what it wrote.",
+				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open the page App", Primary: true}}})
 		case code == 0:
 			add(DoctorCheck{Level: "bad", Title: "The website does not answer", Text: "The web server or PHP may have stopped.", Fixes: []DoctorFix{{Action: "start-web", Label: "Restart the web server and PHP", Primary: true}}})
 		case code == 502 || code == 504:
@@ -409,7 +415,9 @@ func (a *App) doctorReport(site Site) DoctorReport {
 	}
 
 	// Newest PHP error.
-	if e, ok := a.lastPHPError(site, r.WP); ok && time.Since(e.When) < 7*24*time.Hour {
+	if e, ok := a.lastPHPError(site, r.WP); site.PHPVersion == "" {
+		// It does not use PHP.
+	} else if ok && time.Since(e.When) < 7*24*time.Hour {
 		c := DoctorCheck{Level: "warn", Title: "PHP reported an error on " + e.When.Local().Format("Jan 2, 15:04"), Text: e.Meaning, Detail: e.Raw}
 		if code >= 500 && dbOK {
 			c.Level = "bad"
@@ -442,7 +450,9 @@ func (a *App) doctorReport(site Site) DoctorReport {
 
 	// Limits.
 	ini := parseSitePHPIni(a.loadSitePHPIni(site.Domain))
-	if mb := sizeMB(ini["upload_max_filesize"]); mb >= 0 && mb < 32 {
+	if mb := sizeMB(ini["upload_max_filesize"]); site.PHPVersion == "" {
+		// The limit of the web server is larger.
+	} else if mb >= 0 && mb < 32 {
 		text := "Uploads are limited to what the server's PHP allows, often only 2 MB."
 		if mb > 0 {
 			text = fmt.Sprintf("Uploads are limited to %d MB.", mb)
@@ -603,7 +613,11 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 		}
 		return "The database server is running again.", nil, nil
 	case "start-web":
-		for _, unit := range []string{distro.Here.PHPUnit(site.PHPVersion), "nginx"} {
+		units := []string{distro.Here.PHPUnit(site.PHPVersion), "nginx"}
+		if site.PHPVersion == "" {
+			units = units[1:]
+		}
+		for _, unit := range units {
 			if err := testServiceConfig(unit); err != nil {
 				return "", nil, err
 			}
@@ -684,7 +698,7 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 		if !a.inWebRoot(base) || !a.staysInWebRoot(base) {
 			return "", nil, errors.New("the website folder is not inside the web root")
 		}
-		return "Permissions reset: folders 755, files 644, owned by the website.", nil, a.fixModes(base, "755", "644")
+		return "Permissions reset: folders 755, files 644, owned by the website.", nil, a.fixModes(base, "755", fileModeOf(site))
 	case "password":
 		for _, id := range wpAdmins(wp) {
 			if id != value {

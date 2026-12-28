@@ -54,7 +54,7 @@ func (a *App) sitesOn(id string) []string {
 			sites = append(sites, m.Domain)
 			continue
 		}
-		if id == "apache" && a.siteBackend(m.Domain) == "apache" || id == "php"+strings.ReplaceAll(m.PHPVersion, ".", "") {
+		if id == "apache" && a.siteBackend(m.Domain) == "apache" || m.usesPHP() && id == "php"+strings.ReplaceAll(m.PHPVersion, ".", "") || m.App != nil && id == m.App.packageID() {
 			sites = append(sites, m.Domain)
 		}
 	}
@@ -81,6 +81,10 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	output := ""
 	switch action {
 	case "install":
+		if def.Runtime != "" {
+			output = a.runtimeAction(def, true)
+			break
+		}
 		if def.Apt == "" {
 			output = def.Name + " is not managed by apt."
 			break
@@ -149,7 +153,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		a.audit("packages.install", "success", id)
 		a.cache.invalidate("services", "php")
 	case "uninstall":
-		if def.Apt == "" {
+		if def.Apt == "" && def.Runtime == "" {
 			output = def.Name + " is not managed by apt."
 			break
 		}
@@ -160,6 +164,15 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		if sites := a.sitesOn(def.ID); len(sites) > 0 {
 			output = def.Name + " was not removed, because these websites use it: " + strings.Join(sites, ", ") + "."
+			a.audit("packages.uninstall", "failure", id)
+			break
+		}
+		if def.Runtime != "" {
+			output = a.runtimeAction(def, false)
+			break
+		}
+		if phpOfPackage(def.ID) != "" && len(installedPHP()) < 2 && pmaInstalled() {
+			output = def.Name + " was not removed, because phpMyAdmin needs it. Uninstall phpMyAdmin first, or install another PHP version."
 			a.audit("packages.uninstall", "failure", id)
 			break
 		}

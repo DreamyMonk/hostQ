@@ -204,6 +204,9 @@ func (a *App) setBackend(site Site, to string) error {
 	if m.User == "" { // the shared Apache may open the PHP of every website
 		return errors.New("the website needs its own user first. Give it one on its page Web server")
 	}
+	if !m.usesPHP() {
+		return errors.New("Apache is for websites with PHP, and this one does not use it")
+	}
 	if !apacheInstalled() {
 		return errors.New("install Apache on the Services page first")
 	}

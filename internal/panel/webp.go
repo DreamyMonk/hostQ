@@ -36,7 +36,7 @@ func (a *App) webpDir(domain string) string {
 // own, and a website with own rules for files keeps those.
 func (a *App) webpFits(m SiteMeta) bool {
 	own, _ := os.ReadFile(a.ownRulesPath(m.Domain))
-	if ownStaticRe.MatchString(a.loadExtraNginx(m.Domain)) || ownStaticRe.MatchString(strings.ReplaceAll(string(own), `"`, "")) {
+	if !m.usesPHP() || ownStaticRe.MatchString(a.loadExtraNginx(m.Domain)) || ownStaticRe.MatchString(strings.ReplaceAll(string(own), `"`, "")) {
 		return false
 	}
 	rel, err := filepath.Rel(siteFolder(a.cfg.WebRoot, m.Domain), m.Root)

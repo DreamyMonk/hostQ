@@ -40,6 +40,12 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 	action := r.FormValue("action")
 	tab, work := "", (func(*http.Request, Site, bool, string) (toolResult, error))(nil)
 	switch {
+	case strings.HasPrefix(action, "run-"):
+		tab, work = "app", a.runTool
+	case site.App != "" && onlyForPHP(action):
+		tab, work = "app", func(*http.Request, Site, bool, string) (toolResult, error) {
+			return toolResult{}, errors.New("this is only for websites with PHP, and this one is an app")
+		}
 	case strings.HasPrefix(action, "cron-"):
 		tab, work = "cron", a.cronTool
 	case strings.HasPrefix(action, "php-"):
@@ -185,11 +191,14 @@ func (a *App) phpTool(r *http.Request, site Site, customer bool, action string) 
 		switch action {
 		case "php-version":
 			v := r.FormValue("version")
-			if !hasWord(a.offeredPHP(now.PHPVersion, customer), v) {
+			if v != noPHP && !hasWord(a.offeredPHP(now.PHPVersion, customer), v) {
 				err = errors.New("this PHP version is not available")
 				return
 			}
 			res.msg, err = site.Domain+" now runs on PHP "+v+".", a.switchPHP(site.Domain, v)
+			if v == noPHP {
+				res.msg = site.Domain + " does not use PHP any more."
+			}
 		case "php-settings":
 			old := a.loadSitePHPIni(site.Domain)
 			was, form := parseSitePHPIni(old), map[string]string{}

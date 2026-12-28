@@ -169,6 +169,17 @@ func (a *App) ensureApacheHybrid() error {
 	return nil
 }
 
+// cacheFits says why a website cannot use the page cache.
+func cacheFits(site Site) error {
+	switch {
+	case site.Backend == "apache":
+		return errApacheCache
+	case site.App != "" || site.NoPHP:
+		return errors.New("the page cache is only for websites with PHP")
+	}
+	return nil
+}
+
 var errApacheCache = errors.New("the page cache works only with Nginx, and this website runs through Apache")
 
 // writeApacheSite renders the loopback VirtualHost for a domain and enables it.

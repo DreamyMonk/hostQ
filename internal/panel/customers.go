@@ -39,6 +39,7 @@ type Customer struct {
 	Tools bool `json:"tools,omitempty"`
 	// Apache: may switch websites to Apache, whose .htaccess files are powerful.
 	Apache bool `json:"apache,omitempty"`
+	Apps   bool `json:"apps,omitempty"` // may turn websites into apps
 	// Limits of each website; 0 is no limit. See limits.go.
 	DiskMB    int `json:"diskMB,omitempty"`
 	TrafficGB int `json:"trafficGB,omitempty"` // per calendar month
@@ -381,6 +382,9 @@ func (a *App) sitesOf(c Customer) []Site {
 func (a *App) renderCustomer(w http.ResponseWriter, c Customer, view string, data map[string]any) {
 	own := a.sitesOf(c)
 	data["Tools"], data["SitesLeft"] = c.Tools, c.SitesLeft()
+	if c.Apps {
+		data["AppKinds"] = a.appKinds()
+	}
 	data["View"], data["Customer"], data["PaletteSites"] = view, c.Username, own
 	// The password and "Add website" pages keep the menu of the website that was
 	// open before.
@@ -450,7 +454,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 		_, toolErr := a.toolSite(c, site.Domain)
 		data["ToolsOK"] = toolErr == nil
 		switch tab {
-		case "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
+		case "app", "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
 			if !c.Tools {
 				http.Redirect(w, r, "/site?domain="+site.Domain, http.StatusSeeOther)
 				return
@@ -461,6 +465,8 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			}
 			addSecretNote(r, data)
 			switch tab {
+			case "app":
+				a.appTab(site, data)
 			case "database":
 				data["Databases"], data["DBPrefix"], data["MaxDBs"] = a.customerDBs(site.Domain), dbPrefixForSite(site.Domain), maxSiteDBs
 				data["PMA"] = pmaInstalled()
@@ -594,8 +600,8 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			http.Error(w, "This website is not available.", http.StatusForbidden)
 			return
 		}
-		if action == "cache-on" && site.Backend == "apache" {
-			finish("cache", "", errApacheCache)
+		if err := cacheFits(site); action == "cache-on" && err != nil {
+			finish("cache", "", err)
 			return
 		}
 		tab, msg, cache := "cache", "Page cache is on.", true

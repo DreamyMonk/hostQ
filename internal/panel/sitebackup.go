@@ -147,7 +147,7 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 	if err != nil {
 		return err
 	}
-	if err := addZipDirectory(zw, real, "files"); err != nil {
+	if err := addZipDirectory(zw, real, "files", site.App != ""); err != nil {
 		return err
 	}
 	if len(dbs) == 0 {
@@ -184,15 +184,15 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 // addZipDirectory saves a folder that has no links in its own path. It keeps every
 // folder open while it is in it, so that a website cannot swap one for a link and
 // get files of the server into its backup.
-func addZipDirectory(zw *zip.Writer, root, prefix string) error {
+func addZipDirectory(zw *zip.Writer, root, prefix string, app bool) error {
 	dir, err := siteuser.OpenDir(root)
 	if err != nil {
 		return err
 	}
-	return addZipFolder(zw, dir, prefix)
+	return addZipFolder(zw, dir, prefix, app)
 }
 
-func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string) error {
+func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string, app bool) error {
 	defer dir.Close()
 	if strings.Count(prefix, "/") > siteuser.MaxDepth {
 		return fmt.Errorf("a folder has more than %d others inside each other", siteuser.MaxDepth)
@@ -206,7 +206,10 @@ func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string) error {
 		if name == webpFolder { // copies that hostQ makes again
 			continue
 		}
-		if err := addZipEntry(zw, dir, name, prefix+"/"+name); err != nil {
+		if list := appPackages[name]; app && list != "" && system.PathTaken(filepath.Join(dir.Path, list)) {
+			continue // the page App installs them again
+		}
+		if err := addZipEntry(zw, dir, name, prefix+"/"+name, app); err != nil {
 			return err
 		}
 	}
@@ -225,7 +228,7 @@ var alreadySmall = map[string]bool{
 	".woff": true, ".woff2": true, ".docx": true, ".xlsx": true, ".pptx": true, ".jar": true,
 }
 
-func addZipEntry(zw *zip.Writer, dir *siteuser.Dir, name, zipName string) error {
+func addZipEntry(zw *zip.Writer, dir *siteuser.Dir, name, zipName string, app bool) error {
 	p := filepath.Join(dir.Path, name)
 	info, err := os.Lstat(p)
 	if err != nil {
@@ -254,7 +257,7 @@ func addZipEntry(zw *zip.Writer, dir *siteuser.Dir, name, zipName string) error 
 			sub.Close()
 			return err
 		}
-		return addZipFolder(zw, sub, zipName)
+		return addZipFolder(zw, sub, zipName, app)
 	case info.Mode()&os.ModeSymlink != 0:
 		// Links are kept as links. Following them could copy files of the
 		// server into the backup.

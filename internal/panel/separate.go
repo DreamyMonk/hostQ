@@ -175,7 +175,19 @@ func sameButOwner(a, b string) bool {
 // ensurePool makes sure that a separated website's user and PHP pool exist
 // before Nginx is sent there.
 func (a *App) ensurePool(m SiteMeta) error {
-	if m.User != siteuser.Name(m.Domain) || !phpVersionRe.MatchString(m.PHPVersion) {
+	if !phpVersionRe.MatchString(m.PHPVersion) {
+		return errors.New("the PHP version of the website is not valid")
+	}
+	if err := a.ensureUser(m); err != nil {
+		return err
+	}
+	return a.writePool(m)
+}
+
+// ensureUser makes sure that the user of a website is there, with its folder for
+// temporary files.
+func (a *App) ensureUser(m SiteMeta) error {
+	if m.User != siteuser.Name(m.Domain) {
 		return errors.New("the website's own user is not valid")
 	}
 	if err := siteuser.Add(m.User); err != nil {
@@ -187,9 +199,10 @@ func (a *App) ensurePool(m SiteMeta) error {
 		}
 		siteuser.Relock(siteFolder(a.cfg.WebRoot, m.Domain))
 	}
-	if err := makeSiteTemp(m); err != nil {
-		return err
-	}
+	return makeSiteTemp(m)
+}
+
+func (a *App) writePool(m SiteMeta) error {
 	defer a.socketFor(m)
 	sock := phpSocket(m.PHPVersion, m.User)
 	path, want := poolPath(m.PHPVersion, m.Domain), a.poolFor(m)
@@ -278,7 +291,11 @@ func (a *App) giveOwnUser(site Site, noPrograms bool) error {
 	}
 	old := m
 	m.User, m.NoPrograms = siteuser.Name(site.Domain), m.NoPrograms || noPrograms
-	if err := a.ensurePool(m); err != nil {
+	ready := a.ensurePool
+	if !m.usesPHP() {
+		ready = a.ensureUser
+	}
+	if err := ready(m); err != nil {
 		a.dropPools(site.Domain, "")
 		return err
 	}
@@ -317,6 +334,7 @@ func (a *App) removeSiteUser(domain string) {
 	name := siteuser.Name(domain)
 	dropSiteApache(domain)
 	dropSiteRedis(domain)
+	dropSiteApp(name)
 	defer siteuser.Drop(siteuser.ReaderName(domain)) // after the pool that uses it
 	if _, ok := siteuser.LookupRunner(name); !ok {
 		return

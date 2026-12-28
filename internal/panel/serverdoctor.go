@@ -424,7 +424,7 @@ func clearDisk() (string, error) {
 func (a *App) lostSockets(units map[string]unitState) map[string][]string {
 	lost := map[string][]string{}
 	for _, m := range a.listSiteMeta() {
-		if m.Suspended || !phpVersionRe.MatchString(m.PHPVersion) || units[distro.Here.PHPUnit(m.PHPVersion)].Active != "active" {
+		if m.Suspended || !phpVersionRe.MatchString(m.php()) || units[distro.Here.PHPUnit(m.PHPVersion)].Active != "active" {
 			continue
 		}
 		if !system.PathTaken(onServer(phpSocket(m.PHPVersion, m.User))) {

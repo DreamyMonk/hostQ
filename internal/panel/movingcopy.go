@@ -698,9 +698,54 @@ func (c *siteCopy) firstSettings(site Site) error {
 			c.tell("It used Apache, and runs on Nginx here: %s.", err)
 		}
 	}
+	if set.App != nil {
+		if err := c.app(site, *set.App); err != nil {
+			return fmt.Errorf("it is an app, and could not be set up as one: %w", err)
+		}
+	} else if set.NoPHP {
+		if err := a.switchPHP(f.Domain, noPHP); err != nil {
+			c.tell("It did not use PHP before, and does here: %s.", err)
+		}
+	}
 	if set.Locked {
 		c.tell("Its code was locked. Lock it again when the move is done.")
 	}
+	return nil
+}
+
+// app sets a website up as the app that it was. Without it, visitors could open the code
+// of the app like pictures. It waits until somebody installed what it needs.
+func (c *siteCopy) app(site Site, old oldserver.App) error {
+	a := c.a
+	if m, ok := a.siteMetaOf(site.Domain); ok && m.App != nil {
+		return nil // an earlier round did this
+	}
+	start, err := checkAppStart(old.Start)
+	if err != nil {
+		return err
+	}
+	env, err := parseAppEnv(strings.Join(old.Env, "\n"))
+	if err != nil {
+		return err
+	}
+	if old.Kind != "python" || old.Version != "3" {
+		if old.Kind != "node" || !nodeLineRe.MatchString(old.Version) {
+			return errors.New("hostQ does not know what it runs on")
+		}
+	}
+	app := SiteApp{Kind: old.Kind, Version: old.Version, Start: start, Env: env, MemMB: defaultAppMB(serverMemMB()), Stopped: true}
+	for _, mb := range appMemChoices {
+		if mb == old.MemMB && mb <= serverMemMB()*3/4 {
+			app.MemMB = mb
+		}
+	}
+	if err := a.setSiteApp(site, &app); err != nil {
+		return err
+	}
+	if _, ok := a.appRuntime(app.Kind + ":" + app.Version); !ok {
+		c.tell("It is a %s app. Turn on %s on the page Services first.", app.name(), app.name())
+	}
+	c.tell("It is an app and does not run yet. On its page App, press Install packages, and then Start.")
 	return nil
 }
 

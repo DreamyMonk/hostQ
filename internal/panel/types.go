@@ -32,7 +32,9 @@ type Site struct {
 	Cache      bool
 	CacheMin   int // minutes that the page cache keeps a page
 	PHPVersion string
-	Backend    string // "nginx" (default) or "apache" (hybrid backend behind Nginx)
+	Backend    string // "nginx" (default), "apache" (hybrid backend behind Nginx) or "app"
+	App        string // such as "Node.js 24", when the website is an app
+	NoPHP      bool   // only files; PHPVersion is then empty, as it is for an app
 	SizeBytes  int64
 	SizeHuman  string
 	// Presentation helpers so a site renders the same identity avatar

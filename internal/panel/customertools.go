@@ -346,7 +346,10 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 			return "", "", err
 		}
 	}
-	wantLaravel := r.FormValue("mode") == "laravel"
+	wantLaravel, wantApp := r.FormValue("mode") == "laravel", ""
+	if run, ok := a.appRuntime(r.FormValue("mode")); ok && c.Apps {
+		wantApp = run.Kind
+	}
 	if tool := map[bool]string{true: "wp"}[wantWP] + map[bool]string{true: "composer"}[wantLaravel]; tool != "" && missingProgram(tool) != "" {
 		return "", "", errors.New(missingProgram(tool) + " is not installed on this server. Ask your administrator to enable it")
 	}
@@ -377,7 +380,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 			}
 		}
 		if err == nil {
-			err = a.writeNginxSite(domain, root, false, a.newSitePHP())
+			err = a.writeNginxSite(domain, root, false, a.emptySitePHP())
 		}
 		if err == nil {
 			a.cache.invalidate("sites")
@@ -402,6 +405,22 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 			note = "Failed: " + domain + " was made, but WordPress was not installed. Open WordPress on its page to try again."
 		} else {
 			note = domain + " is ready, with WordPress. Point its DNS to this server, then install HTTPS."
+		}
+	}
+	if wantApp != "" {
+		a.withConfigLock(func() {
+			a.cache.invalidate("sites")
+			site, _ := a.findSite(domain)
+			_, err = a.turnIntoApp(site, wantApp)
+		})
+		if err == nil {
+			err = a.appIsUp(domain)
+		}
+		note = domain + " is ready, with a small app. Point its DNS to this server, then install HTTPS."
+		if err != nil {
+			log.Printf("app for %s: %v", domain, err)
+			note = "Failed: " + domain + " was made, but its app does not run. Try again on its page App."
+			err = nil
 		}
 	}
 	if wantLaravel {
@@ -461,6 +480,7 @@ func readLimits(r *http.Request, c *Customer) error {
 	}
 	c.DiskMB, c.TrafficGB, c.MaxSites = int(disk*1024+0.5), int(traffic), int(sites)
 	c.Apache = r.FormValue("apache") == "1"
-	c.Tools = r.FormValue("tools") == "1" || c.MaxSites > 0 || c.Apache
+	c.Apps = r.FormValue("apps") == "1"
+	c.Tools = r.FormValue("tools") == "1" || c.MaxSites > 0 || c.Apache || c.Apps
 	return nil
 }

@@ -35,6 +35,7 @@ software; the tests check that. */}}
 {{define "c-site"}}{{$t := .Tab}}{{$d := .Site.Domain}}
 {{template "sitehead" .}}
 {{if .NotReady}}<div class="pk-alert info">{{icon "info"}}<div class="grow"><b>Not available yet.</b> {{.NotReady}}.</div></div>
+{{else if eq $t "app"}}{{template "t-app" .}}
 {{else if eq $t "database"}}{{template "t-cdb" .}}
 {{else if eq $t "wordpress"}}{{template "t-wp" .}}
 {{else if eq $t "php"}}{{template "t-php" .}}
@@ -60,6 +61,7 @@ software; the tests check that. */}}
   <div class="card" style="padding:0"><table><thead><tr><th>Made</th><th>Size</th><th></th></tr></thead><tbody>{{range .Backups}}<tr><td>{{.Created}}</td><td>{{.Size}}</td><td class="right-col">{{if $.ToolsOK}}<div class="actions" style="justify-content:flex-end">
     <a class="btn mini" href="/backups?site={{$d}}&download={{.Name}}">{{icon "download"}} Download</a>
     <form method="post" action="/backups" data-busy="Restoring…" data-hint="Large websites take a few minutes." data-confirm="Put the files of this backup back? Files with the same name are replaced. The database is not changed."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="name" value="{{.Name}}"><button class="btn mini" name="action" value="restore">Restore files</button></form></div>{{end}}</td></tr>{{else}}<tr><td colspan="3" class="muted">No backups yet.</td></tr>{{end}}</tbody></table></div>
+{{else if and (eq $t "cache") (or .Site.App .Site.NoPHP)}}{{template "phponly" .}}
 {{else if eq $t "cache"}}
   <div class="card"><div class="sw-head"><h3>Page cache</h3>{{if ne .Site.Backend "apache"}}{{template "switch" (dict "To" "/site-action" "D" $d "N" "Page cache" "On" .Site.Cache "A" "cache-on" "B" "cache-off")}}{{end}}</div><p>Keeps a ready copy of each page, so visitors who are not signed in get it at once.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
   <form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$d}}">{{if eq .Site.Backend "apache"}}<p class="muted">This website runs through Apache. The page cache works only with Nginx.</p>{{end}}<button class="btn" name="action" value="purge-cache">{{icon "refresh"}} Clear cache</button></form></div>

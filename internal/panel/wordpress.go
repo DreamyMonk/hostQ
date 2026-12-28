@@ -314,7 +314,15 @@ func (a *App) installWordPress(p WPInstallParams) (string, error) {
 			return fail("WordPress was not installed", err)
 		}
 	} else {
-		p.Root, php = site.Root, site.PHPVersion
+		if site.App != "" {
+			return fail("WordPress was not installed", errors.New("this website is an app"))
+		}
+		p.Root = site.Root
+		if !site.NoPHP {
+			php = site.PHPVersion
+		} else if len(installedPHP()) == 0 {
+			return fail("WordPress was not installed", errors.New("WordPress needs PHP. Install a version on the Services page first"))
+		}
 		if site.SSL {
 			scheme = "https"
 		}
@@ -399,6 +407,7 @@ func (a *App) publishWordPress(domain, root, php string) error {
 		return a.writeNginxSite(domain, root, m.Cache, php)
 	}
 	was := m
+	m.NoPHP = false
 	m.Domain, m.Root, m.PHPVersion, m.Cache, m.CacheMin = domain, root, php, true, 1
 	err := a.applySite(m, a.hasCert(domain), false)
 	if err == nil {

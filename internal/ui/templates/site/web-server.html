@@ -1,6 +1,6 @@
 {{/* Redirects, blocked visitors and rules. */}}
 {{define "t-web"}}{{$d := .Site.Domain}}
-{{if .Customer}}{{$ap := eq .Site.Backend "apache"}}<div class="card"><h3>Web server program</h3>
+{{if and .Customer (not .Site.App) (not .Site.NoPHP)}}{{$ap := eq .Site.Backend "apache"}}<div class="card"><h3>Web server program</h3>
   <p>{{if $ap}}This website runs on <b>Apache</b>, so <span class="mono">.htaccess</span> files work.{{else}}This website runs on <b>Nginx</b>, the faster choice. It does not read <span class="mono">.htaccess</span> files; Apache does.{{end}}</p>
   {{if and .MaySwitch (or $ap .ApacheOK)}}<form method="post" action="/site-action" data-busy="Switching…"><input type="hidden" name="domain" value="{{$d}}">
     {{if $ap}}<button class="btn" name="action" value="backend-nginx" data-confirm="Run {{$d}} on Nginx? Rules in .htaccess files stop working.">Switch to Nginx</button>
@@ -31,7 +31,7 @@
 {{template "filtercard" .}}
 {{template "guardcard" .}}
 <div class="card"><h3>Your own Nginx rules</h3>
-  {{if eq .Site.Backend "apache"}}<p class="muted">This website runs on Apache, so these rules rest. Use an <span class="mono">.htaccess</span> file instead.</p>{{end}}
+  {{if eq .Site.Backend "apache"}}<p class="muted">This website runs on Apache, so these rules rest. Use an <span class="mono">.htaccess</span> file instead.</p>{{else if .Site.App}}<p class="muted">This website is an app that answers every address itself, so these rules rest.</p>{{end}}
   <p class="muted">hostQ checks every line, and Nginx tests it before it is used. If something is wrong, the old rules stay. You can use <span class="mono">rewrite</span>, <span class="mono">return</span>, <span class="mono">location</span>, <span class="mono">if</span>, <span class="mono">try_files</span>, <span class="mono">add_header</span>, <span class="mono">expires</span>, <span class="mono">error_page</span>, <span class="mono">allow</span> and <span class="mono">deny</span>.</p>
   <form method="post" action="/site-tool" data-busy="Checking…"><input type="hidden" name="domain" value="{{$d}}">
     <textarea class="input mono" name="rules" rows="9" spellcheck="false" aria-label="Nginx rules" placeholder="rewrite ^/shop/([^/]+)/?$ /index.php?route=shop&amp;cat=$1 last;

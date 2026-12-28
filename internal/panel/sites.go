@@ -139,7 +139,10 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := r.FormValue("mode")
-	if mode != "wordpress" && mode != "laravel" {
+	app := "" // node or python
+	if _, ok := a.appRuntime(mode); ok {
+		app, mode = mode, "blank"
+	} else if mode != "wordpress" && mode != "laravel" {
 		mode = "blank"
 	} else {
 		installMu.Lock()
@@ -192,20 +195,34 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 			log.Printf("starter page for %s: %v", domain, err)
 		}
 		msg := domain + " is ready. Point its DNS to this server, then install SSL."
-		if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
+		if err := a.writeNginxSite(domain, root, false, a.emptySitePHP()); err != nil {
 			a.audit("site.create", "failure", domain)
 			show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 			return
 		}
 		a.audit("site.create", "success", domain)
-		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg+a.separateNew(domain)+a.giveToManager(domain, manager)), http.StatusSeeOther)
+		msg += a.separateNew(domain) + a.giveToManager(domain, manager)
+		if app != "" {
+			a.cache.invalidate("sites")
+			site, _ := a.findSite(domain)
+			_, err := a.turnIntoApp(site, app)
+			release()
+			if err == nil {
+				err = a.appIsUp(domain)
+			}
+			if err != nil {
+				msg = "Failed: " + domain + " was made, but its app does not run: " + err.Error()
+			}
+			a.audit("site.app", map[bool]string{true: "success", false: "failure"}[err == nil], domain)
+		}
+		http.Redirect(w, r, "/site?domain="+domain+"&output="+queryEscape(msg), http.StatusSeeOther)
 		return
 	}
 
 	// WordPress one-shot: create the site shell, then run wp-cli through the
 	// shared installer (DB + core + config) and surface its log on the WP
 	// page if anything fails.
-	if err := a.writeNginxSite(domain, root, false, a.newSitePHP()); err != nil {
+	if err := a.writeNginxSite(domain, root, false, a.emptySitePHP()); err != nil {
 		a.audit("site.create", "failure", domain)
 		show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 		return
@@ -314,6 +331,8 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["Certificates"] = a.listCertificates()
 		data["SSLResult"] = certs.ResultFor(site.Domain)
 		data["NeedEmail"] = !letsEncryptAccount()
+	case "app":
+		a.appTab(site, data)
 	case "php":
 		data["PHP"] = a.listPHP()
 		a.phpTab(site, false, data)
@@ -410,8 +429,8 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("overview", domain+" is suspended. Its files are kept.", a.setOffline(domain, true, false))
 		return
 	case "cache-on":
-		if site.Backend == "apache" {
-			done("cache", "", errApacheCache)
+		if err := cacheFits(site); err != nil {
+			done("cache", "", err)
 			return
 		}
 		done("cache", "Page cache is on.", a.writeNginxSite(site.Domain, site.Root, true, site.PHPVersion))
@@ -429,7 +448,7 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("nginx", "Switched "+domain+" back to Nginx.", a.setBackend(site, "nginx"))
 		return
 	case "permissions":
-		err := a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", "644")
+		err := a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", fileModeOf(site))
 		done("doctor", "Permissions fixed: folders 755, files 644, owned by the website.", err)
 		return
 	case "php-save-full":
@@ -756,15 +775,21 @@ func (a *App) listSites() []Site {
 		hue, letter := siteIdentity(domain)
 		kept, _ := a.loadSiteMeta(domain)
 		sites = append(sites, Site{
-			CacheMin: kept.cacheMinutes(),
-			Domain:   domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
+			CacheMin: kept.cacheMinutes(), NoPHP: kept.NoPHP,
+			Domain: domain, Root: root, Enabled: enabledErr == nil, PHPVersion: phpVersion,
 			Backend: backend, OldConfig: !strings.Contains(text, "# hostQ config: "+siteConfigVersion+"\n") || kept.User != "" && strings.Contains(text, "proxy_pass http://"+apacheBackendAddr+";"),
 			SSL:     strings.Contains(text, "ssl_certificate") && (a.certExists(domain) || ownCertificate(text) != nil),
 			Cache:   strings.Contains(text, "hostQ fastcgi cache: on"),
 			HeroHue: hue, HeroLetter: letter,
 		})
+		last := &sites[len(sites)-1]
+		if kept.App != nil {
+			last.App = kept.App.name()
+		}
+		if !kept.usesPHP() {
+			last.PHPVersion = ""
+		}
 		if size := int64(metrics.size(domain)); size > 0 {
-			last := &sites[len(sites)-1]
 			last.SizeBytes, last.SizeHuman = size, humanSize(size)
 		}
 	}
@@ -794,14 +819,22 @@ const siteConfigVersion = "9"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
-	if !phpVersionRe.MatchString(phpVersion) {
-		phpVersion = defaultPHPVersion()
-	}
 	m, err := a.knownMeta(domain)
 	if err != nil {
 		return err
 	}
-	m.Domain, m.Root, m.Cache, m.PHPVersion = domain, root, cache, phpVersion
+	switch {
+	case phpVersion == noPHP:
+		m.NoPHP = true
+	case phpVersionRe.MatchString(phpVersion):
+		m.PHPVersion, m.NoPHP = phpVersion, false
+	case m.usesPHP():
+		m.PHPVersion = defaultPHPVersion()
+	}
+	if !phpVersionRe.MatchString(m.PHPVersion) {
+		m.PHPVersion = defaultPHPVersion()
+	}
+	m.Domain, m.Root, m.Cache = domain, root, cache && m.usesPHP()
 	return a.applySite(m, a.hasCert(domain), false)
 }
 
@@ -810,12 +843,23 @@ func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string)
 // nginxsafe.go) and records the settings once Nginx has accepted them.
 func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 	before, known := a.loadSiteMeta(m.Domain)
-	share := unitWasOff(m.PHPVersion) || !known || before.PHPVersion != m.PHPVersion
-	if err := startPHP(m.PHPVersion); err != nil {
-		log.Printf("%s: %v", m.Domain, err)
+	share := !known || before.php() != m.php() || before.appMB() != m.appMB() || m.usesPHP() && unitWasOff(m.PHPVersion)
+	if m.usesPHP() {
+		if err := startPHP(m.PHPVersion); err != nil {
+			log.Printf("%s: %v", m.Domain, err)
+		}
 	}
 	if m.User != "" {
-		if err := a.ensurePool(m); err != nil {
+		ready := a.ensurePool
+		if !m.usesPHP() {
+			ready = a.ensureUser
+		}
+		if err := ready(m); err != nil {
+			return err
+		}
+	}
+	if m.App != nil {
+		if err := a.readyApp(m); err != nil {
 			return err
 		}
 	}
@@ -840,7 +884,10 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 	}
 	a.tidyApache(m)
 	if m.User != "" {
-		a.dropPools(m.Domain, m.PHPVersion)
+		a.dropPools(m.Domain, m.php())
+		if m.App == nil {
+			dropSiteApp(m.User)
+		}
 	}
 	if share { // another number of websites needs another share of the memory
 		a.retunePHP()
@@ -952,6 +999,12 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// (default) means Nginx talks to php-fpm directly. Read from disk so no
 	// caller has to thread the choice through.
 	backend := a.siteBackend(domain)
+	if !m.usesPHP() {
+		cache, phpVersion = false, noPHP
+	}
+	if m.App != nil {
+		backend = "app"
+	}
 	cacheBlock := ""
 	if cache {
 		cacheBlock = `
@@ -997,15 +1050,18 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// controller. Anything more nuanced (regex location overrides, etc.) the
 	// user can paste freely.
 	defaultLocationSlash := "    location / { try_files $uri $uri/ /index.php?$query_string; }\n"
+	if m.NoPHP {
+		defaultLocationSlash = "    location / { try_files $uri $uri/ =404; }\n"
+	}
 	if hasUserLocationSlash(extra) || hasUserLocationSlash(own) {
 		defaultLocationSlash = "    # location / is overridden by the site's custom Nginx config.\n"
 	}
 	limits, dotRule := "", ""
-	if backend == "apache" || !ownBodyLimitRe.MatchString(extra) {
+	if backend != "nginx" || !ownBodyLimitRe.MatchString(extra) {
 		limits = "    client_max_body_size " + bodyLimit(a.loadSitePHPIni(domain), nginxBodyLimit()) + ";\n"
 	}
 	// Hidden files hold passwords (.env) and source code (.git).
-	if backend == "apache" || !ownDotRuleRe.MatchString(extra) {
+	if backend != "nginx" || !ownDotRuleRe.MatchString(extra) {
 		dotRule = "    location ~ /\\.(?!well-known(?:/|$)) { deny all; }\n"
 	}
 	accessLog := a.keepSession() + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
@@ -1013,7 +1069,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	web := a.loadWebRules(domain)
 	accessLog += guardRules(m, web, extra+own) + filterLines(web, extra+own)
 	php := "unix:" + phpSocket(phpVersion, m.User)
-	if waveFits(web, backend, extra+own) {
+	if m.usesPHP() && waveFits(web, backend, extra+own) {
 		accessLog += waveLines(phpSocket(phpVersion, m.User)) + waveLimit(extra+own)
 		php = "$hostq_php"
 	}
@@ -1054,7 +1110,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		}
 	}
 	fileServer := ""
-	if backend != "apache" {
+	if backend == "nginx" {
 		var on bool
 		if static, on = withStaticZip(static, domain); on {
 			guard := ""
@@ -1079,6 +1135,9 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
         include fastcgi_params;%s%s
     }
 %s%s`, accessLog, root, defaultLocationSlash, links, php, cacheBlock, phpValueBlock, extraInclude, static)
+	if m.NoPHP { // and nobody may read the code of a program that lies there
+		siteBody = fmt.Sprintf("%s    root %s;\n    index index.html;\n%s    location ~* \\.(?:php[0-9]?|phtml|phar)(?:/|$) { return 404; }\n%s%s", accessLog, root, defaultLocationSlash, extraInclude, static)
+	}
 
 	// Apache backend: hand the whole site to the loopback Apache vhost so its
 	// .htaccess rules apply. Nginx proxies everything, keeping TLS and the
@@ -1086,16 +1145,11 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	// the custom Nginx include are all Nginx-FastCGI concepts — and the
 	// include could collide with this single `location /` — so we deliberately
 	// omit them here. Rewrite rules live in .htaccess in this mode.
-	if backend == "apache" {
-		siteBody = fmt.Sprintf(`%s    root %s;
-    location / {
-        proxy_pass http://%s;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-`, accessLog, root, apacheAddress(m))
+	switch backend {
+	case "apache":
+		siteBody = accessLog + "    root " + root + ";\n" + passOn(apacheAddress(m), false)
+	case "app": // in the same way. Nginx opens no file: they are the code of the app
+		siteBody = accessLog + "    root " + root + ";\n" + passOn(appAddress(m.App.Port), true)
 	}
 
 	cacheLabel := "off"

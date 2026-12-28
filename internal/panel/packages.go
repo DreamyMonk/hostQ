@@ -17,6 +17,7 @@ type PackageDef struct {
 	Service     string // systemd unit (empty if not a service)
 	Description string
 	Group       string // grouping for the UI
+	Runtime     string // for apps, such as "node:24", see appruntimes.go
 }
 
 // PackageInfo is the runtime snapshot of a PackageDef.
@@ -25,6 +26,7 @@ type PackageInfo struct {
 	Installed bool
 	Version   string
 	Active    bool
+	Update    bool // hostQ brings newer releases, and not the system
 }
 
 func managedPackages() []PackageDef {
@@ -45,6 +47,7 @@ func managedPackages() []PackageDef {
 		{ID: "composer", Name: "Composer", Apt: "composer", Description: "PHP dependency manager. Required to scaffold and manage Laravel apps from the panel.", Group: "Tooling"},
 		{ID: "wpcli", Name: "WP-CLI", Apt: "", Description: "Already installed by install.sh from the official phar build.", Group: "Tooling"},
 	}
+	defs = append(defs, runtimePackages()...)
 	for i := range defs {
 		defs[i].Service = distro.Here.Unit(defs[i].Service)
 	}
@@ -127,6 +130,10 @@ func (a *App) listPackagesInfo() []PackageInfo {
 		if d.ID == "wpcli" {
 			_, err := exec.LookPath("wp")
 			info.Installed, info.Active = err == nil, err == nil
+		} else if d.Runtime != "" {
+			info.Version = a.runtimeVersion(d.Runtime)
+			info.Installed = info.Version != ""
+			info.Update = info.Installed && strings.HasPrefix(d.Runtime, "node:") && !distro.Here.UsesDNF()
 		} else {
 			info.Version, info.Installed = versions[strings.Fields(d.Apt)[0]]
 		}

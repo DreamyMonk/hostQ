@@ -81,6 +81,8 @@ func hostQSitesOf(f facts) (sites []Site) {
 		get := func(end string) string { return f.files[hostQSites+domain+end] }
 		var m struct {
 			Cache, Smart, WebP, Locked, NoPrograms bool
+			NoPHP                                  bool
+			App                                    *App
 			CacheMin                               int
 			PHP, User                              string
 			Extensions                             []string
@@ -91,6 +93,7 @@ func hostQSitesOf(f facts) (sites []Site) {
 		}
 		site.Settings = Settings{
 			Cache: m.Cache || strings.Contains(conf, "hostQ fastcgi cache: on"), CacheMin: m.CacheMin, Smart: m.Smart, WebP: m.WebP,
+			App: m.App, NoPHP: m.NoPHP,
 			Locked: m.Locked, FreePrograms: m.User != "" && !m.NoPrograms, Extensions: m.Extensions,
 			Redis:  redis["hostq-redis-"+siteuser.Name(domain)+".service"],
 			Apache: strings.TrimSpace(get(".backend")) == "apache",

@@ -17,7 +17,7 @@
       <div class="field" style="min-width:74px"><label for="tk2">Day</label><input class="input mono" id="tk2" name="day" value="*"></div>
       <div class="field" style="min-width:74px"><label for="tk3">Month</label><input class="input mono" id="tk3" name="month" value="*"></div>
       <div class="field" style="min-width:74px"><label for="tk4">Weekday</label><input class="input mono" id="tk4" name="weekday" value="*"></div></div>
-    <div class="field"><label for="tk-cmd">Command</label><input class="input mono" id="tk-cmd" name="command" placeholder="php{{.Site.PHPVersion}} htdocs/cron.php" required>
+    <div class="field"><label for="tk-cmd">Command</label><input class="input mono" id="tk-cmd" name="command" placeholder="{{.Site.TaskExample}}" required>
       <span class="muted" style="font-size:13px">Paths start in the folder of this website, so its pages are in htdocs/. Times are in the time zone of the server.</span></div>
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-task">Cancel</button><button class="btn primary" name="action" value="cron-add">Add task</button></div></form></div></div>
 <script data-keep>

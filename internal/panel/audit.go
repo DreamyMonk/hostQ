@@ -50,6 +50,9 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 			data["SecBad"] = rep.Bad
 		}
 	}
+	if view == "site" || view == "siteadd" || siteViews[view] {
+		data["AppKinds"] = a.appKinds()
+	}
 	if _, ok := data["PaletteSites"]; !ok && view != "login" && view != "updating" {
 		data["PaletteSites"] = a.listSites()
 	}

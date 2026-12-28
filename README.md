@@ -39,6 +39,7 @@ so that other providers accept its messages. A mail service does that better.
 - [Screenshots](#screenshots)
 - [Install](#install)
 - [Apache with Nginx](#apache-with-nginx)
+- [Node.js and Python apps](#nodejs-and-python-apps)
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
 - [Security audit](#security-audit)
@@ -68,6 +69,7 @@ so that other providers accept its messages. A mail service does that better.
 | Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Apache | Optional, behind Nginx, for websites that need `.htaccess` |
+| Node.js and Python | Optional, for websites that are an app |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Attack filter | Refuses harmful requests, blocks addresses that keep trying, and checks new visitors when a website gets too many at once. Off until you turn it on |
@@ -187,6 +189,44 @@ To go back, use **Switch to Nginx (php-fpm)** in the same place.
 
 These Nginx features do not apply to a site while it runs through Apache:
 FastCGI cache, custom Nginx rules, and per-site PHP overrides.
+
+## Node.js and Python apps
+
+Both are optional, and off until you turn them on under **Services**. A website then has
+a page **App**, and **Add website** offers a small app to start with.
+
+| | |
+|---|---|
+| Versions | Node.js 22, 24 and 26 side by side, and the Python of the system |
+| Runs as | The website's own Linux user, as the service `hostq-app-<user>` |
+| Visitors | Nginx passes every request on, also WebSockets, and keeps HTTPS |
+| Memory | 256 MB to 1 GB at first, by the size of the server. You can change it |
+| After a crash | It starts again by itself, also when the server restarts |
+
+The app must listen on the port in the environment variable `PORT`, at `127.0.0.1`.
+hostQ gives each app a port that no other website can use.
+
+1. Upload the app to the folder of the website. Leave out `node_modules` and `.venv`.
+2. On the page **App**, press **Install packages**. It uses `package.json` or
+   `requirements.txt`, and can run `npm run build`.
+3. Check the command, such as `npm start` or
+   `gunicorn --bind 127.0.0.1:$PORT project.wsgi`, and save.
+
+Good to know:
+
+- On Rocky and AlmaLinux, Node.js comes from the system's packages and is updated with
+  them. On Debian and Ubuntu it comes from nodejs.org, checked against the checksums
+  there. **It does not update itself there**: press **Update** under Services.
+- Page cache, WordPress tools and your own Nginx rules do not work with an app.
+- Backups leave out `node_modules` and `.venv`. After restoring on another server, press
+  **Install packages**.
+- Customers can turn a website into an app only if you allow it under **Customers**.
+
+### A server without PHP
+
+A website that has only HTML and pictures can choose **No PHP** on its page PHP. When no
+website uses PHP any more, you can uninstall every version under **Services**.
+phpMyAdmin, WordPress and Laravel need PHP.
 
 ## MariaDB
 

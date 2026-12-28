@@ -124,7 +124,7 @@ var ownErrorRe = regexp.MustCompile(`(?m)^[^#\n]*\berror_page\s[^;]*\b502\b`)
 // waveFits: a website with a page of its own for this error keeps it, and one
 // that runs through Apache has no PHP that Nginx could keep free.
 func waveFits(web WebRules, backend, extra string) bool {
-	return web.Filter && backend != "apache" && system.FileExists(filterPath) && !ownErrorRe.MatchString(extra)
+	return web.Filter && backend == "nginx" && system.FileExists(filterPath) && !ownErrorRe.MatchString(extra)
 }
 
 // waveLines are for the server block. php is where PHP listens.

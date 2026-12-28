@@ -21,7 +21,7 @@
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-wpadd">Cancel</button><button class="btn primary" name="action" value="wp-{{$k}}-install">Install</button></div></form></div></div>
 {{end}}
 
-{{define "t-wp"}}{{$d := .Site.Domain}}{{$p := .Part}}
+{{define "t-wp"}}{{$d := .Site.Domain}}{{$p := .Part}}{{if .Site.App}}{{template "phponly" .}}{{else}}
 {{if .WPPass}}{{template "secret" (dict "Title" (print "New WordPress password for " .WPUser) "User" .WPUser "Pass" .WPPass)}}{{end}}
 {{if .NoCLI}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">{{if .Customer}}WordPress tools are not installed on this server. Ask your administrator to enable them.{{else}}WP-CLI is not installed on this server, so hostQ cannot manage WordPress.{{end}}</div></div>{{end}}
 {{if .HasWP}}{{$w := .WP}}
@@ -61,7 +61,7 @@
 <div class="card" style="max-width:760px"><h3>Install WordPress</h3><p class="muted">On {{$d}}, with its own database. The website must be empty.</p>
   <form method="post" action="/site-tool" data-busy="Installing WordPress…" data-hint="This takes about a minute."><input type="hidden" name="domain" value="{{$d}}">{{template "wpfields"}}
     <button class="btn primary" name="action" value="wp-install">{{icon "wordpress"}} Install WordPress</button></form></div>
-{{end}}{{end}}
+{{end}}{{end}}{{end}}
 
 {{define "wpfields"}}<div class="row"><div class="field"><label for="wf-t">Name of the website</label><input class="input" id="wf-t" name="wp_title" placeholder="My website"></div>
   <div class="field"><label for="wf-e">Your email</label><input class="input" id="wf-e" name="wp_email" type="email" autocomplete="email" required></div></div>

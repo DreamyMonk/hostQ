@@ -12,7 +12,7 @@ when "Customer" is set; the tests check that. */}}
 
 {{define "sitefacts"}}<table class="kv"><tbody>
   <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a>{{template "copy" (dict "T" .Root "N" "folder")}}</td></tr>
-  <tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{.PHPVersion}}</a></td></tr>
+  {{if .App}}<tr><td>App</td><td><a href="/site?domain={{.Domain}}&tab=app">{{.App}}</a></td></tr>{{else}}<tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{if .NoPHP}}Not used{{else}}{{.PHPVersion}}{{end}}</a></td></tr>{{end}}
   {{with .Managers}}<tr><td>Managed by</td><td><a href="/customers">{{.}}</a></td></tr>{{end}}
   <tr><td>Web server</td><td>{{if eq .Backend "apache"}}Nginx and Apache{{else}}Nginx{{end}}</td></tr>
 </tbody></table>{{end}}
@@ -49,8 +49,9 @@ when "Customer" is set; the tests check that. */}}
     <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b tight">{{template "sitefacts" .Site}}{{template "sitemore" .}}</div></div>
     <div class="pk-box"><div class="pk-box-h">Manage</div><div class="pk-box-b">
       {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">{{icon "wordpress"}}</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/site?domain={{.Domain}}&tab=wordpress">Manage</a></div>{{end}}
+      {{if .Site.App}}<div class="app-row"><div class="app-icon" style="background:var(--ink)">{{icon "box"}}</div><div class="app-meta"><b>{{.Site.App}}</b></div><a class="btn mini" href="/site?domain={{.Site.Domain}}&tab=app">Manage</a></div>{{end}}
       {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">{{icon "laravel"}}</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
-      {{if and (not .WPOnSite) (not .LaravelOnSite) (not .Blank)}}<p class="muted" style="margin:0 0 12px">This website has its own app. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your files</a>.</p>{{end}}
+      {{if and (not .WPOnSite) (not .LaravelOnSite) (not .Blank) (not .Site.App)}}<p class="muted" style="margin:0 0 12px">This website has its own app. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your files</a>.</p>{{end}}
       <div class="actions" style="margin-top:10px">
       {{if .Site.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
         <button class="btn" name="action" value="disable" data-confirm="Suspend {{.Site.Domain}}? Visitors cannot open it until you activate it again. Nothing is deleted.">{{icon "power"}} Suspend</button></form>{{end}}
@@ -65,7 +66,9 @@ when "Customer" is set; the tests check that. */}}
 
 {{if eq .Tab "cron"}}{{template "t-cron" .}}{{end}}
 
-{{if eq .Tab "cache"}}
+{{if eq .Tab "app"}}{{template "t-app" .}}{{end}}
+
+{{if and (eq .Tab "cache") (or .Site.App .Site.NoPHP)}}{{template "phponly" .}}{{else if eq .Tab "cache"}}
   <div class="card">
     <div class="sw-head"><h3>Page cache</h3>{{if ne .Site.Backend "apache"}}{{template "switch" (dict "To" "/site-action" "D" .Site.Domain "N" "Page cache" "On" .Site.Cache "A" "cache-on" "B" "cache-off")}}{{end}}</div>
     <p class="muted">Nginx keeps a ready copy of each page, so visitors who are not signed in get it without waiting for PHP.{{if and .Site.Cache .Smart.On (not .Smart.Missing)}} Changes in WordPress reach visitors within seconds.{{else if .Site.Cache}} Changes reach visitors after about {{if eq .Site.CacheMin 1}}a minute{{else}}{{.Site.CacheMin}} minutes{{end}}, or at once when you clear the cache.{{end}}</p>
@@ -114,7 +117,7 @@ when "Customer" is set; the tests check that. */}}
       <button class="btn" name="action" value="flush" data-confirm="Purge the shared FastCGI cache and reload Nginx?">{{icon "refresh"}} Flush cache</button>
     </form>
   </div>
-  <div class="card">
+  {{if not (or .Site.App .Site.NoPHP)}}<div class="card">
     <h3>{{icon "layers"}} Web server backend</h3>
     <p class="muted">Nginx always receives the visitors. If this site depends on <span class="mono">.htaccess</span> rules, Apache can run its PHP behind Nginx.</p>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -133,9 +136,10 @@ when "Customer" is set; the tests check that. */}}
       {{end}}
     </div>
     <p class="muted" style="font-size:12px;margin-top:8px">Install Apache on the <a href="/services">Services</a> page first. It answers only to Nginx on this server. The website needs its own user. It then gets an Apache of its own, which takes about 12 MB of memory.</p>
-  </div>
+  </div>{{end}}
   <div class="card">
     <h3>Custom Nginx config block</h3>
+    {{if .Site.App}}<p class="muted"><b>This website is an app that answers every address itself, so these directives rest.</b></p>{{end}}
     <p class="muted">These directives are included inside every <span class="mono">server { ... }</span> block hostQ writes for {{.Site.Domain}} (both port 80 and port 443 when SSL is on). Use this to add the rewrite rules your <span class="mono">.htaccess</span> used to handle on Apache — Nginx does not read <span class="mono">.htaccess</span>.</p>
     <form method="post" action="/site-nginx">
       <input type="hidden" name="domain" value="{{.Site.Domain}}">

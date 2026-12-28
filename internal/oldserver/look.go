@@ -41,6 +41,15 @@ type Settings struct {
 	CacheMin                                                int
 	Extensions                                              []string
 	PHPIni, WebRules, Nginx                                 string
+	App                                                     *App // nil for an ordinary website
+	NoPHP                                                   bool
+}
+
+// App says how a website runs that is a program in Node.js or Python.
+type App struct {
+	Kind, Version, Start string
+	Env                  []string `json:"env"`
+	MemMB                int
 }
 
 type Database struct {

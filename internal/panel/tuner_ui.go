@@ -38,6 +38,12 @@ func (s TuneState) changedSize(mem int) bool {
 // share is counted once ("Pss"), which a plain sum of RSS gets wrong for PHP.
 func memoryNow() map[string]int {
 	sums := map[string]int{}
+	for _, path := range globServer("/sys/fs/cgroup/system.slice/hostq-app-*.service/memory.current") {
+		data, _ := os.ReadFile(path)
+		if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+			sums["apps"] += n / 1024
+		}
+	}
 	for _, dir := range globServer("/proc/[0-9]*") {
 		comm, _ := os.ReadFile(filepath.Join(dir, "comm"))
 		name := strings.TrimSpace(string(comm))

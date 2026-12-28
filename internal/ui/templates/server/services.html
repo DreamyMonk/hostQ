@@ -24,9 +24,11 @@
                 <form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini primary" name="action" value="start">{{icon "play"}} Start</button></form>
               {{end}}
             {{end}}
-            {{if .Apt}}<form method="post" style="display:inline" data-confirm="Uninstall {{.Name}}? Configuration files will be purged."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="uninstall">{{icon "trash"}} Uninstall</button></form>{{end}}
+            {{if .Update}}<form method="post" style="display:inline" data-busy="Updating…"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="install">{{icon "refresh"}} Update</button></form>{{end}}
+            {{if .Runtime}}<form method="post" style="display:inline" data-confirm="Turn off {{.Name}}?"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="uninstall">{{icon "trash"}} Uninstall</button></form>
+            {{else if .Apt}}<form method="post" style="display:inline" data-confirm="Uninstall {{.Name}}? Configuration files will be purged."><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini danger" name="action" value="uninstall">{{icon "trash"}} Uninstall</button></form>{{end}}
           {{else}}
-            {{if .Apt}}<form method="post" style="display:inline"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="install">{{icon "download"}} Install</button></form>{{else}}<span class="muted">built-in</span>{{end}}
+            {{if or .Apt .Runtime}}<form method="post" style="display:inline" data-busy="Installing…"><input type="hidden" name="id" value="{{.ID}}"><button class="btn mini" name="action" value="install">{{icon "download"}} Install</button></form>{{else}}<span class="muted">built-in</span>{{end}}
           {{end}}
         </div></td>
       </tr>{{else}}<tr><td colspan="4" class="muted">No managed components declared.</td></tr>{{end}}

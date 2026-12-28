@@ -45,8 +45,25 @@ type SiteMeta struct {
 	// let it go on for the rest of the month named in TrafficPass. See limits.go.
 	Paused      bool   `json:"paused,omitempty"`
 	TrafficPass string `json:"trafficPass,omitempty"`
-	Updated     string `json:"updated,omitempty"`
+	// A website can be an app, see siteapps.go, or have no program at all.
+	App     *SiteApp `json:"app,omitempty"`
+	NoPHP   bool     `json:"noPHP,omitempty"`
+	Updated string   `json:"updated,omitempty"`
 }
+
+func (m SiteMeta) usesPHP() bool { return m.App == nil && !m.NoPHP }
+
+// php is the PHP version that this website needs now, "" for none. PHPVersion also
+// remembers the one from before.
+func (m SiteMeta) php() string {
+	if m.usesPHP() {
+		return m.PHPVersion
+	}
+	return ""
+}
+
+// noPHP is a choice next to the versions.
+const noPHP = "none"
 
 // cacheMinutes tells how long the page cache keeps a page.
 func (m SiteMeta) cacheMinutes() int {
@@ -248,6 +265,11 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 		if a.siteBackend(m.Domain) == "apache" && apacheInstalled() {
 			if err := a.writeApacheSite(m); err != nil {
 				log.Printf("%s: apache vhost: %v", m.Domain, err)
+			}
+		}
+		if m.App != nil {
+			if err := a.readyApp(m); err != nil {
+				log.Printf("%s: app: %v", m.Domain, err)
 			}
 		}
 		conf := []byte(a.renderSite(m, a.hasCert(m.Domain), ssl6))

@@ -268,7 +268,17 @@ func (a *App) setOffline(domain string, off, paused bool) error {
 		if err := os.Remove(link); err != nil && !os.IsNotExist(err) {
 			return err
 		}
+		if m.App != nil { // it would only take memory
+			if err := a.runSiteApp(m, false); err != nil {
+				return err
+			}
+		}
 		return testAndReloadNginx()
+	}
+	if m.App != nil {
+		if err := a.runSiteApp(m, false); err != nil {
+			return err
+		}
 	}
 	_ = os.Remove(link)
 	if err := os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), link); err != nil {

@@ -63,6 +63,10 @@ func (a *App) appTool(r *http.Request, site Site, customer bool, action string) 
 		return res, errors.New("Composer is not installed. Install it on the Services page first")
 	case !site.Enabled:
 		return res, errors.New("this website is suspended")
+	case site.App != "":
+		return res, errors.New("this website is an app")
+	case site.NoPHP:
+		return res, errors.New("Laravel needs PHP. Choose a version on the page PHP first")
 	case site.Backend == "apache":
 		return res, errors.New("switch this website to Nginx first")
 	}

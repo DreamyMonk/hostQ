@@ -60,7 +60,8 @@ func buildNav(data map[string]any) Nav {
 		}
 		n.Domain = site.Domain
 		tools, _ := data["Tools"].(bool)
-		n.Groups = siteNav(site.Domain, customer == "", customer == "" || tools)
+		kinds, _ := data["AppKinds"].([]AppRuntime)
+		n.Groups = appNav(siteNav(site.Domain, customer == "", customer == "" || tools), site, customer == "" || tools, len(kinds) > 0)
 	case customer != "":
 		tools, _ := data["Tools"].(bool)
 		if n.Domain, _ = data["Back"].(string); n.Domain != "" {
@@ -152,6 +153,28 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 	return []NavGroup{{"Website", site}, {"Settings", settings}, {"Monitoring", health}}
 }
 
+// appNav adds the page App, and leaves out what only works with PHP.
+func appNav(groups []NavGroup, site Site, tools, offered bool) []NavGroup {
+	for g := range groups {
+		items := []NavItem{}
+		for _, item := range groups[g].Items {
+			if site.App != "" && (item.Key == "php" || item.Key == "wordpress" || item.Key == "cache") {
+				continue
+			}
+			items = append(items, item)
+			if item.Key == "overview" && tools && (site.App != "" || offered) {
+				icon := "nodejs"
+				if site.App == "Python" {
+					icon = "python"
+				}
+				items = append(items, NavItem{Key: "app", Name: "App", Icon: icon, Href: siteHref(site.Domain, "app")})
+			}
+		}
+		groups[g].Items = items
+	}
+	return groups
+}
+
 // customerNav is the menu of a customer who has no website yet.
 func customerNav() []NavGroup {
 	return []NavGroup{{"Account", []NavItem{
@@ -200,6 +223,8 @@ func adminNav(updates, bad int) []NavGroup {
 // serviceIcon picks the picture of a package on the Services page.
 func serviceIcon(id string) string {
 	switch {
+	case strings.HasPrefix(id, "node"):
+		return "nodejs"
 	case strings.HasPrefix(id, "php") && id != "phpmyadmin":
 		return "php"
 	case ui.IsBrand(id):

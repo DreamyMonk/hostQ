@@ -56,7 +56,7 @@ func (a *App) setLock(site Site, on bool) error {
 		return a.unlockSite(site, m)
 	}
 	wp, isWP := a.siteWP(site)
-	if !isWP {
+	if !isWP || !m.usesPHP() {
 		return errors.New("only a website with WordPress can be locked")
 	}
 	if !a.ownUser(site.Domain) {

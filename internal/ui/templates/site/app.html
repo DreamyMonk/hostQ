@@ -1,0 +1,46 @@
+{{/* A website that is an app in Node.js or Python. Customers see it too. */}}
+{{define "t-app"}}{{$d := .Site.Domain}}{{$c := .Customer}}{{with .App}}
+{{if not .On}}
+<div class="card"><h3>Run this website as an app</h3>
+  <p class="muted">Instead of PHP, a program that you wrote or uploaded answers every visitor. It runs as this website's own user, and starts again by itself after a crash or a restart of the server.</p>
+  {{if not .Runtimes}}<p>{{if $c}}Node.js and Python are not installed on this server. Ask your administrator to enable them.{{else}}Turn on Node.js or Python first.</p><a class="btn primary" href="/services">Open Services</a>{{end}}
+  {{else if .Behind}}<div class="pk-alert info">{{icon "info"}}<div class="grow">{{.Behind}}</div><a class="btn mini" href="/site?domain={{$d}}&tab=nginx">Open Web server</a></div>
+  {{else}}<form method="post" action="/site-tool" data-busy="Starting the app…" data-confirm="Make {{$d}} an app? The app then answers every visitor. PHP is off for this website, and its files are kept."><input type="hidden" name="domain" value="{{$d}}">
+    <div class="field" style="max-width:320px"><label for="ap-on">Runs on</label><select class="input" id="ap-on" name="runtime">{{range .Runtimes}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select></div>
+    <button class="btn primary" name="action" value="run-on">Make it an app</button></form>{{end}}</div>
+{{else}}
+{{if .Public}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>The app listens to the whole internet.</b> Let it listen on <span class="mono">127.0.0.1</span> only, or on the address in <span class="mono">HOST</span>. Otherwise only the firewall keeps people from going around HTTPS.</div></div>{{end}}
+<div class="pk-box"><div class="pk-box-h">{{.Name}} app<span class="state {{if .Answers}}on{{else}}off{{end}}">{{.State}}</span></div>
+  <div class="pk-box-b">
+    <p class="muted" style="margin-top:0">{{if .Used}}It uses {{.Used}} of {{.MemMB}} MB.{{else}}It may use {{.MemMB}} MB.{{end}} The app has to listen on port <span class="mono">{{.Port}}</span>, which it finds in <span class="mono">PORT</span>.</p>
+    <div class="actions">
+      {{if .Stopped}}<form method="post" action="/site-tool" data-busy="Starting…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="run-start">{{icon "play"}} Start</button></form>
+      {{else}}<form method="post" action="/site-tool" data-busy="Restarting…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="run-restart">{{icon "refresh"}} Restart</button></form>
+      <form method="post" action="/site-tool" data-busy="Stopping…" data-confirm="Stop the app? Visitors see an error page until you start it again."><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="run-stop">{{icon "stop"}} Stop</button></form>{{end}}
+      <a class="btn" href="/files?path=/{{$d}}/htdocs">{{icon "folder"}} Files</a>
+    </div></div></div>
+
+<form method="post" action="/site-tool" class="card" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
+  <h3>How it starts</h3>
+  <div class="field"><label for="ap-start">Command</label><input class="input mono" id="ap-start" name="start" value="{{.Start}}" required maxlength="1000" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <span class="muted" style="font-size:13px">It runs in the folder of the website. {{if eq .Kind "node"}}Usual are <span class="mono">npm start</span> and <span class="mono">node server.js</span>.{{else}}For Django or Flask: <span class="mono">gunicorn --bind 127.0.0.1:$PORT project.wsgi</span>, with gunicorn in requirements.txt.{{end}}</span></div>
+  <div class="row"><div class="field"><label for="ap-run">Runs on</label><select class="input" id="ap-run" name="runtime">{{$id := .ID}}{{$k := .Kind}}{{range .Runtimes}}{{if eq .Kind $k}}<option value="{{.ID}}"{{if eq .ID $id}} selected{{end}}>{{.Name}}</option>{{end}}{{else}}<option value="">{{.Name}}, not installed</option>{{end}}</select></div>
+    {{if not $c}}{{$m := .MemMB}}<div class="field"><label for="ap-mem">Memory at most</label><select class="input" id="ap-mem" name="mem">{{range .Mems}}<option value="{{.}}"{{if eq . $m}} selected{{end}}>{{.}} MB</option>{{end}}</select><span class="muted" style="font-size:13px">An app that needs more is restarted.</span></div>{{end}}</div>
+  <div class="field"><label for="ap-env">Settings of the app</label><textarea class="input mono" id="ap-env" name="env" rows="5" spellcheck="false" autocapitalize="none" placeholder="DATABASE_URL=mysql://user:password@127.0.0.1/name">{{.Env}}</textarea>
+    <span class="muted" style="font-size:13px">One NAME=value in each line. The app finds them in its environment. They can hold passwords, because no visitor can see them.</span></div>
+  <button class="btn primary" name="action" value="run-save">{{icon "check"}} Save and restart</button></form>
+
+<div class="card"><h3>Packages</h3>
+  {{if .Packages}}<p class="muted">Installs what <span class="mono">{{.Packages}}</span> lists{{if eq .Kind "python"}}, into the folder <span class="mono">.venv</span>{{end}}, and restarts the app. Do this after each upload that changes the list. Backups leave these packages out, because this button brings them back.</p>
+  <form method="post" action="/site-tool" data-busy="Installing packages…" data-hint="This can take a few minutes. You can leave this page open."><input type="hidden" name="domain" value="{{$d}}">
+    {{if .Build}}<label class="pk-check" style="border:0"><input type="checkbox" name="build" value="1" checked> <span>Then build it, with <span class="mono">npm run build</span></span></label>{{end}}
+    <button class="btn" name="action" value="run-install">{{icon "download"}} Install packages</button></form>
+  {{else}}<p class="muted">Put a file <span class="mono">{{if eq .Kind "node"}}package.json{{else}}requirements.txt{{end}}</span> into the folder of the website to install packages here.</p>{{end}}
+  {{if .Installed}}<details style="margin-top:12px"><summary>What the last installation wrote</summary><pre class="pk-log">{{.Installed}}</pre></details>{{end}}</div>
+
+<div class="card"><h3>What the app wrote</h3>
+  {{if .Log}}<pre class="pk-log">{{.Log}}</pre>{{else}}<p class="muted">Nothing yet.</p>{{end}}</div>
+
+{{if or (not $c) $.AppKinds}}<div class="card"><h3>Back to an ordinary website</h3><p class="muted">Visitors then get the files in the folder of the website, with PHP if you use it. Move the code of the app out of that folder first, because everybody could read it.</p>
+  <form method="post" action="/site-tool" data-busy="Changing…" data-confirm="End the app of {{$d}}? Visitors can then open the files in its folder."><input type="hidden" name="domain" value="{{$d}}"><button class="btn danger" name="action" value="run-off">End the app</button></form></div>{{end}}
+{{end}}{{end}}{{end}}

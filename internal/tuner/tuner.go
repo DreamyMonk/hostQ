@@ -37,6 +37,7 @@ type Input struct {
 	OwnRedis      int // websites with their own Redis
 	OwnApache     int // websites with their own Apache
 	OwnWorkers    int // how many visitors PHP answers at once for all websites with their own user
+	AppsMB        int // what the apps of websites may use
 	// PeakConnections is the most database connections seen at once.
 	PeakConnections int
 }
@@ -61,6 +62,7 @@ type Plan struct {
 	PHP            []phpShare
 	RedisMB        int
 	OwnRedisMB     int // what websites with their own Redis may use together
+	AppsMB         int // for websites that are an app
 	ApacheMB       int
 	ApacheWorkers  int
 	OnDemand       bool // PHP workers start only when a visitor comes
@@ -107,6 +109,8 @@ func Make(in Input) Plan {
 	}
 	// Few of them fill up at the same time.
 	p.OwnRedisMB = in.OwnRedis * SiteRedisMB(in.MemMB) / 2
+	// The rest still has to work when they are allowed more than there is.
+	p.AppsMB = Min(in.AppsMB, in.MemMB/2)
 	if in.Apache {
 		p.ApacheMB, p.ApacheWorkers = t.apacheMB+in.OwnApache*siteApacheMB, t.apacheWorkers
 	}
@@ -115,7 +119,7 @@ func Make(in Input) Plan {
 		uses = []PHPUse{{Version: "8.4", Admin: true}}
 	}
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Version < uses[j].Version })
-	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.OwnRedisMB - p.ApacheMB
+	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.OwnRedisMB - p.AppsMB - p.ApacheMB
 	for _, u := range uses {
 		s := phpShare{Version: u.Version, Workers: 1, OPcacheMB: t.opcache, Admin: u.Admin}
 		if u.Admin {
@@ -210,7 +214,7 @@ func (p Plan) PHPMB() int {
 func (p Plan) DBMB() int { return p.BufferPoolMB + p.DBOtherMB }
 
 func (p Plan) TotalMB() int {
-	return p.ReserveMB + p.DBMB() + p.PHPMB() + p.RedisMB + p.OwnRedisMB + p.ApacheMB
+	return p.ReserveMB + p.DBMB() + p.PHPMB() + p.RedisMB + p.OwnRedisMB + p.AppsMB + p.ApacheMB
 }
 
 func (p Plan) FreeMB() int { return p.MemMB - p.TotalMB() }
@@ -504,6 +508,9 @@ func (p Plan) Budget(now map[string]int) []BudgetRow {
 			row.Now = used("redis")
 		}
 		rows = append(rows, row)
+	}
+	if p.AppsMB > 0 {
+		rows = append(rows, BudgetRow{Name: "Apps", Note: "websites with Node.js or Python", LimitMB: p.AppsMB, Color: "--ok", Now: used("apps")})
 	}
 	if p.RedisMB > 0 {
 		rows = append(rows, BudgetRow{Name: "Redis", Note: "oldest entries go first when it is full", LimitMB: p.RedisMB, Color: "--c-salmon", Now: used("redis")})

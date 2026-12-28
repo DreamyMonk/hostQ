@@ -32,14 +32,17 @@ func (a *App) php(w http.ResponseWriter, r *http.Request) {
 	for _, v := range policy.Hidden {
 		hidden[v] = true
 	}
-	uses := map[string]int{}
+	uses, sites := map[string]int{}, []Site{}
 	for _, s := range a.listSites() {
-		uses[s.PHPVersion]++
+		if s.App == "" {
+			uses[s.PHPVersion]++
+			sites = append(sites, s)
+		}
 	}
 	a.render(w, "php", map[string]any{
 		"Title":     "PHP",
 		"PHP":       a.listPHP(),
-		"Sites":     a.listSites(),
+		"Sites":     sites,
 		"Installed": installed,
 		"Hidden":    hidden,
 		"Default":   policy.Default,

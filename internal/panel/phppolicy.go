@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,6 +76,18 @@ func (a *App) newSitePHP() string {
 		return v
 	}
 	return defaultPHPVersion()
+}
+
+// emptySitePHP is for a website that is still empty: a server can do without PHP.
+func (a *App) emptySitePHP() string {
+	if len(installedPHP()) == 0 && runtime.GOOS == "linux" {
+		return noPHP
+	}
+	return a.newSitePHP()
+}
+
+func installedPHP() []string {
+	return installedVersions(phpDaemonPath)
 }
 
 // offeredPHP lists the versions a website can be switched to, newest first. The
@@ -211,6 +224,12 @@ func (a *App) switchPHP(domain, version string) error {
 	if !ok {
 		return errors.New(domain + " is not on this server")
 	}
+	if site.App != "" {
+		return errors.New(domain + " is an app. Make it an ordinary website first, on its page App")
+	}
+	if version == noPHP {
+		return a.stopPHP(site)
+	}
 	if !phpVersionRe.MatchString(version) {
 		return errors.New("that is not a PHP version")
 	}
@@ -222,6 +241,21 @@ func (a *App) switchPHP(domain, version string) error {
 		err = a.writeNginxSite(site.Domain, site.Root, site.Cache, version)
 		a.retunePHP()
 	}
+	return err
+}
+
+// stopPHP is for a website that has only files such as HTML and pictures.
+func (a *App) stopPHP(site Site) error {
+	switch {
+	case site.NoPHP:
+		return nil
+	case site.Backend == "apache":
+		return errors.New("switch this website from Apache to Nginx first")
+	case system.PathTaken(filepath.Join(site.Root, "index.php")):
+		return errors.New("this website has a file index.php, which needs PHP")
+	}
+	err := a.writeNginxSite(site.Domain, site.Root, false, noPHP)
+	a.retunePHP()
 	return err
 }
 
@@ -362,7 +396,7 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 	// Websites may have lost or gained the right to load one of their own.
 	a.withConfigLock(func() {
 		for _, m := range a.listSiteMeta() {
-			if m.User != "" && m.PHPVersion == ver && len(m.Extensions) > 0 {
+			if m.User != "" && m.php() == ver && len(m.Extensions) > 0 {
 				if err := a.ensurePool(m); err != nil {
 					failed = append(failed, m.Domain)
 				}

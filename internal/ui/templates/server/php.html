@@ -27,7 +27,7 @@
   <table><thead><tr><th>Website</th><th>PHP version</th><th></th></tr></thead><tbody>
     {{range .Sites}}{{$v := .PHPVersion}}<tr><td><a href="/site?domain={{.Domain}}&tab=php">{{.Domain}}</a></td>
       <td colspan="2"><form method="post" action="/php" class="actions" data-busy="Switching…"><input type="hidden" name="domain" value="{{.Domain}}">
-        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (ne .Status "missing") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}</select>
+        <select class="input" name="version" aria-label="PHP version for {{.Domain}}" style="width:auto">{{range $.PHP}}{{if or (ne .Status "missing") (eq .Version $v)}}<option {{if eq .Version $v}}selected{{end}}>{{.Version}}</option>{{end}}{{end}}<option value="none"{{if .NoPHP}} selected{{end}}>No PHP</option></select>
         <button class="btn">Switch version</button></form></td></tr>
     {{else}}<tr><td class="muted" colspan="3">No websites yet.</td></tr>{{end}}</tbody></table>
 </div>

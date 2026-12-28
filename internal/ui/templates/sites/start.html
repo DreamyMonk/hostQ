@@ -6,7 +6,8 @@
 {{define "starters"}}<div class="mode-row big">
   {{template "startcard" (dict "V" "blank" "I" "folder" "N" "Start from scratch" "Text" "A starter page you replace with your own files." "On" true)}}
   {{template "startcard" (dict "V" "wordpress" "I" "wordpress" "N" "Install WordPress" "Text" "Database and admin account included, ready to sign in." "Customer" .Customer "Missing" (missing "wp"))}}
-  {{template "startcard" (dict "V" "laravel" "I" "laravel" "N" "Install Laravel" "Text" "A new project with its database and settings in place." "Customer" .Customer "Missing" (missing "composer"))}}
+  {{range .AppKinds}}{{template "startcard" (dict "V" .Kind "I" (svcicon .Kind) "N" (print .Name " app") "Text" "A small app that runs at once. Replace it with yours.")}}
+  {{end}}{{template "startcard" (dict "V" "laravel" "I" "laravel" "N" "Install Laravel" "Text" "A new project with its database and settings in place." "Customer" .Customer "Missing" (missing "composer"))}}
 </div>{{end}}
 
 {{define "sitestart"}}{{if .Blank}}{{$d := .Site.Domain}}{{$wp := missing "wp"}}{{$lv := missing "composer"}}<div class="pk-box"><div class="pk-box-h">This website is empty. What should it be?</div><div class="pk-box-b"><div class="mode-row big" style="margin:0">
@@ -14,5 +15,6 @@
   {{else}}<a class="mode-card" href="/site?domain={{$d}}&tab=wordpress"><span class="mode-ic">{{icon "wordpress"}}</span><span class="mode-title">Install WordPress</span><span class="mode-desc">Database and admin account included, ready to sign in.</span></a>{{end}}
   {{if $lv}}<div class="mode-card off"><span class="mode-ic">{{icon "laravel"}}</span><span class="mode-title">Install Laravel</span><span class="mode-desc">{{template "missing" (dict "Missing" $lv "Customer" .Customer)}}</span></div>
   {{else}}<form method="post" action="/site-tool" data-busy="Installing Laravel…" data-hint="This takes a few minutes. You can leave this page open." data-confirm="Install Laravel on {{$d}}?"><input type="hidden" name="domain" value="{{$d}}"><button class="mode-card" name="action" value="app-laravel"><span class="mode-ic">{{icon "laravel"}}</span><span class="mode-title">Install Laravel</span><span class="mode-desc">A new project with its database and settings in place.</span></button></form>{{end}}
+  {{range .AppKinds}}<form method="post" action="/site-tool" data-busy="Starting the app…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="runtime" value="{{.ID}}"><button class="mode-card" name="action" value="run-on"><span class="mode-ic">{{icon (svcicon .Kind)}}</span><span class="mode-title">{{.Name}} app</span><span class="mode-desc">A small app that runs at once. Replace it with yours.</span></button></form>{{end}}
   <a class="mode-card" href="/files?path=/{{$d}}/htdocs"><span class="mode-ic">{{icon "upload"}}</span><span class="mode-title">Upload your files</span><span class="mode-desc">Open the file manager and replace the starter page.</span></a>
 </div></div></div>{{end}}{{end}}
