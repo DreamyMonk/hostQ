@@ -55,11 +55,12 @@ const (
 	nginxTuneFile     = "/etc/nginx/conf.d/hostq-tuning.conf"
 	nginxMainTuneFile = "/etc/nginx/modules-enabled/99-hostq-tuning.conf"
 	nginxMainFile     = "/etc/nginx/nginx.conf"
-	mariadbTuneFile   = "/etc/mysql/mariadb.conf.d/zz-hostq-tuning.cnf"
 	mariadbUnitFile   = "/etc/systemd/system/mariadb.service.d/hostq-tuning.conf"
 	apacheTuneFile    = "/etc/apache2/conf-enabled/hostq-tuning.conf"
 	sysctlTuneFile    = "/etc/sysctl.d/60-hostq-tuning.conf"
 )
+
+var mariadbTuneFile = distro.Here.DBSettings + "/zz-hostq-tuning.cnf"
 
 func phpTuneFiles(v string) (pool, ini, unit string) {
 	return distro.Here.PHPPools(v) + "/zz-hostq-tuning.conf", distro.Here.PHPSettings(v) + "/99-hostq-tuning.ini", "/etc/systemd/system/" + distro.Here.PHPUnit(v) + ".service.d/hostq-tuning.conf"
@@ -331,7 +332,7 @@ func ownNginx() map[string]bool {
 
 func ownMariaDB() map[string]bool {
 	own := map[string]bool{}
-	for _, pattern := range []string{"/etc/mysql/my.cnf", "/etc/mysql/mariadb.cnf", "/etc/mysql/conf.d/*.cnf", "/etc/mysql/mariadb.conf.d/*.cnf"} {
+	for _, pattern := range distro.Here.DBFiles() {
 		for _, path := range globServer(pattern) {
 			if filepath.Base(path) == filepath.Base(mariadbTuneFile) {
 				continue

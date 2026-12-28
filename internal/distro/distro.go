@@ -15,6 +15,9 @@ type System struct {
 
 	phpUnit, phpDaemon, phpCommand       string
 	phpPools, phpSettings, phpMainConfig string
+
+	PMAProgram, PMAConfig, PMAData string // the folders of phpMyAdmin
+	DBSettings                     string // the folder with the small files for MariaDB
 }
 
 // Debian is Debian and Ubuntu.
@@ -27,6 +30,10 @@ var Debian = System{
 	phpPools:      "/etc/php/{v}/fpm/pool.d",
 	phpSettings:   "/etc/php/{v}/fpm/conf.d",
 	phpMainConfig: "/etc/php/{v}/fpm/php.ini",
+	PMAProgram:    "/usr/share/phpmyadmin",
+	PMAConfig:     "/etc/phpmyadmin",
+	PMAData:       "/var/lib/phpmyadmin",
+	DBSettings:    "/etc/mysql/mariadb.conf.d",
 }
 
 // RHEL is Rocky Linux and AlmaLinux 10, with the PHP packages of Remi. hostQ cannot
@@ -40,6 +47,10 @@ var RHEL = System{
 	phpPools:      "/etc/opt/remi/php{n}/php-fpm.d",
 	phpSettings:   "/etc/opt/remi/php{n}/php.d",
 	phpMainConfig: "/etc/opt/remi/php{n}/php.ini",
+	PMAProgram:    "/usr/share/phpMyAdmin",
+	PMAConfig:     "/etc/phpMyAdmin",
+	PMAData:       "/var/lib/phpMyAdmin",
+	DBSettings:    "/etc/my.cnf.d",
 }
 
 // Here is the system that hostQ runs on.
@@ -68,6 +79,14 @@ func fromRelease(text string) System {
 
 func fill(name, version string) string {
 	return strings.NewReplacer("{v}", version, "{n}", strings.ReplaceAll(version, ".", "")).Replace(name)
+}
+
+// DBFiles are all files that MariaDB reads its settings from.
+func (s System) DBFiles() []string {
+	if s.Family == RHEL.Family {
+		return []string{"/etc/my.cnf", s.DBSettings + "/*.cnf"}
+	}
+	return []string{"/etc/mysql/my.cnf", "/etc/mysql/mariadb.cnf", "/etc/mysql/conf.d/*.cnf", s.DBSettings + "/*.cnf"}
 }
 
 // PHPUnit is the service of a PHP version.

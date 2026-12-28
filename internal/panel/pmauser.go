@@ -28,13 +28,14 @@ const (
 	pmaUser     = "hostq-pma"
 	pmaPoolName = "hostq-pma.conf"
 
-	pmaHome    = "/var/lib/hostq-pma"
-	pmaOwnConf = pmaConfDDir + "/hostq-user.php"
+	pmaHome = "/var/lib/hostq-pma"
 )
+
+var pmaOwnConf = pmaConfDDir + "/hostq-user.php"
 
 // pmaSecrets are the files with phpMyAdmin's own passwords. The packages give them
 // to the group www-data when they make them.
-var pmaSecrets = []string{pmaConfigDBPath, "/var/lib/phpmyadmin/blowfish_secret.inc.php", pmaConfDPath}
+var pmaSecrets = []string{pmaConfigDBPath, distro.Here.PMAData + "/blowfish_secret.inc.php", pmaConfDPath}
 
 func pmaPoolPath(version string) string {
 	return filepath.Join(distro.Here.PHPPools(version), pmaPoolName)
@@ -58,7 +59,7 @@ pm.max_requests = 500
 ; PHP keeps compiled files in memory that all websites share. A file that a website
 ; with other settings compiled can fail here, so phpMyAdmin does without.
 php_admin_value[opcache.enable] = 0
-php_admin_value[open_basedir] = /usr/share/phpmyadmin/:/usr/share/doc/phpmyadmin/:/etc/phpmyadmin/:/var/lib/phpmyadmin/:/usr/share/php/:/usr/share/javascript/:` + pmaHome + `/
+php_admin_value[open_basedir] = ` + distro.Here.PMAProgram + `/:/usr/share/doc/phpmyadmin/:` + distro.Here.PMAConfig + `/:` + distro.Here.PMAData + `/:/usr/share/php/:/usr/share/javascript/:` + pmaHome + `/
 php_admin_value[upload_tmp_dir] = ` + pmaHome + `/tmp
 php_admin_value[sys_temp_dir] = ` + pmaHome + `/tmp
 php_admin_value[session.save_path] = ` + pmaHome + `/sessions
@@ -148,6 +149,11 @@ func (a *App) ensurePMAPool() error {
 	if err := os.MkdirAll(pmaConfDDir, 0755); err != nil {
 		return err
 	}
+	if distro.Here.UsesDNF() {
+		if err := joinPMASettings(distro.Here.PMAConfig, run.GID); err != nil {
+			return err
+		}
+	}
 	if old, _ := os.ReadFile(pmaOwnConf); string(old) != pmaOwnSettings {
 		if err := system.WriteFileAtomic(pmaOwnConf, []byte(pmaOwnSettings), 0644); err != nil {
 			return err
@@ -190,6 +196,38 @@ func (a *App) ensurePMAPool() error {
 	}
 	dropPMAPools(version)
 	return closePMASecrets()
+}
+
+// joinPMASettings makes phpMyAdmin of Rocky Linux read the folder conf.d, as it does
+// on Debian. It also gets a new secret for its cookies: the package makes one from
+// $RANDOM, which can be guessed.
+func joinPMASettings(dir string, gid int) error {
+	main, secret := dir+"/config.inc.php", dir+"/conf.d/hostq-secret.php"
+	if _, err := os.Lstat(secret); err != nil {
+		if err := system.WriteFileAtomic(secret, []byte("<?php\n// hostQ managed\n$cfg['blowfish_secret'] = '"+randomToken()[:32]+"';\n"), 0600); err != nil {
+			return err
+		}
+	}
+	old, err := os.ReadFile(main)
+	if err != nil {
+		return err
+	}
+	line := "foreach (glob('" + dir + "/conf.d/*.php') as $hostq) { include $hostq; }"
+	if !strings.Contains(string(old), line) {
+		text := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(string(old)), "?>")) + "\n\n// hostQ managed\n" + line + "\n"
+		if err := system.WriteFileAtomic(main, []byte(text), 0600); err != nil {
+			return err
+		}
+	}
+	for path, mode := range map[string]os.FileMode{dir: 0750, main: 0640, secret: 0640} {
+		if err := os.Lchown(path, 0, gid); err != nil {
+			return err
+		}
+		if err := os.Chmod(path, mode); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // closePMASecrets lets only phpMyAdmin itself read its passwords.

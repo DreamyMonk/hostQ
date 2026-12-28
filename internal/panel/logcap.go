@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -15,7 +16,7 @@ import (
 
 const logCapBytes = 100 << 20
 
-const logCapConf = `# hostQ managed: used every hour, and only for logs above 100 MB.
+const debianLogCap = `# hostQ managed: used every hour, and only for logs above 100 MB.
 /var/log/nginx/*.log {
 	size 100M
 	rotate 14
@@ -57,9 +58,54 @@ const logCapConf = `# hostQ managed: used every hour, and only for logs above 10
 }
 `
 
+const rhelLogCap = `# hostQ managed: used every hour, and only for logs above 100 MB.
+/var/log/nginx/*.log {
+	size 100M
+	rotate 14
+	missingok
+	notifempty
+	compress
+	delaycompress
+	create 0640 nginx root
+	sharedscripts
+	postrotate
+		systemctl kill -s USR1 --kill-whom=main nginx.service >/dev/null 2>&1 || true
+	endscript
+}
+/var/log/httpd/*.log {
+	size 100M
+	rotate 14
+	missingok
+	notifempty
+	compress
+	delaycompress
+	sharedscripts
+	postrotate
+		systemctl reload httpd.service >/dev/null 2>&1 || true
+	endscript
+}
+/var/opt/remi/php*/log/php-fpm/*.log {
+	su root root
+	size 100M
+	rotate 12
+	missingok
+	notifempty
+	compress
+	delaycompress
+	sharedscripts
+	postrotate
+		systemctl kill -s USR1 --kill-whom=main 'php*-php-fpm.service' >/dev/null 2>&1 || true
+	endscript
+}
+`
+
 func (a *App) capLogs() {
-	large := false
-	for _, pattern := range []string{"/var/log/nginx/*.log", "/var/log/apache2/*.log", "/var/log/php*-fpm.log"} {
+	large, rules := false, debianLogCap
+	patterns := []string{"/var/log/nginx/*.log", "/var/log/apache2/*.log", "/var/log/php*-fpm.log"}
+	if distro.Here.UsesDNF() {
+		rules, patterns = rhelLogCap, []string{"/var/log/nginx/*.log", "/var/log/httpd/*.log", "/var/opt/remi/php*/log/php-fpm/*.log"}
+	}
+	for _, pattern := range patterns {
 		files, _ := filepath.Glob(pattern)
 		for _, f := range files {
 			if info, err := os.Stat(f); err == nil && info.Size() > logCapBytes {
@@ -71,7 +117,7 @@ func (a *App) capLogs() {
 		return
 	}
 	conf := filepath.Join(a.cfg.DataDir, "logrotate.conf")
-	err := system.WriteFileAtomic(conf, []byte(logCapConf), 0600)
+	err := system.WriteFileAtomic(conf, []byte(rules), 0600)
 	if err == nil {
 		var out []byte
 		if out, err = exec.Command("logrotate", "-s", filepath.Join(a.cfg.DataDir, "logrotate.state"), conf).CombinedOutput(); err != nil {

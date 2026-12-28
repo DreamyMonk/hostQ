@@ -15,6 +15,7 @@ import (
 // rhelNames has only what differs. Nothing means that no package is needed.
 var rhelNames = map[string]string{
 	"apache2":              "httpd",
+	"cron":                 "cronie",
 	"libapache2-mod-fcgid": "mod_fcgid",
 	"openssl":              "openssl-libs", // what Nginx and PHP use of it
 	"phpmyadmin":           "phpMyAdmin",
@@ -61,6 +62,9 @@ func (s System) Packages(names ...string) []string {
 func (s System) Unit(name string) string {
 	if m := phpPackage.FindStringSubmatch(name); m != nil && m[2] == "fpm" {
 		return s.PHPUnit(m[1])
+	}
+	if s.Family == RHEL.Family && name == "cron" {
+		return "crond"
 	}
 	if s.Family == RHEL.Family && (name == "apache2" || name == "valkey-server") {
 		return rhelNames[name]

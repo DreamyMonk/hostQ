@@ -51,6 +51,14 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RHEL=false
+WEB_USER=www-data
+if (. /etc/os-release; [[ " ${ID:-} ${ID_LIKE:-} " == *" rhel "* ]]); then # Rocky Linux and AlmaLinux
+  RHEL=true
+  WEB_USER=nginx
+fi
+
 apt-get() { # waits while Ubuntu's own automatic updates run, instead of failing
   local try out
   if [[ "${1:-}" != update ]]; then
@@ -76,9 +84,14 @@ else
 fi
 
 header "Updating system"
+if [[ "$RHEL" == true ]]; then
+  bash "$HERE/scripts/hostq-rhel.sh" base
+else
 apt-get update -qq
 apt-get upgrade -y -qq
 apt-get install -y -qq ca-certificates curl gnupg lsb-release unzip rsync git openssl cron ufw
+fi
+
 log "System updated"
 
 # Since Debian 13, /tmp is in memory. A hosting server needs that memory for the
@@ -92,13 +105,13 @@ fi
 if [[ -z "${HOSTQ_PANEL_BINARY:-}" ]]; then
   header "Installing build toolchain"
   if ! command -v go >/dev/null 2>&1; then
-    apt-get install -y -qq golang-go
+    if [[ "$RHEL" == true ]]; then dnf -y -q install golang; else apt-get install -y -qq golang-go; fi
   fi
   log "Native build toolchain ready"
 fi
 
 header "Installing Nginx"
-apt-get install -y -qq nginx
+if [[ "$RHEL" == true ]]; then bash "$HERE/scripts/hostq-rhel.sh" nginx; else apt-get install -y -qq nginx; fi
 systemctl enable nginx
 systemctl start nginx
 log "Nginx $(nginx -v 2>&1 | sed 's#nginx version: ##') installed"
@@ -113,6 +126,9 @@ MYSQL_CLI="$(command -v mariadb || command -v mysql)"
 log "MariaDB $("$MYSQL_CLI" -N -B -e 'SELECT VERSION()' 2>/dev/null || echo '(version unknown)') ready"
 
 header "Installing supported PHP versions"
+if [[ "$RHEL" == true ]]; then
+  bash "$HERE/scripts/hostq-rhel.sh" php
+else
 # PHP 8.2-8.5 side by side come from their maintainer's own repository. Where that
 # has nothing for this system, the PHP that the system ships is used.
 bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-php-source.sh" setup \
@@ -161,10 +177,11 @@ EOF
   fi
 done
 log "PHP OPcache configured"
+fi
 
 header "Configuring optional Nginx FastCGI cache"
 mkdir -p /var/cache/nginx/hostq-fastcgi
-chown -R www-data:www-data /var/cache/nginx/hostq-fastcgi >/dev/null 2>&1 || true
+chown -R "$WEB_USER:$WEB_USER" /var/cache/nginx/hostq-fastcgi >/dev/null 2>&1 || true
 cat > /etc/nginx/conf.d/hostq-fastcgi-cache.conf <<'EOF'
 fastcgi_cache_path /var/cache/nginx/hostq-fastcgi levels=1:2 keys_zone=HOSTQ_FASTCGI:64m inactive=60m max_size=512m use_temp_path=off;
 fastcgi_cache_key "$scheme$request_method$host$request_uri";
@@ -173,6 +190,9 @@ nginx -t >/dev/null 2>&1 && systemctl reload nginx || true
 log "Nginx FastCGI cache zone ready"
 
 header "Installing hosting tools"
+if [[ "$RHEL" == true ]]; then
+  bash "$HERE/scripts/hostq-rhel.sh" tools
+else
 # Not python3-certbot-apache: it depends on the full apache2 server, which then
 # competes with Nginx for port 80 on every boot.
 apt-get install -y -qq certbot python3-certbot-nginx pure-ftpd pure-ftpd-common rclone
@@ -181,6 +201,7 @@ apt-get install -y -qq certbot python3-certbot-nginx pure-ftpd pure-ftpd-common 
 if ! ufw status 2>/dev/null | grep -q '^21/tcp .*ALLOW'; then
   systemctl disable pure-ftpd >/dev/null 2>&1 || true
   systemctl stop pure-ftpd >/dev/null 2>&1 || true # "disable --now" does not stop this one
+fi
 fi
 
 # WP-CLI is installed only if it matches the checksum its makers publish.
@@ -202,6 +223,7 @@ if [[ "$WP_CLI_OK" != true ]]; then
 fi
 rm -f "$WP_CLI_TMP"
 
+if [[ "$RHEL" != true ]]; then # there it came with the tools
 # phpMyAdmin: pre-seed debconf so the install is fully non-interactive. The
 # debian package otherwise prompts for which web server to configure (nginx is
 # not in its list) and for dbconfig-common credentials, which is why
@@ -223,6 +245,7 @@ if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq phpmyadmin; then
   log "phpMyAdmin package installed"
 else
   warn "phpMyAdmin package install failed; you can rerun later with: sudo apt-get install -y phpmyadmin"
+fi
 fi
 
 # The panel serves phpMyAdmin itself and gives it a Linux user of its own when it
@@ -341,7 +364,7 @@ ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
 # Apache is optional and only ever a loopback backend. If another package pulled
 # it in, this also moves it off port 80 so it cannot block Nginx.
 if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]] \
-   || [[ "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" == "installed" ]]; then
+   || [[ "$RHEL" != true && "$(dpkg-query -W -f='${db:Status-Status}' apache2 2>/dev/null)" == "installed" ]]; then
   header "Configuring Apache behind Nginx"
   if /usr/local/bin/hostq-panel install-apache; then
     log "Apache backend ready on 127.0.0.1:8080"
@@ -398,7 +421,8 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 17 * * * * root /usr/local/bin/hostq-panel run-backups >/var/log/hostq-backups.log 2>&1
 EOF
 chmod 0600 /etc/cron.d/hostq-backups
-systemctl enable --now cron >/dev/null 2>&1 || warn "cron does not run, so backups and scheduled tasks will not start: systemctl status cron"
+CRON=cron; [[ "$RHEL" != true ]] || CRON=crond
+systemctl enable --now "$CRON" >/dev/null 2>&1 || warn "cron does not run, so backups and scheduled tasks will not start: systemctl status $CRON"
 log "Automatic backup runner installed"
 
 systemctl disable --now hostq >/dev/null 2>&1 || true
@@ -421,6 +445,15 @@ ufw allow 80/tcp comment HTTP >/dev/null 2>&1 || true
 ufw allow 443/tcp comment HTTPS >/dev/null 2>&1 || true
 if [[ "$PANEL_IS_PUBLIC" == true ]]; then
   ufw allow "${PANEL_PUBLIC_PORT}/tcp" comment hostQ >/dev/null 2>&1 || true
+fi
+if [[ "$RHEL" == true ]]; then
+  # Two programs cannot manage the firewall, and hostQ works with ufw. The other one
+  # stays on until this moment.
+  if systemctl is-active --quiet firewalld 2>/dev/null; then
+    systemctl disable --now firewalld >/dev/null 2>&1 || true
+    warn "firewalld is off now, because hostQ manages the firewall with ufw. Ports that you opened there have to be opened again on the page Firewall"
+  fi
+  systemctl enable ufw >/dev/null 2>&1 || true
 fi
 ufw --force enable >/dev/null 2>&1 || true
 if LC_ALL=C ufw status 2>/dev/null | grep -q '^Status: active'; then

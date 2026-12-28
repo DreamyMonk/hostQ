@@ -103,7 +103,7 @@ type unitState struct{ Name, Load, Active, Result, File string }
 
 // watchedUnits are the services that hostQ manages, and those it needs.
 func watchedUnits() []string {
-	units := []string{"cron", "fail2ban"}
+	units := []string{distro.Here.Unit("cron"), "fail2ban"}
 	for _, d := range managedPackages() {
 		if d.Service != "" {
 			units = append(units, d.Service)
@@ -170,7 +170,7 @@ func unitName(service string) string {
 			return strings.TrimSuffix(d.Name, " (hybrid backend)")
 		}
 	}
-	return map[string]string{"cron": "The scheduler", "fail2ban": "Fail2ban"}[service]
+	return map[string]string{distro.Here.Unit("cron"): "The scheduler", "fail2ban": "Fail2ban"}[service]
 }
 
 // recent drops what is older than an hour.
@@ -609,7 +609,7 @@ func stoppedMeans(unit string) string {
 		return "Websites that use it show \"502 Bad Gateway\"."
 	case unit == distro.Here.Unit("apache2"):
 		return "Websites that use Apache cannot be opened."
-	case unit == "cron":
+	case unit == distro.Here.Unit("cron"):
 		return "Backups and scheduled tasks do not run."
 	case unit == "fail2ban":
 		return "Password guessing over SSH is no longer stopped."

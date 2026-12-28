@@ -1,0 +1,147 @@
+#!/bin/bash
+# Prepares Rocky Linux 10 and AlmaLinux 10 for hostQ. install.sh calls it. What
+# differs from Debian and Ubuntu is done here, so that everything after it is the same.
+#
+#   hostq-rhel.sh base    repositories and tools
+#   hostq-rhel.sh nginx   Nginx, with the folders that hostQ uses
+#   hostq-rhel.sh php     PHP 8.2 to 8.5 from Remi's repository
+#   hostq-rhel.sh tools   Certbot, rclone and phpMyAdmin
+
+set -euo pipefail
+
+REMI="https://rpms.remirepo.net/enterprise"
+REMI_FPR="CF1DF0057CE85DFF5B2F2A37C2FD3B2C2A0948E4"
+
+say()  { echo "[rhel] $*"; }
+fail() { echo "[rhel] ERROR: $*" >&2; exit 1; }
+get()  { dnf -y -q install "$@"; }
+
+cmd_base() {
+  local version
+  version="$(. /etc/os-release && echo "${VERSION_ID%%.*}")"
+  [[ "$version" == 10 ]] || fail "hostQ needs version 10 of this system, and this is ${version:-unknown}"
+  # Websites would get "permission denied" everywhere: their folders need labels
+  # that hostQ does not set yet.
+  if [[ "$(getenforce 2>/dev/null || echo Disabled)" == Enforcing ]]; then
+    fail "SELinux is on, and hostQ does not work with it yet. Nothing was changed."
+  fi
+  dnf -y -q upgrade
+  get epel-release dnf-plugins-core
+  dnf config-manager --set-enabled crb
+  get ca-certificates curl gnupg2 unzip rsync git tar openssl cronie logrotate acl procps-ng iproute \
+    openssh-clients policycoreutils ufw
+  systemctl enable --now crond >/dev/null 2>&1 || true
+}
+
+# Nginx reads the websites from sites-enabled, as on Debian. Its own default website
+# has to go: it answers on port 80 for every unknown name, phpMyAdmin included.
+nginx_conf() { # reads nginx.conf, writes the new one
+  awk '
+    !main && /^events[ \t]*\{/ { print "include /etc/nginx/modules-enabled/*.conf;"; print ""; main = 1 }
+    /^http[ \t]*\{/ { http = 1 }
+    http && !depth && /^[ \t]*server[ \t]*\{/ { depth = 1; next }
+    depth { depth += gsub(/\{/, "{") - gsub(/\}/, "}"); next }
+    http && /^\}/ { print "    include /etc/nginx/sites-enabled/*;"; http = 0 }
+    { print }'
+}
+
+cmd_nginx() {
+  local conf=/etc/nginx/nginx.conf new
+  get nginx
+  mkdir -p /etc/nginx/{sites-available,sites-enabled,modules-enabled,snippets} /var/cache/nginx
+  if ! grep -q 'sites-enabled/' "$conf"; then
+    new="$(mktemp)"
+    nginx_conf < "$conf" > "$new"
+    cp -p "$conf" "$conf.hostq-orig"
+    cat "$new" > "$conf"
+    rm -f "$new"
+    if ! nginx -t >/dev/null 2>&1; then
+      cat "$conf.hostq-orig" > "$conf"
+      fail "Nginx did not accept the new nginx.conf, so the old one is back"
+    fi
+  fi
+  [[ -f /etc/nginx/snippets/fastcgi-php.conf ]] || cat > /etc/nginx/snippets/fastcgi-php.conf <<'CONF'
+# hostQ: how Nginx hands a page to PHP.
+fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+try_files $fastcgi_script_name =404; # only files that exist
+set $path_info $fastcgi_path_info;   # try_files empties the other one
+fastcgi_param PATH_INFO $path_info;
+fastcgi_index index.php;
+include fastcgi.conf;
+CONF
+}
+
+add_remi() {
+  local tmp fpr
+  [[ ! -f /etc/yum.repos.d/remi-safe.repo ]] || return 0
+  tmp="$(mktemp -d)"
+  # dnf does not check the signature of a package that it gets from an address.
+  if ! curl -fsSL --retry 2 -m 60 -o "$tmp/remi.rpm" "$REMI/remi-release-10.rpm" \
+     || ! curl -fsSL --retry 2 -m 60 -o "$tmp/key" "https://rpms.remirepo.net/RPM-GPG-KEY-remi2024"; then
+    rm -rf "$tmp"; say "$REMI did not answer"; return 1
+  fi
+  fpr="$(GNUPGHOME="$tmp" gpg --batch --show-keys --with-colons "$tmp/key" 2>/dev/null | awk -F: '$1=="pub"{n++} $1=="fpr"&&!f{f=$10} END{print n":"f}')"
+  if [[ "$fpr" != "1:$REMI_FPR" ]]; then
+    rm -rf "$tmp"; say "the signing key of the PHP packages is not the expected one"; return 1
+  fi
+  rpm --import "$tmp/key"
+  if ! rpm -K "$tmp/remi.rpm" | grep -q 'digests signatures OK$'; then
+    rm -rf "$tmp"; say "the PHP repository's package has no valid signature"; return 1
+  fi
+  get "$tmp/remi.rpm" && rm -rf "$tmp"
+}
+
+cmd_php() {
+  local v n part names pool off found=""
+  add_remi || fail "PHP can't be installed"
+  # The same places as on Debian. Only root may put a socket next to those of PHP,
+  # and no website can list the sessions of another one.
+  cat > /etc/tmpfiles.d/00-hostq-php.conf <<'CONF'
+# hostQ: the packages give this folder to www-data. A website with that user could
+# then put its own socket in the place of another one's.
+d /run/php 0755 root root - -
+CONF
+  echo 'd /var/lib/php/sessions 1733 root root 2d -' > /etc/tmpfiles.d/hostq-php-sessions.conf
+  mkdir -p /var/lib/php
+  systemd-tmpfiles --create /etc/tmpfiles.d/00-hostq-php.conf /etc/tmpfiles.d/hostq-php-sessions.conf
+
+  for v in 8.2 8.3 8.4 8.5; do
+    n="${v/./}"; names=("php$n")
+    for part in fpm cli common mysqlnd gd mbstring xml bcmath intl pecl-zip; do names+=("php$n-php-$part"); done
+    [[ "$v" == 8.5 ]] || names+=("php$n-php-opcache") # built in since 8.5
+    # A version that was switched off on a server that already runs stays off.
+    off=false
+    if [[ -f "/etc/opt/remi/php$n/php.ini" && "$(systemctl is-enabled "php$n-php-fpm" 2>/dev/null || true)" == disabled ]]; then off=true; fi
+    if ! get "${names[@]}" >/dev/null; then say "PHP $v is not available"; continue; fi
+    printf '; hostQ: the same place on every system\nsession.save_path = "/var/lib/php/sessions"\n' > "/etc/opt/remi/php$n/php.d/90-hostq-sessions.ini"
+    pool="/etc/opt/remi/php$n/php-fpm.d/www.conf"
+    # The user of Nginx, and a socket with the name that hostQ expects.
+    sed -i -E \
+      -e 's/^(user|group) = apache$/\1 = nginx/' \
+      -e "s#^listen = /var/opt/.*#listen = /run/php/php$v-fpm.sock\nlisten.owner = nginx\nlisten.group = nginx\nlisten.mode = 0660#" \
+      -e 's/^listen\.acl_users/;&/' \
+      -e 's#^php_value\[session\.save_path\].*#;&#' "$pool"
+    chgrp nginx "/var/opt/remi/php$n/lib/php/"{session,wsdlcache,opcache} 2>/dev/null || true
+    if ! "/opt/remi/php$n/root/usr/sbin/php-fpm" -t >/dev/null 2>&1; then say "PHP $v does not accept its settings"; continue; fi
+    if [[ "$off" == false ]]; then systemctl enable "php$n-php-fpm" >/dev/null 2>&1 && systemctl restart "php$n-php-fpm"; fi
+    say "PHP $v installed"
+    found="$found $v"
+  done
+  [[ -n "$found" ]] || fail "no PHP version could be installed"
+  # "php" is the version for WordPress' tool and scheduled tasks.
+  if [[ -x /usr/bin/php84 && ! -e /usr/local/bin/php ]]; then ln -s /usr/bin/php84 /usr/local/bin/php; fi
+}
+
+cmd_tools() {
+  get certbot python3-certbot-nginx rclone fail2ban-server || return 1
+  systemctl enable --now certbot-renew.timer >/dev/null 2>&1 || true
+  # The panel gives phpMyAdmin its PHP, its user and its secret. The files for the web
+  # servers would show it to everybody.
+  get phpMyAdmin || { say "phpMyAdmin could not be installed"; return 0; }
+  rm -f /etc/nginx/default.d/phpMyAdmin.conf /etc/httpd/conf.d/phpMyAdmin.conf
+}
+
+case "${1:-}" in
+  base|nginx|php|tools) [[ $EUID -eq 0 ]] || fail "run as root"; "cmd_$1" ;;
+  *) echo "usage: hostq-rhel.sh base|nginx|php|tools" >&2; exit 2 ;;
+esac

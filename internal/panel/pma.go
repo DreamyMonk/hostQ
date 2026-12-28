@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/phpmyadmin"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
@@ -43,13 +44,14 @@ import (
 // grants exist.
 // ---------------------------------------------------------------------------
 
-const (
-	pmaConfigDBPath = "/etc/phpmyadmin/config-db.php"
-	pmaConfDDir     = "/etc/phpmyadmin/conf.d"
-	pmaConfDPath    = "/etc/phpmyadmin/conf.d/01-hostq-pmadb.php"
-	pmaIndexPath    = "/usr/share/phpmyadmin/index.php"
-	pmaDefaultLink  = "/etc/nginx/sites-enabled/00-hostq-default"
+var (
+	pmaConfigDBPath = distro.Here.PMAConfig + "/config-db.php"
+	pmaConfDDir     = distro.Here.PMAConfig + "/conf.d"
+	pmaConfDPath    = pmaConfDDir + "/01-hostq-pmadb.php"
+	pmaIndexPath    = distro.Here.PMAProgram + "/index.php"
 )
+
+const pmaDefaultLink = "/etc/nginx/sites-enabled/00-hostq-default"
 
 // pmaTables maps each phpMyAdmin configuration-storage config key to its table.
 var pmaTables = []struct{ Key, Table string }{
@@ -189,7 +191,7 @@ func pmaTablesPresent(db string) bool {
 // installed version) into MariaDB. It prefers the plaintext schema, then the
 // gzipped example shipped in the docs.
 func importPMATables(db string) error {
-	if f := "/usr/share/phpmyadmin/sql/create_tables.sql"; system.FileExists(f) {
+	if f := distro.Here.PMAProgram + "/sql/create_tables.sql"; system.FileExists(f) {
 		fh, err := os.Open(f)
 		if err != nil {
 			return err
@@ -209,7 +211,7 @@ func importPMATables(db string) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("no create_tables.sql found under /usr/share/phpmyadmin")
+	return fmt.Errorf("no create_tables.sql found under %s", distro.Here.PMAProgram)
 }
 
 // ensurePMAControlStorage reconciles the phpMyAdmin control user + config

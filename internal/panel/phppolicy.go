@@ -98,6 +98,13 @@ func phpExtFiles(ver string) (installed, enabled map[string]bool) {
 	if !phpVersionRe.MatchString(ver) {
 		return
 	}
+	if distro.Here.UsesDNF() {
+		files, on := rockyExtFiles(distro.Here.PHPSettings(ver))
+		for name := range files {
+			installed[name] = true
+		}
+		return installed, on
+	}
 	// The .ini files in mods-available belong to the php<ver>-<name> packages.
 	entries, _ := os.ReadDir(filepath.Join(phpEtcDir, ver, "mods-available"))
 	for _, e := range entries {
@@ -318,7 +325,13 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 			tool = "phpdismod"
 		}
 		if tool != "" {
-			if err := exec.Command(tool, "-v", ver, row.Name).Run(); err != nil {
+			err := error(nil)
+			if distro.Here.UsesDNF() {
+				err = setRockyExt(distro.Here.PHPSettings(ver), row.Name, tool == "phpenmod")
+			} else {
+				err = exec.Command(tool, "-v", ver, row.Name).Run()
+			}
+			if err != nil {
 				failed = append(failed, row.Name)
 				continue
 			}

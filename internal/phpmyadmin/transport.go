@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -34,7 +35,7 @@ type Transport struct {
 }
 
 func New() *Transport {
-	return &Transport{Root: "/usr/share/phpmyadmin", Socket: Socket, Wait: 10 * time.Minute}
+	return &Transport{Root: distro.Here.PMAProgram, Socket: Socket, Wait: 10 * time.Minute}
 }
 
 var (

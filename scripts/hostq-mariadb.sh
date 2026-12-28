@@ -54,6 +54,40 @@ pkg_installed() {
   dpkg-query -W -f='${Package} ${db:Status-Status}\n' "$1" 2>/dev/null | grep ' installed$' >/dev/null
 }
 
+on_dnf() { [[ -x /usr/bin/dnf && ! -e /etc/debian_version ]]; }
+
+# Rocky Linux and AlmaLinux. MariaDB answers on every address there, unless told not to.
+install_dnf() {
+  local base key fpr tmp repo=/etc/yum.repos.d/hostq-mariadb.repo
+  if rpm -qa --qf '%{NAME}\n' | grep -iE '^(mariadb|mysql)[0-9.]*-server$' >/dev/null; then
+    say "a database server is already installed; leaving its version alone"
+    return 0
+  fi
+  [[ ! -d "$DATA_DIR/mysql" ]] || fail "$DATA_DIR holds data from an earlier database server. Move it away first, so it is not converted by accident."
+  base="https://rpm.mariadb.org/${SERIES}/rhel/\$releasever_major/\$basearch"
+  key=/etc/pki/rpm-gpg/hostq-mariadb
+  tmp="$(mktemp -d)"
+  fpr=""
+  if curl -fsSL --retry 2 -m 60 -o "$tmp/key" "$KEY_URL"; then
+    fpr="$(GNUPGHOME="$tmp" gpg --batch --show-keys --with-colons "$tmp/key" 2>/dev/null | awk -F: '$1=="pub"{n++} $1=="fpr"&&!f{f=$10} END{print n":"f}')"
+  fi
+  if [[ "$fpr" == "1:$KEY_FPR" ]]; then
+    install -m 0644 "$tmp/key" "$key"
+    printf '# hostQ managed - MariaDB %s LTS\n[hostq-mariadb]\nname=MariaDB %s\nbaseurl=%s\ngpgkey=file://%s\ngpgcheck=1\nenabled=1\nmodule_hotfixes=1\n' "$SERIES" "$SERIES" "$base" "$key" > "$repo"
+    if dnf -y -q install MariaDB-server MariaDB-client; then
+      say "installed from the MariaDB ${SERIES} LTS repository"
+    else
+      say "install from the MariaDB repository failed; using the OS package instead"
+      rm -f "$repo"
+    fi
+  else
+    say "the MariaDB signing key could not be checked; using the OS package instead"
+  fi
+  rm -rf "$tmp"
+  rpm -q MariaDB-server >/dev/null 2>&1 || dnf -y -q install mariadb-server mariadb
+  printf '# hostQ: the database is only for this server\n[mysqld]\nbind-address = 127.0.0.1\n' > /etc/my.cnf.d/hostq-local.cnf
+}
+
 drop_repo() {
   rm -f "$SOURCE" "$KEYRING"
   apt-get update -qq >/dev/null 2>&1 || true
@@ -122,6 +156,7 @@ wait_ready() {
 }
 
 cmd_install() {
+  if on_dnf; then install_dnf; return; fi
   if pkg_installed 'mariadb-server*'; then
     say "MariaDB is already installed; leaving its version alone"
     say "to move to MariaDB ${SERIES} LTS later: sudo hostq upgrade-mariadb"
@@ -148,6 +183,7 @@ cmd_install() {
 cmd_upgrade() {
   local yes="${1:-}" current series datadir need free stamp dump confirm before after removed
   [[ $EUID -eq 0 ]] || fail "run as root: sudo hostq upgrade-mariadb"
+  ! on_dnf || fail "this command works on Debian and Ubuntu only, for now"
   [[ -n "$(client_bin)" && -n "$(dump_bin)" ]] || fail "MariaDB client tools not found"
   current="$(sql 'SELECT VERSION()')" || fail "cannot connect to the database as root; is MariaDB running?"
   [[ "$current" == *MariaDB* ]] || fail "this server runs MySQL ($current), not MariaDB"
