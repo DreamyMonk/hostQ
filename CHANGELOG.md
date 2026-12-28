@@ -18,6 +18,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
   after a crash. Its page **App** installs its packages and shows what it wrote.
 - **Websites without PHP.** A website that has only files can turn PHP off. A server can
   do without PHP: remove every version on the page Services when nothing uses it.
+- **ModSecurity.** Optional, on Debian and Ubuntu. It checks also what visitors send in
+  forms. Each website chooses on its page Web server: off, only watch, or block. The page
+  shows what was found, and you can allow it for one page at a time.
 
 ### Changed
 

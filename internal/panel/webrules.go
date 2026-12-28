@@ -37,6 +37,8 @@ type WebRules struct {
 	UploadPHP  bool          `json:"upload_php,omitempty"`  // programs in the folder for uploads work
 	FreeLogins bool          `json:"free_logins,omitempty"` // no limit for logins
 	Filter     bool          `json:"filter,omitempty"`      // the basic attack filter
+	WAF        string        `json:"waf,omitempty"`         // ModSecurity: "", "watch" or "block"
+	WAFAllow   []WAFAllow    `json:"waf_allow,omitempty"`
 	// Rules is the customer's own text; see nginxrules.go.
 	Rules string `json:"rules,omitempty"`
 }
@@ -278,6 +280,8 @@ func (a *App) webTool(r *http.Request, site Site, customer bool, action string) 
 			_ = a.saveWebRules(site.Domain, old)
 			_ = a.writeNginxSite(now.Domain, now.Root, now.Cache, now.PHPVersion)
 			err = webError(err, a.customerError(err), customer)
+		} else if action == "web-waf-allow" {
+			a.forgetWAFHit(site.Domain, r.FormValue("page"))
 		}
 	})
 	a.cache.invalidate("sites")
@@ -309,6 +313,8 @@ func changeWebRules(rules *WebRules, r *http.Request, action string) (string, er
 			return "", errors.New("the web server of this server does not support the attack filter")
 		}
 		return "The attack filter is on.", nil
+	case "web-waf", "web-waf-allow", "web-waf-forget":
+		return changeWAF(rules, action, r.FormValue("mode"), r.FormValue("page"), r.FormValue("rules"))
 	case "web-redirect-add":
 		if strings.HasPrefix(to, "http") && strings.Count(to, "/") == 2 {
 			to += "/"
@@ -369,6 +375,7 @@ func (a *App) webTab(r *http.Request, site Site, data map[string]any) {
 	data["Web"], data["ApacheOK"] = a.loadWebRules(site.Domain), apacheInstalled()
 	data["Guard"] = a.guardUse(site)
 	data["Filter"] = a.filterView(site, a.loadWebRules(site.Domain))
+	data["WAF"] = a.wafView(site.Domain, a.loadWebRules(site.Domain))
 	if c, ok := customerOf(r); ok {
 		data["MaySwitch"] = c.Apache
 	}

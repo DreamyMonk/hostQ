@@ -45,7 +45,7 @@ func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 func (a *App) sitesOn(id string) []string {
 	sites := []string{}
 	for _, m := range a.listSiteMeta() {
-		if id == "redis" && hasSiteRedis(m.Domain) {
+		if id == "redis" && hasSiteRedis(m.Domain) || id == wafID && a.loadWebRules(m.Domain).WAF != "" {
 			sites = append(sites, m.Domain)
 			continue
 		}
@@ -96,6 +96,16 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			output = "Install failed: " + system.Tail(string(out), 240)
 			a.audit("packages.install", "failure", id)
+			break
+		}
+		if def.ID == wafID {
+			if err := a.ensureWAF(); err != nil {
+				output = "Install failed: " + def.Name + " is installed, but Nginx does not accept its settings: " + err.Error()
+				a.audit("packages.install", "failure", id)
+				break
+			}
+			output = def.Name + " installed. It is off for every website until you turn it on, on the page Web server of the website."
+			a.audit("packages.install", "success", id)
 			break
 		}
 		if def.ID == "pureftpd" && !ftpOn() {
@@ -176,9 +186,19 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("packages.uninstall", "failure", id)
 			break
 		}
+		if def.ID == wafID {
+			if err := dropWAF(); err != nil {
+				output = "Uninstall failed: " + err.Error()
+				a.audit("packages.uninstall", "failure", id)
+				break
+			}
+		}
 		out, err := aptRemove(def.Apt)
 		if err != nil {
 			output = "Uninstall failed: " + system.Tail(string(out), 240)
+			if def.ID == wafID {
+				_ = a.ensureWAF()
+			}
 			a.audit("packages.uninstall", "failure", id)
 			break
 		}

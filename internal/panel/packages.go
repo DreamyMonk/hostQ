@@ -47,6 +47,9 @@ func managedPackages() []PackageDef {
 		{ID: "composer", Name: "Composer", Apt: "composer", Description: "PHP dependency manager. Required to scaffold and manage Laravel apps from the panel.", Group: "Tooling"},
 		{ID: "wpcli", Name: "WP-CLI", Apt: "", Description: "Already installed by install.sh from the official phar build.", Group: "Tooling"},
 	}
+	if wafAvailable() {
+		defs = append(defs, PackageDef{ID: wafID, Name: "ModSecurity", Apt: "libnginx-mod-http-modsecurity modsecurity-crs", Description: "Optional. Checks what visitors send against the OWASP rules. Each website turns it on by itself. Needs about 20 to 40 MB of memory.", Group: "Security"})
+	}
 	defs = append(defs, runtimePackages()...)
 	for i := range defs {
 		defs[i].Service = distro.Here.Unit(defs[i].Service)

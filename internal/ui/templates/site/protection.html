@@ -29,3 +29,17 @@
   {{if $f.Hits}}<div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Address</th><th>What it was</th><th>Request</th></tr></thead><tbody>
   {{range $f.Hits}}<tr><td>{{.When}}</td><td class="mono">{{.IP}}</td><td>{{.Means}}</td><td class="mono" style="overflow-wrap:anywhere">{{.What}}</td></tr>{{end}}</tbody></table></div>
   {{else}}<p class="muted">Nothing yet.</p>{{end}}{{end}}</div>{{end}}
+
+{{define "wafcard"}}{{$w := .WAF}}{{$d := .Site.Domain}}{{if or $w.Ready (not .Customer)}}<div class="card" id="modsecurity"><h3>ModSecurity <span class="badge{{if eq $w.Mode "block"}} ok{{end}}">{{if eq $w.Mode "block"}}{{icon "check"}} blocks{{else if eq $w.Mode "watch"}}only watches{{else}}off{{end}}</span></h3>
+  <p>Checks also what visitors send in forms, against the rules of OWASP. Every page needs a few thousandths of a second more.</p>
+  {{if $w.Ready}}<p class="muted">It can take ordinary work for an attack, such as saving a page in Elementor or a message in a contact form. Let it only watch for some days, allow what is yours, and then let it block. Uploads above 1 MB are not checked.</p>
+  <form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="action" value="web-waf">
+  {{if ne $w.Mode "watch"}}<button class="btn{{if not $w.Mode}} primary{{end}}" name="mode" value="watch">{{icon "shield"}} Only watch</button> {{end}}{{if ne $w.Mode "block"}}<button class="btn{{if $w.Mode}} primary{{end}}" name="mode" value="block" data-confirm="Block what the rules find on {{$d}}? Ordinary work can be blocked too.">Block</button> {{end}}{{if $w.Mode}}<button class="btn" name="mode" value="">Turn off</button>{{end}}</form>
+  {{if $w.Mode}}<hr class="sep"><p><b>Found in the last 30 days</b></p>
+  {{if $w.Hits}}<div style="overflow-x:auto"><table><thead><tr><th>Page</th><th>Looks like</th><th>Times</th><th>Last</th><th></th></tr></thead><tbody>
+  {{range $w.Hits}}<tr><td class="mono" style="overflow-wrap:anywhere;min-width:12em">{{.Page}}</td><td>{{.Means}}</td><td>{{.Count}}{{if .Blocked}} <span class="badge warn">blocked</span>{{end}}</td><td>{{.Last.Local.Format "2 Jan, 15:04"}}</td><td class="right-col">{{if .CanAllow}}<form method="post" action="/site-tool" data-confirm="Allow this on {{.Page}}? Do it only if it was you or a visitor you know."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="page" value="{{.Page}}"><input type="hidden" name="rules" value="{{.IDs}}"><button class="btn mini" name="action" value="web-waf-allow">Allow this</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{else}}<p class="muted">Nothing yet.</p>{{end}}
+  {{if $w.Allowed}}<p><b>Allowed</b></p><div style="overflow-x:auto"><table><thead><tr><th>Page</th><th>What</th><th></th></tr></thead><tbody>
+  {{range $w.Allowed}}<tr><td class="mono" style="overflow-wrap:anywhere;min-width:12em">{{.Page}}</td><td>{{.Means}}</td><td class="right-col"><form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="page" value="{{.Page}}"><button class="btn mini" name="action" value="web-waf-forget">Check again</button></form></td></tr>{{end}}</tbody></table></div>{{end}}{{end}}
+  {{else if $w.Available}}<p class="muted">It is not installed. You can install it on the page <a href="/services">Services</a>.</p>
+  {{else}}<p class="muted">Rocky Linux and AlmaLinux 10 do not offer it for Nginx. The attack filter above works here.</p>{{end}}</div>{{end}}{{end}}

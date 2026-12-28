@@ -94,6 +94,9 @@ func Main(version string) {
 	ensureStaticZip()
 	ensureLoginLimit()
 	app.ensureFilter()
+	if err := app.ensureWAF(); err != nil {
+		log.Printf("ModSecurity: %v", err)
+	}
 	app.closeServerFiles()
 	if err := shortName("/usr/local/bin/hostq-panel", "/usr/local/bin/hostq"); err != nil {
 		log.Printf("the command hostq: %v", err)
@@ -103,6 +106,7 @@ func Main(version string) {
 	go app.watchAttacks()
 	go app.watchFilter()
 	go app.watchWaves()
+	go app.watchWAF()
 	go app.keepLocked()
 	go app.watchSiteRedis()
 	go func() {

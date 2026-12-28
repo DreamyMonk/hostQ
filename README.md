@@ -70,6 +70,7 @@ so that other providers accept its messages. A mail service does that better.
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Apache | Optional, behind Nginx, for websites that need `.htaccess` |
 | Node.js and Python | Optional, for websites that are an app |
+| ModSecurity | Optional, on Debian and Ubuntu, with a list of what it found and a button to allow it |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Attack filter | Refuses harmful requests, blocks addresses that keep trying, and checks new visitors when a website gets too many at once. Off until you turn it on |
@@ -519,6 +520,27 @@ has to be stopped by Cloudflare or your hosting company.
 it over can read that data too. Blocking programs is one more hurdle, not a wall. Keep
 WordPress and its plugins up to date, use strong passwords, and keep backups outside
 the server.
+
+### ModSecurity
+
+An optional extra on Debian and Ubuntu, which you install under **Services**. Rocky Linux
+and AlmaLinux 10 have no package of it for Nginx. The attack filter looks only at
+addresses. ModSecurity also checks what visitors send in forms, against the rules of OWASP.
+
+It is off for every website until you turn it on, on the page **Web server** of the website:
+
+1. **Only watch** blocks nothing and lists what the rules find.
+2. Use the website as always for some days: save pages, send forms, place an order. Press
+   **Allow this** for what was you. It then counts for that page only.
+3. **Block** refuses what is left with error 403.
+
+Do not skip the first step. In our tests, the rules took saving a page in Elementor, custom
+CSS and an ordinary message in a contact form for attacks.
+
+It needs about 20 to 40 MB of memory for the whole server, and 1 to 3 milliseconds for each
+page. Pictures, styles and scripts are not checked, and neither is what is in uploads above
+1 MB. hostQ keeps the page and the kind of rule for 30 days, not what the visitor typed. It
+does not replace updates of WordPress and its plugins.
 
 ## SFTP and FTP
 

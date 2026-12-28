@@ -75,7 +75,7 @@ its own when it can work without `App`.
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
 | Moving websites from another server | `moving.go`, `movingcopy.go`, `movingpage.go` |
 | Taking hostQ off a server | `uninstall.go` |
-| Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go` |
+| Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go`, `modsecurity.go` |
 | Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |
 | PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpservice.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |

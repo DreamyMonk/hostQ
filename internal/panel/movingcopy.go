@@ -811,6 +811,17 @@ func safeWebRules(text string) (r WebRules, ok bool) {
 		return WebRules{}, false
 	}
 	r.Filter = r.Filter && system.FileExists(filterPath)
+	if !wafReady() || r.WAF != "watch" && r.WAF != "block" {
+		r.WAF = ""
+	}
+	if len(r.WAFAllow) > wafMaxAllow {
+		return WebRules{}, false
+	}
+	for _, allow := range r.WAFAllow {
+		if checkWAFAllow(allow) != nil {
+			return WebRules{}, false
+		}
+	}
 	return r, true
 }
 
