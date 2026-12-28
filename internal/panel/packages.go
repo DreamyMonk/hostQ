@@ -1,14 +1,11 @@
 package panel
 
 import (
-	"fmt"
-	"net/http"
 	"os/exec"
 	"regexp"
 	"strings"
 
 	"github.com/DreamyMonk/hostQ/internal/distro"
-	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 // PackageDef describes a package that hostQ knows how to install/uninstall
@@ -158,69 +155,6 @@ func (a *App) findPackageDef(id string) (PackageDef, bool) {
 		}
 	}
 	return PackageDef{}, false
-}
-
-func (a *App) packages(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodPost {
-		a.packagesAction(w, r)
-		return
-	}
-	a.render(w, "packages", map[string]any{
-		"Title":    "Packages",
-		"Packages": a.listPackagesInfo(),
-	})
-}
-
-func (a *App) packagesAction(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimSpace(r.FormValue("id"))
-	action := r.FormValue("action")
-	def, ok := a.findPackageDef(id)
-	output := ""
-	if !ok {
-		http.Redirect(w, r, "/packages?output="+queryEscape("Unknown package id"), http.StatusSeeOther)
-		return
-	}
-	if def.Apt == "" {
-		http.Redirect(w, r, "/packages?output="+queryEscape(def.Name+" is not managed by apt"), http.StatusSeeOther)
-		return
-	}
-	switch action {
-	case "install":
-		// phpmyadmin needs preseed
-		if def.ID == "phpmyadmin" {
-			pmaPreseed()
-		}
-		out, err := aptInstall(def.Apt)
-		if err != nil {
-			output = "Install failed: " + system.Tail(string(out), 240)
-			a.audit("packages.install", "failure", id)
-		} else {
-			output = def.Name + " installed."
-			a.audit("packages.install", "success", id)
-			// Enable + start if it has a unit
-			if def.Service != "" {
-				_ = exec.Command("systemctl", "enable", "--now", def.Service).Run()
-			}
-			a.cache.invalidate("services", "php")
-		}
-	case "uninstall":
-		if used := len(siteRedisUsers()); id == "redis" && used > 0 {
-			output = fmt.Sprintf("Redis was not removed: %d websites have their own. Turn it off on their page Caching first.", used)
-			break
-		}
-		out, err := aptRemove(def.Apt)
-		if err != nil {
-			output = "Uninstall failed: " + system.Tail(string(out), 240)
-			a.audit("packages.uninstall", "failure", id)
-		} else {
-			output = def.Name + " uninstalled."
-			a.audit("packages.uninstall", "success", id)
-			a.cache.invalidate("services", "php")
-		}
-	default:
-		output = "Unknown action"
-	}
-	http.Redirect(w, r, "/packages?output="+queryEscape(output), http.StatusSeeOther)
 }
 
 // pmaPreseed writes the debconf answers phpmyadmin needs to install

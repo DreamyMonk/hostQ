@@ -38,14 +38,23 @@ func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
 // refuses the second one.
 var certbotMu sync.Mutex
 
+// certbotWait: a new certificate is made while every other change waits. A renewal can
+// be for all websites, and nobody waits for it.
+func certbotWait(args []string) time.Duration {
+	if len(args) > 0 && args[0] == "renew" {
+		return 10 * time.Minute
+	}
+	return 3 * time.Minute
+}
+
 func runCertbot(args ...string) (string, error) {
 	certbotMu.Lock()
 	defer certbotMu.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), certbotWait(args))
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "certbot", append(args, "--non-interactive")...).CombinedOutput()
 	if ctx.Err() != nil {
-		return string(out) + "\nCertbot was stopped after 10 minutes without an answer.", ctx.Err()
+		return string(out) + "\nCertbot was stopped, because it did not finish in time.", ctx.Err()
 	}
 	return string(out), err
 }
@@ -66,7 +75,8 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	res := certs.Result{Domain: domain}
 	switch {
 	case action == "issue" && domain != "":
-		a.withConfigLock(func() { res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email"))) })
+		lookup := a.lookUpNames(domain)
+		a.withConfigLock(func() { res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email")), lookup) })
 	case action == "renew":
 		res = renewCert(domain)
 	case action == "delete" && domain != "":
@@ -86,10 +96,39 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
+// lookUpNames asks for the addresses of a website, and gives a function with the answers
+// for issueCert. A name service that is slow then holds up nobody else.
+func (a *App) lookUpNames(domain string) func(string) ([]string, error) {
+	type answer struct {
+		ips []string
+		err error
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	known := map[string]answer{}
+	for _, name := range append([]string{domain, "www." + domain}, a.loadAliases(domain)...) {
+		wg.Add(1)
+		go func(name string) {
+			defer wg.Done()
+			ips, err := net.LookupHost(name)
+			mu.Lock()
+			defer mu.Unlock()
+			known[name] = answer{ips, err}
+		}(name)
+	}
+	wg.Wait()
+	return func(name string) ([]string, error) {
+		if got, ok := known[name]; ok {
+			return got.ips, got.err
+		}
+		return net.LookupHost(name) // added a moment ago
+	}
+}
+
 // issueCert requests a certificate and installs it in Nginx. Problems that are
 // certain to make Let's Encrypt refuse are caught first, because every refusal
 // counts towards its limit of five an hour.
-func (a *App) issueCert(domain, email string) certs.Result {
+func (a *App) issueCert(domain, email string, lookup func(string) ([]string, error)) certs.Result {
 	res := certs.Result{Domain: domain, Title: "The certificate was not issued"}
 	if _, err := exec.LookPath("certbot"); err != nil {
 		res.Reason = "Certbot is not installed on this server."
@@ -104,7 +143,7 @@ func (a *App) issueCert(domain, email string) certs.Result {
 		res.Steps = []string{"Fill in the email field and click Install SSL again. It is only used for certificate warnings."}
 		return res
 	}
-	ips, err := net.LookupHost(domain)
+	ips, err := lookup(domain)
 	var dnsErr *net.DNSError
 	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
 		res.Reason, res.Steps = certs.Explain(domain, "NXDOMAIN", "")
@@ -112,7 +151,7 @@ func (a *App) issueCert(domain, email string) certs.Result {
 	}
 	a.cache.invalidate("sites")
 	repair := a.removeBrokenNginxSSL(domain)
-	names := certs.Hostnames(domain, a.loadAliases(domain), net.LookupHost)
+	names := certs.Hostnames(domain, a.loadAliases(domain), lookup)
 	for _, name := range names {
 		args = append(args, "-d", name)
 	}

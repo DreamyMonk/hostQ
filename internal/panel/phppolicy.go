@@ -166,7 +166,7 @@ var tryExtensions = func(ver, dir string, names []string) error {
 	if !ok {
 		return siteuser.ErrNoWebUser
 	}
-	cmd.Env = append(cmd.Env, "PHP_INI_SCAN_DIR="+filepath.Join(phpEtcDir, ver, "fpm", "conf.d"))
+	cmd.Env = append(cmd.Env, "PHP_INI_SCAN_DIR="+distro.Here.PHPSettings(ver))
 	out, err := siteOutput(cmd, true)
 	for _, line := range strings.Split(string(out), "\n") {
 		if strings.Contains(line, "Warning") || strings.Contains(line, "Fatal") {
@@ -303,7 +303,7 @@ func (a *App) phpPolicyAction(w http.ResponseWriter, r *http.Request) {
 
 // savePHPExtensions makes the server match the operator's list for one version.
 func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, error) {
-	extras, failed, changed := []string{}, []string{}, 0
+	extras, failed, changed, switched := []string{}, []string{}, 0, false
 	for _, row := range a.phpExtRows(ver) {
 		want := ""
 		if v := form["ext_"+row.Name]; len(v) > 0 {
@@ -317,6 +317,7 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 				failed = append(failed, row.Name)
 				continue
 			}
+			switched = true
 		}
 		tool := ""
 		if _, on := phpExtFiles(ver); want == "all" && !on[row.Name] {
@@ -335,6 +336,7 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 				failed = append(failed, row.Name)
 				continue
 			}
+			switched = true
 		}
 		if want != row.State {
 			changed++
@@ -348,7 +350,15 @@ func (a *App) savePHPExtensions(ver string, form map[string][]string) (string, e
 	if err := a.savePHPPolicy(p); err != nil {
 		return "", err
 	}
-	_ = exec.Command("systemctl", "reload", distro.Here.PHPUnit(ver)).Run()
+	if switched {
+		unit := distro.Here.PHPUnit(ver)
+		if err := testServiceConfig(unit); err != nil {
+			return "", err
+		}
+		if out, err := exec.Command("systemctl", "reload", unit).CombinedOutput(); err != nil && unitActive(unit) {
+			return "", system.CommandError(out, err)
+		}
+	}
 	// Websites may have lost or gained the right to load one of their own.
 	a.withConfigLock(func() {
 		for _, m := range a.listSiteMeta() {

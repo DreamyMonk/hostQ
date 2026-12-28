@@ -25,14 +25,9 @@ func (a *App) separateNew(domain string) (warning string) {
 	if !ok {
 		return ""
 	}
-	if err := a.separateSite(site); err != nil {
+	if err := a.giveOwnUser(site, true); err != nil {
 		log.Printf("%s has no user of its own: %v", domain, err)
 		return " It shares its Linux user with other websites, because: " + err.Error() + "."
-	}
-	a.cache.invalidate("sites")
-	a.closeSecrets(domain)
-	if err := a.setPrograms(site, true); err != nil {
-		log.Printf("%s can start other programs: %v", domain, err)
 	}
 	a.cache.invalidate("sites")
 	return ""

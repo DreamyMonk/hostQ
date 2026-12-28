@@ -237,7 +237,7 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 		linked := system.PathTaken(link)
 		undo = append(undo, func() {
 			if readErr == nil {
-				_ = system.WriteFileAtomic(live, old, 0644)
+				_ = system.WriteFileAtomic(live, old, confMode)
 			} else {
 				_ = os.Remove(live)
 			}
@@ -251,7 +251,7 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 			}
 		}
 		conf := []byte(a.renderSite(m, a.hasCert(m.Domain), ssl6))
-		if err := system.WriteFileAtomic(live, conf, 0644); err != nil {
+		if err := system.WriteFileAtomic(live, conf, confMode); err != nil {
 			return fail(err)
 		}
 		if relink || linked || readErr != nil || isBlankConf(old) {

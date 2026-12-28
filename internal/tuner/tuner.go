@@ -36,6 +36,7 @@ type Input struct {
 	Redis, Apache bool
 	OwnRedis      int // websites with their own Redis
 	OwnApache     int // websites with their own Apache
+	OwnWorkers    int // how many visitors PHP answers at once for all websites with their own user
 	// PeakConnections is the most database connections seen at once.
 	PeakConnections int
 }
@@ -166,6 +167,9 @@ func Make(in Input) Plan {
 	// Every PHP worker holds one connection, some hold two; commands and backups
 	// need a few as well.
 	p.MaxConnections = Max(30, 2*p.Workers()+15)
+	// Websites with their own user have workers of their own. Every connection can take
+	// memory, so a server that is full of them stops somewhere.
+	p.MaxConnections = Max(p.MaxConnections, Min(in.OwnWorkers+15, in.MemMB/16))
 	if in.PeakConnections > 0 {
 		p.MaxConnections = Max(p.MaxConnections, in.PeakConnections+10)
 	}
@@ -285,6 +289,8 @@ func (p Plan) MariaDBConf(own map[string]bool) string {
 	set := [][2]string{
 		{"innodb_buffer_pool_size", fmt.Sprintf("%dM", p.BufferPoolMB)},
 		{"max_connections", fmt.Sprint(p.MaxConnections)},
+		// One website cannot take them all. This does not count for root.
+		{"max_user_connections", fmt.Sprint(p.MaxConnections * 2 / 3)},
 		{"tmp_table_size", fmt.Sprintf("%dM", p.TmpTableMB)},
 		{"max_heap_table_size", fmt.Sprintf("%dM", p.TmpTableMB)},
 	}

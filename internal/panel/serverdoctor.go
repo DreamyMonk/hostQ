@@ -700,10 +700,10 @@ func (a *App) checkSlowly(r *DoctorReport, units map[string]unitState, may permi
 		}
 	}
 	if late := lateCertificates(now); len(late) > 0 {
-		timer := unitDetails([]string{"certbot.timer"})["certbot.timer"]
+		timer := unitDetails([]string{distro.Here.Unit("certbot.timer")})[distro.Here.Unit("certbot.timer")]
 		if timer.Load == "loaded" && timer.Active != "active" && may("certbot") {
 			if a.repair("certbot", "Turned on the renewal of certificates", now, func() (string, error) {
-				_, err := tuneRun("systemctl", "enable", "--now", "certbot.timer")
+				_, err := tuneRun("systemctl", "enable", "--now", distro.Here.Unit("certbot.timer"))
 				return "It was off, and a certificate ends soon.", err
 			}) {
 				late = nil

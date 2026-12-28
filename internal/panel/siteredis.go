@@ -132,14 +132,8 @@ func (a *App) startSiteRedis(m SiteMeta) error {
 	if others := len(siteRedisUsers()); !hasSiteRedis(m.Domain) && mem > 0 && (others+1)*mb > mem/4 {
 		return fmt.Errorf("%d websites have a Redis of their own already, and this server has no memory left for one more", others)
 	}
-	if !system.FileExists(onServer(store().Program)) {
-		shared := isAptInstalled(store().Package)
-		if out, err := aptInstall(store().Package); err != nil {
-			return fmt.Errorf("Redis could not be installed: %w", system.CommandError(out, err))
-		}
-		if !shared { // the package starts one for everybody, which nobody asked for
-			_ = exec.Command("systemctl", "disable", "--now", store().unit()).Run()
-		}
+	if err := installSiteRedis(); err != nil {
+		return err
 	}
 	if err := a.siteRedisFolder(m); err != nil {
 		return err
@@ -380,7 +374,26 @@ func (a *App) redisTool(r *http.Request, site Site, customer bool, action string
 	if customer { // it takes memory of the whole server
 		return res, errors.New("ask your administrator to change this")
 	}
+	if on {
+		if err := installSiteRedis(); err != nil { // slow, so nobody else waits for it
+			return res, err
+		}
+	}
 	a.withConfigLock(func() { res.msg, err = a.setSiteRedis(site, on) })
 	a.cache.invalidate(wpStateKey(site.Domain), "answer:"+site.Domain)
 	return res, err
+}
+
+func installSiteRedis() error {
+	if system.FileExists(onServer(store().Program)) {
+		return nil
+	}
+	shared := isAptInstalled(store().Package)
+	if out, err := aptInstall(store().Package); err != nil {
+		return fmt.Errorf("Redis could not be installed: %w", system.CommandError(out, err))
+	}
+	if !shared { // the package starts one for everybody, which nobody asked for
+		_ = exec.Command("systemctl", "disable", "--now", store().unit()).Run()
+	}
+	return nil
 }

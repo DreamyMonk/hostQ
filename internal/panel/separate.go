@@ -41,12 +41,13 @@ func closePHPFolder() {
 	if os.Geteuid() != 0 || !system.FileExists("/run/php") {
 		return
 	}
-	const path = "/etc/tmpfiles.d/00-hostq-php.conf"
-	if old, _ := os.ReadFile(path); string(old) != phpRunFolder {
-		_ = os.MkdirAll(filepath.Dir(path), 0755)
-		if err := system.WriteFileAtomic(path, []byte(phpRunFolder), 0644); err != nil {
-			log.Printf("the folder of PHP's sockets: %v", err)
-			return
+	for path, text := range map[string]string{"/etc/tmpfiles.d/00-hostq-php.conf": phpRunFolder, "/etc/tmpfiles.d/hostq-php-temp.conf": siteTempsClean} {
+		if old, _ := os.ReadFile(path); string(old) != text {
+			_ = os.MkdirAll(filepath.Dir(path), 0755)
+			if err := system.WriteFileAtomic(path, []byte(text), 0644); err != nil {
+				log.Printf("the folders of PHP: %v", err)
+				return
+			}
 		}
 	}
 	if err := os.Lchown("/run/php", 0, 0); err != nil {
@@ -65,6 +66,17 @@ func poolWorkers(memMB int) int {
 		return 5
 	}
 	return system.Min(system.Max(memMB/450, 2), 5)
+}
+
+// ownWorkers is that for all of them together.
+func (a *App) ownWorkers(memMB int) int {
+	n := 0
+	for _, m := range a.listSiteMeta() {
+		if m.User != "" {
+			n += poolWorkers(memMB)
+		}
+	}
+	return n
 }
 
 // sharedLimitRe finds the limit that an earlier beta set for all websites
@@ -116,10 +128,41 @@ func (a *App) poolFor(m SiteMeta) string {
 	if a.siteBackend(m.Domain) == "apache" { // see socketFor
 		conf = strings.Replace(conf, "\nlisten.owner = "+distro.Here.WebUser+"\n", "\nlisten.owner = "+m.phpUser()+"\n", 1)
 	}
+	temp := siteTempOf(m.User)
+	conf += "php_admin_value[upload_tmp_dir] = " + temp + "\nphp_admin_value[sys_temp_dir] = " + temp + "\nenv[TMPDIR] = " + temp + "\n"
 	if m.NoPrograms {
 		conf += noProgramsLine
 	}
 	return conf
+}
+
+// A website keeps its temporary files in a folder of its own. In /tmp, one website can
+// see the files of another, and a big import can fill it for all of them.
+const siteTemps = "/var/lib/php/hostq-tmp"
+
+const siteTempsClean = "# hostQ: temporary files of websites that were left behind.\ne " + siteTemps + "/* - - - 10d\n"
+
+func siteTempOf(user string) string { return siteTemps + "/" + user }
+
+// makeSiteTemp makes that folder for the user that PHP runs as, which is another one
+// while the code is locked.
+func makeSiteTemp(m SiteMeta) error {
+	dir := onServer(siteTempOf(m.User))
+	if siteuser.RunnerName(dir) == m.phpUser() {
+		return nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0711); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, 0700); err != nil {
+		return err
+	}
+	siteuser.ChownToRunner(dir, m.phpUser())
+	distro.Relabel(onServer(siteTemps), dir)
+	return nil
 }
 
 var listenOwnerRe = regexp.MustCompile(`(?m)^listen\.owner = .*$`)
@@ -143,6 +186,9 @@ func (a *App) ensurePool(m SiteMeta) error {
 			return err
 		}
 		siteuser.Relock(siteFolder(a.cfg.WebRoot, m.Domain))
+	}
+	if err := makeSiteTemp(m); err != nil {
+		return err
 	}
 	defer a.socketFor(m)
 	sock := phpSocket(m.PHPVersion, m.User)
@@ -181,7 +227,7 @@ func (a *App) ensurePool(m SiteMeta) error {
 		_ = exec.Command("systemctl", "restart", unit).Run()
 		return system.CommandError(out, err)
 	}
-	for i := 0; i < 50 && !system.PathTaken(sock); i++ {
+	for until := time.Now().Add(phpReloadWait); !system.PathTaken(sock) && time.Now().Before(until); {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !system.PathTaken(sock) {
@@ -202,7 +248,11 @@ func (a *App) dropPools(domain, except string) {
 
 // separateSite gives a website its own user. There is no way back: a website that shares
 // its user can be read by the others. The caller holds the configuration lock.
-func (a *App) separateSite(site Site) error {
+func (a *App) separateSite(site Site) error { return a.giveOwnUser(site, false) }
+
+// giveOwnUser can also keep the website from starting other programs, so that PHP reads
+// its settings once and not twice.
+func (a *App) giveOwnUser(site Site, noPrograms bool) error {
 	m, ok := a.siteMetaOf(site.Domain)
 	if !ok {
 		return errors.New("the website was not found")
@@ -227,7 +277,7 @@ func (a *App) separateSite(site Site) error {
 		return errors.New("the website folder is outside the web root")
 	}
 	old := m
-	m.User = siteuser.Name(site.Domain)
+	m.User, m.NoPrograms = siteuser.Name(site.Domain), m.NoPrograms || noPrograms
 	if err := a.ensurePool(m); err != nil {
 		a.dropPools(site.Domain, "")
 		return err
@@ -276,6 +326,7 @@ func (a *App) removeSiteUser(domain string) {
 	_ = dropCronJobs(func(j CronJob) bool { return j.User == name })
 	_ = exec.Command("pkill", "-KILL", "-u", name).Run()
 	_ = os.RemoveAll(webHomeOf(name))
+	_ = os.RemoveAll(onServer(siteTempOf(name)))
 	_ = exec.Command("userdel", name).Run()
 }
 

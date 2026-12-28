@@ -67,6 +67,9 @@ func (s System) Unit(name string) string {
 	if s.Family == RHEL.Family && name == "cron" {
 		return "crond"
 	}
+	if s.Family == RHEL.Family && name == "certbot.timer" {
+		return "certbot-renew.timer"
+	}
 	if s.Family == RHEL.Family && name == "ssh" {
 		return "sshd"
 	}

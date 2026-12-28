@@ -233,7 +233,8 @@ func (a *App) runHarden(w io.Writer) {
 
 // runSecurityUpdate upgrades the installed web-stack packages in place and
 // applies the hardening files. Existing config files are always kept
-// (--force-confold), so hostQ's nginx.conf / php.ini edits survive.
+// (--force-confold), so hostQ's nginx.conf / php.ini edits survive. The packages take
+// minutes, so only the settings wait for the configuration lock.
 func (a *App) runSecurityUpdate(w io.Writer) error {
 	dnf := distro.Here.UsesDNF()
 	if _, err := exec.LookPath("apt-get"); err != nil && !dnf {
@@ -269,6 +270,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		}
 	}
 
+	defer a.lockConfig()()
 	fmt.Fprintln(w, "\n== Hardening ==")
 	if err := stack.EnsureNginxHardening(w); err != nil {
 		fmt.Fprintln(w, "nginx hardening skipped: "+err.Error())
@@ -334,8 +336,7 @@ func (a *App) startSecurityUpdate() bool {
 			w = f
 			defer f.Close()
 		}
-		var runErr error
-		a.withConfigLock(func() { runErr = a.runSecurityUpdate(w) })
+		runErr := a.runSecurityUpdate(w)
 		if runErr != nil {
 			fmt.Fprintln(w, "\nERROR: "+runErr.Error())
 			a.audit("security.update", "failure", runErr.Error())

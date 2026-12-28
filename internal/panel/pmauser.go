@@ -187,7 +187,7 @@ func (a *App) ensurePMAPool() error {
 			_ = exec.Command("systemctl", "restart", unit).Run()
 			return system.CommandError(out, err)
 		}
-		for i := 0; i < 50 && !system.PathTaken(phpmyadmin.Socket); i++ {
+		for until := time.Now().Add(phpReloadWait); !system.PathTaken(phpmyadmin.Socket) && time.Now().Before(until); {
 			time.Sleep(100 * time.Millisecond)
 		}
 		if !system.PathTaken(phpmyadmin.Socket) {

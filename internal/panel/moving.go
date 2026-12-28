@@ -402,6 +402,7 @@ func (a *App) goLive(domain string, force bool) (string, error) {
 	}
 	var jobErr error
 	var cert certs.Result
+	lookup := a.lookUpNames(domain)
 	a.withConfigLock(func() {
 		meta, ok := a.siteMetaOf(domain)
 		if !ok {
@@ -415,7 +416,7 @@ func (a *App) goLive(domain string, force bool) (string, error) {
 			return
 		}
 		if s.Cert != "" {
-			cert = a.issueCert(domain, "")
+			cert = a.issueCert(domain, "", lookup)
 		}
 	})
 	if jobErr != nil {

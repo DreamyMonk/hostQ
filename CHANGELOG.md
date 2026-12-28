@@ -21,6 +21,17 @@ What changes for you in each version. Releases before v0.26.0 are described on
   Apache. After the update, press **Refresh all websites** to move the ones you have.
 - **Add website asks who manages it**: you, or one of your customers. One customer can
   manage several websites, and can be added before the first one.
+- **PHP finishes the pages it is making** before it reads new settings, for up to 5
+  seconds. Before, adding a website or changing its PHP cut off open pages of every
+  website, and their visitors saw error 502. Servers that you have get this with the
+  update. A time that you set yourself in the PHP settings stays.
+- **Temporary files of a website are in a folder of its own**, not in `/tmp`, where a big
+  import could fill the space of all websites. Websites that you have get it the next
+  time their settings are written, for example with **Refresh all websites**.
+- **One website cannot take every database connection.** The Tuner allows more of them
+  when there are more websites, and each website gets at most two thirds. Press **Tune**
+  again to use it.
+- **Security updates and slow DNS no longer hold up other changes** in the panel.
 - **A website keeps its own Linux user for good.** The button to share the common user
   again is gone.
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
@@ -35,7 +46,18 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - Pure-FTPd stays off after it is installed, until you turn on FTP. Before, it ran with
   its own settings, which accept passwords without encryption.
 - `hostq uninstall --all` left FTP on, with its ports open.
-- Apache or a PHP version can no longer be removed while a website runs on it.
+- A service can no longer be removed on the page Services while a website uses it: Apache,
+  a PHP version, MariaDB or Redis. Nginx cannot be removed there at all.
+- One page that used too much memory could stop PHP for all websites for a moment, on a
+  server that was never tuned.
+- Old processes of Nginx could stay for days while a visitor kept a connection open. They
+  now end after 15 minutes.
+- A deleted website left its logs behind. A later website with the same name showed them.
+- **Refresh all websites** let other users of the server read the Nginx settings until the
+  next start of the panel.
+- Rocky and Alma: Server Doctor can turn on the renewal of certificates again, a PHP
+  version works after it was removed and installed again, and an extension that needs
+  another one is no longer refused.
 
 ## v0.26.0
 

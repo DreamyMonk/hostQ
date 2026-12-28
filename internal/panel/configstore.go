@@ -207,7 +207,7 @@ func (a *App) restoreLatest(domain string) bool {
 	if err != nil || isBlankConf(backup) {
 		return false
 	}
-	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), backup, 0644); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), backup, confMode); err != nil {
 		return false
 	}
 	a.ensureEnabledLink(domain)
@@ -221,7 +221,7 @@ func (a *App) restoreRevision(domain, revName string) bool {
 	if err != nil || isBlankConf(data) {
 		return false
 	}
-	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), data, 0644); err != nil {
+	if err := system.WriteFileAtomic(filepath.Join(a.cfg.NginxSitesDir, domain), data, confMode); err != nil {
 		return false
 	}
 	a.ensureEnabledLink(domain)

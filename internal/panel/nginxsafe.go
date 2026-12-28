@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -543,4 +544,35 @@ func indentLines(s, prefix string) string {
 		lines[i] = prefix + l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// When Nginx reads its settings again, its old processes stay until their last visitor
+// is done. A visitor can keep one for days: with a chat, or a page that updates itself.
+// During an attack hostQ changes the settings every minute, and they pile up.
+const nginxEnds = "# Written by hostQ. After a change, old processes of Nginx end after 15 minutes at the latest.\nworker_shutdown_timeout 15m;\n"
+
+var nginxEndsRe = regexp.MustCompile(`(?m)^[ \t]*worker_shutdown_timeout[ \t]`)
+
+func ensureNginxEnds() {
+	const path = "/etc/nginx/modules-enabled/98-hostq-shutdown.conf"
+	main := readServer(nginxMainFile)
+	if readServer(path) == nginxEnds || nginxEndsRe.MatchString(main) || !strings.Contains(main, "/etc/nginx/modules-enabled/*.conf;") {
+		return
+	}
+	for _, f := range globServer("/etc/nginx/modules-enabled/*.conf") {
+		if data, _ := os.ReadFile(f); nginxEndsRe.Match(data) && filepath.Base(f) != filepath.Base(path) {
+			return // the operator chose a time
+		}
+	}
+	err := system.WriteFileAtomic(onServer(path), []byte(nginxEnds), 0644)
+	if err == nil {
+		if _, err = tuneRun("nginx", "-t"); err != nil {
+			_ = os.Remove(onServer(path))
+		} else {
+			_, err = tuneRun("systemctl", "reload", "nginx")
+		}
+	}
+	if err != nil {
+		log.Printf("old processes of Nginx: %v", err)
+	}
 }

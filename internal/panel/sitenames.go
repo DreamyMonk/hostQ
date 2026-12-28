@@ -123,6 +123,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 	a.cache.invalidate("sites")
 
 	err := testAndReloadNginx()
+	a.dropLogs(domain) // or they would show up in a later website of the same name
 	note := " Its databases and backups were kept."
 	folder := filepath.Join(a.cfg.WebRoot, domain)
 	for _, other := range a.listSites() {
@@ -146,6 +147,20 @@ func (a *App) deleteSite(site Site) (string, error) {
 		note += " Its certificate was kept. You can delete it on the SSL/TLS Certificates page."
 	}
 	return domain + " was deleted." + note, err
+}
+
+// dropLogs removes the logs of a website, also the older ones, and the earlier versions
+// of its settings.
+func (a *App) dropLogs(domain string) {
+	for _, kind := range []string{"access", "error", "apache"} {
+		if path := siteLogPath(domain, kind); domainRe.MatchString(domain) {
+			found, _ := filepath.Glob(path + "*")
+			for _, f := range found {
+				_ = os.Remove(f)
+			}
+		}
+	}
+	_ = os.RemoveAll(a.confHistoryDir(domain))
 }
 
 // certUsers finds configurations, other than the two hostQ can rewrite, that name

@@ -178,7 +178,7 @@ func (app *App) command(name string, args []string) {
 		// Explicit only: upgrade installed nginx/PHP/OpenSSL packages from
 		// apt (keeping config files), apply hardening, validate, reload.
 		var err error
-		app.withConfigLock(func() { err = app.runSecurityUpdate(os.Stdout) })
+		err = app.runSecurityUpdate(os.Stdout)
 		if err != nil {
 			fmt.Println("security update failed: " + err.Error())
 			os.Exit(1)

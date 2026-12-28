@@ -646,7 +646,8 @@ func (a *App) customerPost(w http.ResponseWriter, r *http.Request, c Customer) {
 			return
 		}
 		var res certs.Result
-		a.withConfigLock(func() { res = a.issueCert(site.Domain, "") })
+		lookup := a.lookUpNames(site.Domain)
+		a.withConfigLock(func() { res = a.issueCert(site.Domain, "", lookup) })
 		a.cache.invalidate("certs", "sites")
 		certs.SetResult(res)
 		status := "success"

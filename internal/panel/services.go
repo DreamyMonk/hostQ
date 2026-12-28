@@ -41,15 +41,32 @@ func (a *App) listManagedUnits() []PackageInfo {
 // install.sh smoke tests don't need to change. It just delegates.
 func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 
-// sitesOn lists the websites that would stop without Apache or a version of PHP.
+// sitesOn lists the websites that would stop without a service.
 func (a *App) sitesOn(id string) []string {
 	sites := []string{}
 	for _, m := range a.listSiteMeta() {
+		if id == "redis" && hasSiteRedis(m.Domain) {
+			sites = append(sites, m.Domain)
+			continue
+		}
+		// What the website says itself, because the database can be off.
+		if site, ok := a.findSite(m.Domain); id == "mariadb" && ok && len(a.detectSiteDBs(site))+len(a.siteAttachedDBs(m.Domain)) > 0 {
+			sites = append(sites, m.Domain)
+			continue
+		}
 		if id == "apache" && a.siteBackend(m.Domain) == "apache" || id == "php"+strings.ReplaceAll(m.PHPVersion, ".", "") {
 			sites = append(sites, m.Domain)
 		}
 	}
 	return sites
+}
+
+// phpOfPackage gives the version of php84 and the like.
+func phpOfPackage(id string) string {
+	if n := strings.TrimPrefix(id, "php"); len(n) == 2 && n != id && phpVersionRe.MatchString(n[:1]+"."+n[1:]) {
+		return n[:1] + "." + n[1:]
+	}
+	return ""
 }
 
 func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
@@ -84,6 +101,13 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("packages.install", "success", id)
 			a.cache.invalidate("services")
 			break
+		}
+		if v := phpOfPackage(def.ID); v != "" {
+			if err := readyRockyPHP(v); err != nil {
+				output = def.Name + " installed, but its settings could not be written: " + err.Error()
+				a.audit("packages.install", "failure", id)
+				break
+			}
 		}
 		if def.Service != "" && def.ID != "apache" {
 			_ = exec.Command("systemctl", "enable", "--now", def.Service).Run()
@@ -129,8 +153,13 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			output = def.Name + " is not managed by apt."
 			break
 		}
+		if def.ID == "nginx" {
+			output = "Nginx was not removed. Every website and this panel are reached through it."
+			a.audit("packages.uninstall", "failure", id)
+			break
+		}
 		if sites := a.sitesOn(def.ID); len(sites) > 0 {
-			output = def.Name + " was not removed, because these websites run on it: " + strings.Join(sites, ", ") + ". Switch them first."
+			output = def.Name + " was not removed, because these websites use it: " + strings.Join(sites, ", ") + "."
 			a.audit("packages.uninstall", "failure", id)
 			break
 		}
@@ -200,7 +229,11 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		output = "Unknown action " + action
 	}
 	if action == "install" {
-		a.withConfigLock(func() { a.tuneNew(id) })
+		a.withConfigLock(func() {
+			a.tuneNew(id)
+			letPagesFinish()
+			phpCarriesOn()
+		})
 	}
 	http.Redirect(w, r, "/services?output="+queryEscape(output), http.StatusSeeOther)
 }
