@@ -33,5 +33,5 @@
 {{end}}
 {{if .Report}}<details class="up-rel pk-box"><summary><b>Details of the last run</b></summary><pre class="pk-log">{{range .Report}}{{.}}
 {{end}}</pre></details>{{end}}
-<p class="muted" style="font-size:12px">The console works too: <span class="mono">sudo hostq tune --check</span></p>
+<p class="muted" style="font-size:12px">The console works too: <span class="mono">{{asroot "hostq tune --check"}}</span></p>
 {{end}}

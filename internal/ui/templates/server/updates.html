@@ -32,10 +32,10 @@
 </div>{{end}}
 
 <div class="pk-box"><div class="pk-box-h">What is updated where</div><table><thead><tr><th>What</th><th>Where</th><th>By itself?</th></tr></thead><tbody>
-  <tr><td><b>hostQ, this panel</b></td><td>On this page, or <span class="mono">sudo hostq-update</span></td><td>Never</td></tr>
+  <tr><td><b>hostQ, this panel</b></td><td>On this page, or <span class="mono">{{asroot "hostq-update"}}</span></td><td>Never</td></tr>
   <tr><td><b>Nginx, PHP and OpenSSL security fixes</b></td><td><a href="/security-updates">Security Updates</a></td><td>Not by hostQ</td></tr>
   <tr><td><b>New PHP versions</b></td><td><a href="/services">Services</a> to install, then choose it for each website</td><td>Never</td></tr>
-  <tr><td><b>New MariaDB versions</b></td><td><span class="mono">sudo hostq upgrade-mariadb</span>, after a backup</td><td>Never</td></tr>
+  <tr><td><b>New MariaDB versions</b></td><td><span class="mono">{{asroot "hostq upgrade-mariadb"}}</span>, after a backup</td><td>Never</td></tr>
   <tr><td><b>The operating system</b></td><td><span class="mono">sudo apt-get update &amp;&amp; sudo apt-get upgrade</span></td><td>{{if .OSAuto}}Yes, this server's system installs its own security patches{{else}}No{{end}}</td></tr>
 </tbody></table></div>
 
@@ -45,7 +45,7 @@
 </div></div>
 
 {{if .Log}}<details class="up-rel pk-box"><summary><b>Last update log</b></summary><pre class="pk-log">{{.Log}}</pre></details>{{end}}
-<p class="muted" style="font-size:12px">The console works too: <span class="mono">sudo hostq-update</span></p>
+<p class="muted" style="font-size:12px">The console works too: <span class="mono">{{asroot "hostq-update"}}</span></p>
 {{end}}
 
 {{define "updating"}}

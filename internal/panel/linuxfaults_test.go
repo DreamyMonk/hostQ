@@ -30,11 +30,11 @@ func TestBareAddressLeadsToThePanel(t *testing.T) {
 			t.Error("the answer of the default website is not found")
 		}
 	}
-	conf := "    location / {\n" + plain + "\n    }\n"
+	conf := "    location / {\n" + asPage + plain + "\n    }\n"
 	moved := conf
 	for _, addr := range []string{"0.0.0.0:8090", "0.0.0.0:8090", "[::]:9000", "127.0.0.1:9000"} {
-		moved = defaultAnswerRe.ReplaceAllLiteralString(moved, defaultAnswer(addr))
-		if want := "    location / {\n" + defaultAnswer(addr) + "\n    }\n"; moved != want {
+		moved = defaultAnswerRe.ReplaceAllLiteralString(moved, asPage+defaultAnswer(addr))
+		if want := "    location / {\n" + asPage + defaultAnswer(addr) + "\n    }\n"; moved != want {
 			t.Errorf("%s:\n%s", addr, moved)
 		}
 	}

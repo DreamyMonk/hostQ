@@ -69,5 +69,5 @@
   <pre class="pk-log">{{.Log}}</pre>
 </details>
 {{end}}
-<p class="muted" style="font-size:12px">From a shell: <span class="mono">hostq security</span> (check) · <span class="mono">sudo hostq security-update</span> (upgrade + harden) · <span class="mono">sudo hostq harden</span> (hardening only).</p>
+<p class="muted" style="font-size:12px">From a shell: <span class="mono">hostq security</span> (check) · <span class="mono">{{asroot "hostq security-update"}}</span> (upgrade + harden) · <span class="mono">{{asroot "hostq harden"}}</span> (hardening only).</p>
 {{end}}

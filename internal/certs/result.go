@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/DreamyMonk/hostQ/internal/distro"
 )
 
 // Result is the outcome of the latest certificate action for one domain,
@@ -137,10 +139,10 @@ func Explain(domain, out, where string) (reason string, steps []string) {
 			[]string{"Check that Nginx is running on the Services page.", "Check that the A record, and the AAAA record if there is one, point to this server.", retry}
 	case has("could not automatically find a matching server block", "no matching server block"):
 		return "Nginx has no website set up for " + name + " on this server.",
-			[]string{"Add the website in hostQ first, or run: sudo hostq rebuild", "Then click Install SSL again."}
+			[]string{"Add the website in hostQ first, or run: " + distro.AsRoot("hostq rebuild"), "Then click Install SSL again."}
 	case has("nginx restart failed", "misconfiguration", "nginx: configuration file", "error while running nginx"):
 		return "The Nginx configuration has an error, so Certbot stopped.",
-			[]string{"Run: sudo hostq doctor", "Then click Install SSL again."}
+			[]string{"Run: " + distro.AsRoot("hostq doctor"), "Then click Install SSL again."}
 	case has("unauthorized", "invalid response from"):
 		return withWhere("Let's Encrypt got the wrong answer when it checked " + name + ". The name probably leads to another server or a proxy."),
 			viaProxy("Check that the A record, and the AAAA record if there is one, point to this server.", retry)

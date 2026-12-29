@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 )
@@ -76,7 +77,7 @@ func (l AdminAllowlist) allows(ip string) bool {
 // refuseAddress answers an administrator who is not on the allowlist.
 func (a *App) refuseAddress(w http.ResponseWriter, r *http.Request) {
 	a.audit("admin.blocked", "failure", web.ClientIP(r)+" "+r.URL.Path)
-	http.Error(w, "This control panel is limited to certain addresses, and yours is not on the list.\n\nhostQ sees your address as "+web.ClientIP(r)+". If you are the operator, run this on the server and set the list up again: sudo hostq allowlist-off", http.StatusForbidden)
+	http.Error(w, "This control panel is limited to certain addresses, and yours is not on the list.\n\nhostQ sees your address as "+web.ClientIP(r)+". If you are the operator, run this on the server and set the list up again: "+distro.AsRoot("hostq allowlist-off"), http.StatusForbidden)
 }
 
 // allowlistAction handles add/remove/toggle from the Account page.

@@ -141,8 +141,13 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 		"/etc/cron.d/hostq-backups", panelVhostLink, panelVhostPath, "/run/hostq-front", "/var/lib/hostq-pma",
 		"/opt/hostq", "/usr/local/bin/hostq-update", "/usr/local/bin/hostq", "/usr/local/bin/hostq-panel", "/usr/local/bin/hostq-panel.prev",
 	}
+	for link, program := range sudoLinks(distro.Here) {
+		if to, err := os.Readlink(onServer(link)); err == nil && to == program {
+			gone = append(gone, link)
+		}
+	}
 	if all {
-		gone = append(gone, hostqCronFile, "/var/lib/hostq-cache", acmeDir, "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
+		gone = append(gone, a.noWebsitePath(), hostqCronFile, "/var/lib/hostq-cache", acmeDir, "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
 	}
 	var err error
 	for _, path := range gone {

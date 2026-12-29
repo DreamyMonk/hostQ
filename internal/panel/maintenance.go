@@ -279,3 +279,15 @@ func shortName(program, link string) error {
 	}
 	return os.Symlink(program, link)
 }
+
+// sudoLinks are the commands of hostQ in a folder that sudo looks in. On Rocky Linux and
+// AlmaLinux it does not look in /usr/local/bin.
+func sudoLinks(system distro.System) map[string]string {
+	links := map[string]string{}
+	if system.UsesDNF() {
+		for _, name := range []string{"hostq", "hostq-panel", "hostq-update"} {
+			links["/usr/bin/"+name] = "/usr/local/bin/" + name
+		}
+	}
+	return links
+}

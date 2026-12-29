@@ -145,6 +145,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 	if !hadPrev || linked || relink {
 		a.ensureEnabledLink(domain)
 	}
+	a.writeNoWebsite()
 
 	// rollback restores the last good state (or removes a brand-new site) and
 	// re-establishes the enabled link accordingly.
@@ -158,6 +159,7 @@ func (a *App) applyNginxConf(domain string, conf []byte, relink bool) error {
 			_ = os.Remove(live)
 			_ = os.Remove(a.enabledLinkPath(domain))
 		}
+		a.writeNoWebsite()
 	}
 
 	// Guarantee 4: validate before committing. `nginx -t` checks the whole

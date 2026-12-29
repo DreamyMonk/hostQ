@@ -1,9 +1,11 @@
 package panel
 
+import "github.com/DreamyMonk/hostQ/internal/distro"
+
 // newsSlides are the slides of What's new, see welcome.go.
 var newsSlides = []NewsSlide{
 	{Icon: "cache", Title: "Updates in seconds", Text: "From the next update on, your server gets a finished program and no longer builds it.",
-		Points: []string{"hostQ checks that it is the signed one, and stops if it is not", "Your websites do not have to share the processor with a build", "New servers install with one line", "sudo hostq uninstall removes the panel and keeps your websites online"},
+		Points: []string{"hostQ checks that it is the signed one, and stops if it is not", "Your websites do not have to share the processor with a build", "New servers install with one line", distro.AsRoot("hostq uninstall") + " removes the panel and keeps your websites online"},
 		Href:   "/updates", Button: "Open Updates"},
 	{Icon: "scan", Title: "A filter against attacks", Text: "hostQ can refuse harmful requests to your websites and block the addresses that keep trying.",
 		Points: []string{"Off until you turn it on, for one website or for all", "If too many visitors come at once, new ones see a check for about a second. Stored pages stay open", "The new page Attacks shows what happened on all websites", "A basic protection: keep WordPress and its plugins up to date"},

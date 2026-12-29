@@ -4,6 +4,7 @@ package distro
 
 import (
 	"os"
+	"os/exec"
 	"strings"
 )
 
@@ -84,6 +85,17 @@ func fromRelease(text string) System {
 		return RHEL
 	}
 	return Debian
+}
+
+// hasSudo is false on a small Debian, where people sign in as root.
+var hasSudo = func() bool { _, err := exec.LookPath("sudo"); return err == nil }
+
+// AsRoot is the command the way somebody has to type it on this server.
+func AsRoot(command string) string {
+	if hasSudo() {
+		return "sudo " + command
+	}
+	return command
 }
 
 func fill(name, version string) string {

@@ -127,6 +127,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 	}
 	a.cache.invalidate("sites")
 
+	a.writeNoWebsite()
 	err := testAndReloadNginx()
 	_ = os.RemoveAll(onServer(pageStore(domain)))
 	a.dropLogs(domain) // or they would show up in a later website of the same name

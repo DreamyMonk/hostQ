@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/ui"
 )
@@ -14,6 +15,7 @@ func parsePages() (*template.Template, error) {
 		"missing":    missingProgram,
 		"svcicon":    serviceIcon,
 		"humanBytes": humanSize,
+		"asroot":     distro.AsRoot,
 	})
 }
 

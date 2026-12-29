@@ -4,8 +4,11 @@ package assets
 import _ "embed"
 
 var (
-	//go:embed blank-site.html
-	BlankSite string // the first page of a new website
+	//go:embed visitor-page.html
+	VisitorPage string // what visitors see where there are no pages, see visitorpages.go
+
+	//go:embed blank-site-v0.26.html
+	OldBlankSite string // the first page of a website that hostQ v0.26 or older made
 
 	//go:embed hostq-cache.php
 	CachePlugin string // the WordPress plugin that empties the page cache

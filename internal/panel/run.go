@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
@@ -91,6 +92,7 @@ func Main(version string) {
 	phpCarriesOn()
 	ensureNginxEnds()
 	app.refreshDefaultAnswer()
+	app.refreshNoWebsite()
 	ensureRealIP()
 	ensureStaticZip()
 	if err := ensureAcmeDir(); err != nil {
@@ -104,6 +106,11 @@ func Main(version string) {
 	app.closeServerFiles()
 	if err := shortName("/usr/local/bin/hostq-panel", "/usr/local/bin/hostq"); err != nil {
 		log.Printf("the command hostq: %v", err)
+	}
+	for link, program := range sudoLinks(distro.Here) {
+		if err := shortName(program, link); err != nil {
+			log.Printf("the command %s: %v", link, err)
+		}
 	}
 
 	go app.runMetrics()

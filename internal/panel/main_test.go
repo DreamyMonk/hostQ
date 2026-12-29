@@ -1,11 +1,13 @@
 package panel
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -87,5 +89,25 @@ func TestShortName(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(link); string(data) != "somebody else's" {
 		t.Error("another program was replaced")
+	}
+}
+
+// sudo on Rocky Linux and AlmaLinux does not look in /usr/local/bin.
+func TestSudoFindsHostQ(t *testing.T) {
+	if len(sudoLinks(distro.Debian)) != 0 {
+		t.Error("Debian needs no second name")
+	}
+	links := sudoLinks(distro.RHEL)
+	for _, name := range []string{"hostq", "hostq-panel", "hostq-update"} {
+		if links["/usr/bin/"+name] != "/usr/local/bin/"+name {
+			t.Errorf("%s: %q", name, links["/usr/bin/"+name])
+		}
+	}
+	// The sign-in page shows the command that works here.
+	app := updateTestApp(t)
+	w := httptest.NewRecorder()
+	app.render(w, "login", map[string]any{"Title": "Sign in", "Host": "panel.test"})
+	if want := `<code class="mono">` + distro.AsRoot("hostq reset-password") + "</code>"; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("not on the sign-in page: %s", want)
 	}
 }

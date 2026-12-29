@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -60,7 +61,7 @@ func (a *App) showNews(r *http.Request, old int) []NewsSlide {
 		return nil
 	}
 	last := NewsSlide{Icon: "backup", Title: "Finish in a few minutes", Text: "These steps are yours. hostQ does not do them by itself:",
-		Points: []string{"Go through Security setup. It shows what is already done", "Choose a place outside this server for your backups", "Run sudo hostq tune --check to see what tuning would change"},
+		Points: []string{"Go through Security setup. It shows what is already done", "Choose a place outside this server for your backups", "Run " + distro.AsRoot("hostq tune --check") + " to see what tuning would change"},
 		Href:   "/security-setup", Button: "Start Security setup"}
 	if old > 0 {
 		last.Points = append([]string{"Press Refresh all websites. " + websites(old, "still has", "still have") + " the old settings, without the new speed and protection"}, last.Points...)

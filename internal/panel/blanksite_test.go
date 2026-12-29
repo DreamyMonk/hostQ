@@ -14,7 +14,7 @@ func TestBlankSite(t *testing.T) {
 	if strings.Contains(page, "example.com") || strings.Count(page, "my-shop.co.uk") != 2 || !strings.Contains(page, "--letters:13") {
 		t.Errorf("the domain is not filled in:\n%s", page)
 	}
-	if strings.Contains(page, "http") {
+	if strings.Contains(strings.Replace(page, `<a href="https://`, "", 1), "http") {
 		t.Error("the starter page must not load anything from elsewhere")
 	}
 	root := t.TempDir()
@@ -41,10 +41,10 @@ func TestBlankSite(t *testing.T) {
 
 // Websites that were made by an older hostQ keep the page they got then.
 func TestStarterPageIsKnown(t *testing.T) {
-	today := blankSitePage("shop.com")
-	older := strings.NewReplacer("--blue:#1f69f0", "--blue:#1a8bc4", "--blue:#6ea2ff", "--blue:#28aade").Replace(today)
-	if older == today {
-		t.Fatal("the colours of the starter page changed: teach olderBlankSite the ones before")
+	today, older := blankSitePage("shop.com"), olderBlankSitePage("shop.com")
+	// Changing the page of today makes it an older one: keep it like v0.26's.
+	if !strings.Contains(older, "--blue:#1a8bc4") || !strings.Contains(older, "--letters:8") {
+		t.Fatal("the page of v0.26 changed, although websites have it as it was")
 	}
 	path := filepath.Join(t.TempDir(), "index.html")
 	for name, c := range map[string]struct {

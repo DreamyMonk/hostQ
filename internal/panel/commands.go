@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/stack"
 )
 
@@ -187,7 +188,7 @@ func (app *App) command(name string, args []string) {
 		// Explicit only, and it asks for a word. The websites stay, unless
 		// --all says that they go too.
 		if os.Geteuid() > 0 {
-			fmt.Println("Run it as root: sudo hostq uninstall")
+			fmt.Println("Run it as root: " + distro.AsRoot("hostq uninstall"))
 			os.Exit(1)
 		}
 		if err := app.runUninstall(args, os.Stdin, os.Stdout); err != nil {
@@ -196,7 +197,7 @@ func (app *App) command(name string, args []string) {
 		}
 	default:
 		// Never fall through to starting a second panel.
-		fmt.Fprintf(os.Stderr, "hostq %s does not know the command %q.\nIf it is a new one, update first: sudo hostq-update\n", panelVersion, name)
+		fmt.Fprintf(os.Stderr, "hostq %s does not know the command %q.\nIf it is a new one, update first: %s\n", panelVersion, name, distro.AsRoot("hostq-update"))
 		os.Exit(2)
 	}
 }

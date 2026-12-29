@@ -433,6 +433,7 @@ ul.plain{margin:6px 0 0;padding-left:18px;color:var(--ink-muted);line-height:1.8
 .mode-card.off .mode-ic,.mode-card.off .mode-title{opacity:.5}
 .mode-card.checked{border-color:var(--brand-2);box-shadow:inset 0 0 0 1px var(--brand-2);background:var(--surface-hover)}
 .mode-card:focus-within{outline:2px solid var(--brand-2);outline-offset:2px}
+.mode-card.checked:focus-within{outline:4px solid var(--soft-2);outline-offset:0}
 .mode-ic{color:var(--c-blue)}
 .mode-ic svg{width:32px;height:32px;stroke-width:1.5}
 .mode-title{font-weight:600;font-size:15px}

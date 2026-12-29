@@ -74,3 +74,14 @@ func TestInstalledVersions(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestAsRoot(t *testing.T) {
+	old := hasSudo
+	defer func() { hasSudo = old }()
+	for have, want := range map[bool]string{true: "sudo hostq tune", false: "hostq tune"} {
+		hasSudo = func() bool { return have }
+		if got := AsRoot("hostq tune"); got != want {
+			t.Errorf("sudo %v: %s", have, got)
+		}
+	}
+}

@@ -79,7 +79,7 @@ func (a *App) stackReport() stack.Report {
 	rep := stack.Report{
 		Checked:    time.Now(),
 		Advisory:   stack.AdvisoryDate,
-		UpdateHint: "Upgrades are never automatic. Apply them from this page or with: sudo hostq security-update",
+		UpdateHint: "Upgrades are never automatic. Apply them from this page or with: " + distro.AsRoot("hostq security-update"),
 	}
 	if _, err := exec.LookPath("dpkg-query"); err != nil && !distro.Here.UsesDNF() {
 		return rep // the computer of a developer: nothing to inspect
@@ -241,7 +241,7 @@ func (a *App) runSecurityUpdate(w io.Writer) error {
 		return fmt.Errorf("apt-get not found — security updates need Ubuntu or Debian")
 	}
 	if os.Geteuid() != 0 {
-		return fmt.Errorf("must run as root (sudo hostq security-update)")
+		return fmt.Errorf("must run as root (%s)", distro.AsRoot("hostq security-update"))
 	}
 	fmt.Fprintf(w, "hostQ security update — %s\n", time.Now().Format(time.RFC1123))
 	if !dnf {

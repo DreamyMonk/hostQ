@@ -8,7 +8,7 @@
       <div class="field"><label for="ts-code">Code that the app shows</label><input class="input mono" id="ts-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></div>
       <button class="btn primary" name="action" value="2fa-confirm" style="align-self:flex-end">Turn on</button></div></form>
   {{else}}{{$on := .StepOn}}
-    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, {{if .Customer}}your hosting provider can turn it off{{else}}run <span class="mono">sudo hostq 2fa-off</span> on the server{{end}}.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
+    <p class="muted" style="margin-top:4px">{{if $on}}On. Signing in needs your password and a code from your phone. If you lose the phone, {{if .Customer}}your hosting provider can turn it off{{else}}run <span class="mono">{{asroot "hostq 2fa-off"}}</span> on the server{{end}}.{{else}}Off. With it, a stolen password alone is not enough to get in.{{end}}</p>
     <form method="post" action="/account"><div class="row" style="max-width:560px">
       <div class="field"><label for="ts-pass">Your password</label><input class="input" id="ts-pass" type="password" name="current" autocomplete="current-password" required></div>
       {{if $on}}<button class="btn danger" name="action" value="2fa-off" style="align-self:flex-end" data-confirm="Turn off two-step login?">Turn off</button>{{else}}<button class="btn primary" name="action" value="2fa-start" style="align-self:flex-end">Set up</button>{{end}}</div></form>

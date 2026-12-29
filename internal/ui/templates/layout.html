@@ -32,7 +32,7 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
     {{template "navlist" .}}</details>
 {{else}}    {{template "navlist" .}}
 {{end}}{{end}}    </div>
-    <div class="side-foot"><span>{{if .Customer}}{{else}}hostQ {{.Version}}{{end}}</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
+    <div class="side-foot"><span>{{if .Customer}}Powered by <b>hostQ</b>{{else}}hostQ {{.Version}}{{end}}</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">

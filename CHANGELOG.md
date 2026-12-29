@@ -32,6 +32,8 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - **One health list for each website**: HTTPS, backup, WordPress updates and malware, each
   with the button that solves it.
 - **Pages open at once.** Only the part that changes is loaded, not the whole panel.
+- **New pages for visitors** of a suspended website, of a new website without files, and of
+  an address that has no website here. They say "Powered by hostQ" at the bottom.
 - **Add website asks what kind of website it is**: WordPress, PHP, static files, Laravel,
   Node.js or Python. The menu and the pages of a website then show only what fits: no
   WordPress on a PHP website, and no PHP or caching on an app or on static files. hostQ
@@ -91,6 +93,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - Home said in red that services had stopped, although they were switched off because no
   website uses them, such as an older PHP. They are now shown as off on the page Services.
 - Backup Storage showed the version of hostQ instead of the version of rclone.
+- **Visitors of a suspended website could see another website of the server** when they came
+  over HTTPS, and so could visitors of an address without a website. They now get a page
+  that says so.
+- On Rocky Linux and AlmaLinux, `sudo hostq` said "command not found". It works now. On a
+  server without `sudo`, the panel and the installer show the commands without it.
 - Server Doctor did not look at the PHP of websites that run on Apache. It now finds and
   repairs a lost connection there too.
 - Pure-FTPd stays off after it is installed, until you turn on FTP. Before, it ran with

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/tuner"
 )
@@ -177,7 +178,7 @@ func (a *App) runTuneCLI(args []string) error {
 		fmt.Println("\n  This is more than the server has. It will lean on swap when busy.")
 	}
 	if mode == "--check" {
-		fmt.Println("\nNothing was changed. To apply this: sudo hostq tune")
+		fmt.Println("\nNothing was changed. To apply this: " + distro.AsRoot("hostq tune"))
 		return nil
 	}
 	var rep TuneReport

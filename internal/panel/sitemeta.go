@@ -233,6 +233,7 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 		for i := len(undo) - 1; i >= 0; i-- {
 			undo[i]()
 		}
+		a.writeNoWebsite()
 		return err
 	}
 	names := []string{filepath.Base(panelVhostPath)}
@@ -282,6 +283,7 @@ func (a *App) rebuildTogether(metas []SiteMeta, relink bool) error {
 		}
 		confs[m.Domain] = conf
 	}
+	a.writeNoWebsite()
 	if out, err := exec.Command("nginx", "-t").CombinedOutput(); err != nil {
 		return fail(system.CommandError(out, err))
 	}

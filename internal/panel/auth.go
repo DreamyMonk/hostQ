@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 	"github.com/DreamyMonk/hostQ/internal/web"
 	"golang.org/x/crypto/bcrypt"
@@ -337,7 +338,7 @@ func (a *App) loginSecondStep(w http.ResponseWriter, r *http.Request, account *A
 	// Only somebody with the password comes this far, from any number of addresses.
 	state := twoStepOf(s.customer)
 	if state.tooMany(now) {
-		help := "Wait an hour, or run sudo hostq 2fa-off on the server and change the password."
+		help := "Wait an hour, or run " + distro.AsRoot("hostq 2fa-off") + " on the server and change the password."
 		if s.customer != "" {
 			help = "Wait an hour, then change the password, or ask your hosting provider."
 		}

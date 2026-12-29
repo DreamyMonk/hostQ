@@ -273,6 +273,7 @@ func (a *App) setOffline(domain string, off, paused bool) error {
 				return err
 			}
 		}
+		a.writeNoWebsite()
 		return testAndReloadNginx()
 	}
 	if m.App != nil {
@@ -284,8 +285,10 @@ func (a *App) setOffline(domain string, off, paused bool) error {
 	if err := os.Symlink(filepath.Join(a.cfg.NginxSitesDir, domain), link); err != nil {
 		return err
 	}
+	a.writeNoWebsite()
 	if err := testAndReloadNginx(); err != nil {
 		_ = os.Remove(link) // a broken site must not stop the others
+		a.writeNoWebsite()
 		return err
 	}
 	return a.saveSiteMeta(m)

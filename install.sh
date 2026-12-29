@@ -29,6 +29,8 @@ error() { echo -e "${RED}[error]${NC} $1"; exit 1; }
 header() { echo -e "\n${BLUE}=== $1 ===${NC}"; }
 
 if [[ $EUID -ne 0 ]]; then error "Run as root: sudo bash install.sh"; fi
+# A small Debian has no sudo; the commands shown below then go without it.
+SUDO="sudo "; command -v sudo >/dev/null 2>&1 || SUDO=""
 if [[ -n "${HOSTQ_PANEL_BINARY:-}" ]]; then
   HOSTQ_PANEL_BINARY="$(realpath -e "$HOSTQ_PANEL_BINARY")" || error "HOSTQ_PANEL_BINARY is not a file"
 fi
@@ -86,7 +88,7 @@ header "Checking swap"
 if bash "$(dirname "${BASH_SOURCE[0]}")/scripts/hostq-swap.sh" "${HOSTQ_SWAP_MB:-2048}"; then
   log "Swap checked"
 else
-  warn "Continuing without swap. Try again later with: sudo hostq add-swap"
+  warn "Continuing without swap. Try again later with: ${SUDO}hostq add-swap"
 fi
 
 header "Updating system"
@@ -368,10 +370,10 @@ fi
 ln -sf /usr/local/bin/hostq-panel /usr/local/bin/hostq
 # Security hardening: server_tokens off + PHP-FPM hardening ini
 # (cgi.fix_pathinfo=0 etc.). Each file is kept only if nginx -t / php-fpm -t pass.
-/usr/local/bin/hostq-panel harden || warn "hostq harden reported a problem; run 'sudo hostq security' to review"
+/usr/local/bin/hostq-panel harden || warn "hostq harden reported a problem; run '${SUDO}hostq security' to review"
 
 # Ubuntu 22.04 has an rclone that is too old for backups to Cloudflare R2.
-/usr/local/bin/hostq-panel update-rclone || warn "Backups to Cloudflare R2 may not work yet; retry with: sudo hostq update-rclone"
+/usr/local/bin/hostq-panel update-rclone || warn "Backups to Cloudflare R2 may not work yet; retry with: ${SUDO}hostq update-rclone"
 
 # Apache is optional and only ever a loopback backend. If another package pulled
 # it in, this also moves it off port 80 so it cannot block Nginx.
@@ -382,7 +384,7 @@ if [[ "${HOSTQ_WITH_APACHE:-false}" == "true" ]] \
   if /usr/local/bin/hostq-panel install-apache; then
     log "Apache backend ready on 127.0.0.1:8080"
   else
-    warn "Apache setup did not finish; retry with: sudo hostq install-apache"
+    warn "Apache setup did not finish; retry with: ${SUDO}hostq install-apache"
   fi
 fi
 
@@ -485,9 +487,9 @@ fi
 # its own until somebody asks.
 header "Memory and speed"
 if [[ "$NEW_SERVER" == true && "${HOSTQ_TUNE:-true}" == "true" ]]; then
-  /usr/local/bin/hostq-panel tune || warn "Some settings were not changed. Look at: sudo hostq tune --check"
+  /usr/local/bin/hostq-panel tune || warn "Some settings were not changed. Look at: ${SUDO}hostq tune --check"
 else
-  log "Settings kept. To size them for this server: sudo hostq tune --check"
+  log "Settings kept. To size them for this server: ${SUDO}hostq tune --check"
 fi
 
 # The first start takes some seconds more, because the panel prepares phpMyAdmin and
@@ -518,9 +520,9 @@ if [[ "$PANEL_IS_PUBLIC" == true ]]; then
   echo "Next, give the panel its own hostname with a free certificate on the"
   echo "Account & Access page, sign in there, and close the setup port:"
   if [[ "$RHEL" == true ]]; then
-    echo "  sudo firewall-cmd --permanent --remove-service=hostq && sudo firewall-cmd --reload"
+    echo "  ${SUDO}firewall-cmd --permanent --remove-service=hostq && ${SUDO}firewall-cmd --reload"
   else
-    echo "  sudo ufw delete allow ${PANEL_PUBLIC_PORT}/tcp"
+    echo "  ${SUDO}ufw delete allow ${PANEL_PUBLIC_PORT}/tcp"
   fi
 else
   echo -e "${GREEN}hostQ is running on ${PANEL_ADDR}. Open it at the domain you gave it.${NC}"
@@ -537,21 +539,21 @@ echo ""
 echo "Useful commands:"
 echo "  systemctl status hostq-panel --no-pager -l"
 echo "  journalctl -u hostq-panel -f"
-echo "  sudo hostq-update            # latest GitHub release (asks first)"
-echo "  sudo hostq-update v0.21.0    # a specific release"
+echo "  ${SUDO}hostq-update            # latest GitHub release (asks first)"
+echo "  ${SUDO}hostq-update v0.21.0    # a specific release"
 echo "  hostq status        # health snapshot (nginx, php-fpm, panel, ssl, sites)"
 echo "  hostq validate      # nginx -t + php-fpm config test (read-only)"
-echo "  sudo hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"
-echo "  sudo hostq repair   # regenerate every vhost from /etc/hostq/sites/*.json"
-echo "  sudo hostq rebuild  # idempotent regenerate from metadata"
-echo "  sudo hostq backup   # snapshot all vhosts into the revision history"
-echo "  sudo hostq restore [domain] [#N]  # roll back to a saved good config"
+echo "  ${SUDO}hostq doctor   # restore missing/zero-byte nginx configs, validate + reload"
+echo "  ${SUDO}hostq repair   # regenerate every vhost from /etc/hostq/sites/*.json"
+echo "  ${SUDO}hostq rebuild  # idempotent regenerate from metadata"
+echo "  ${SUDO}hostq backup   # snapshot all vhosts into the revision history"
+echo "  ${SUDO}hostq restore [domain] [#N]  # roll back to a saved good config"
 echo "  hostq deploy-log    # tail the configuration deployment journal"
-echo "  sudo hostq pma-repair  # fix phpMyAdmin control user + configuration storage"
+echo "  ${SUDO}hostq pma-repair  # fix phpMyAdmin control user + configuration storage"
 echo "  hostq security         # nginx/PHP/OpenSSL CVE check + risky config scan (read-only)"
-echo "  sudo hostq security-update  # upgrade nginx/PHP/OpenSSL from apt + harden (explicit, never automatic)"
-echo "  sudo hostq install-apache   # optional .htaccess backend behind Nginx"
-echo "  sudo hostq tune             # size PHP, MariaDB and Nginx for this server (--check, --undo)"
-echo "  sudo hostq add-swap         # create 2 GB of swap if the server has none"
-echo "  sudo hostq upgrade-mariadb  # move an older MariaDB to 12.3 LTS (backs up first)"
-echo "  sudo mariadb-secure-installation"
+echo "  ${SUDO}hostq security-update  # upgrade nginx/PHP/OpenSSL from apt + harden (explicit, never automatic)"
+echo "  ${SUDO}hostq install-apache   # optional .htaccess backend behind Nginx"
+echo "  ${SUDO}hostq tune             # size PHP, MariaDB and Nginx for this server (--check, --undo)"
+echo "  ${SUDO}hostq add-swap         # create 2 GB of swap if the server has none"
+echo "  ${SUDO}hostq upgrade-mariadb  # move an older MariaDB to 12.3 LTS (backs up first)"
+echo "  ${SUDO}mariadb-secure-installation"

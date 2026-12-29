@@ -292,12 +292,15 @@ func (a *App) pmaVersions() []string {
 }
 
 // defaultAnswerRe finds the line that answers visitors who use no website's name.
-var defaultAnswerRe = regexp.MustCompile(`(?m)^[ \t]*(?:if \(\$host ~ "[^"\n]*"\) \{ return 302 https://\$host:\d+\$request_uri; \}\n[ \t]*)?return 404 "hostQ default vhost\.[^"\n]*";`)
+var defaultAnswerRe = regexp.MustCompile(`(?m)^(?:[ \t]*types \{ \}\n(?:.*\n){2})?[ \t]*(?:if \(\$host ~ "[^"\n]*"\) \{ return 302 https://\$host:\d+\$request_uri; \}\n[ \t]*)?(?:return 404 "hostQ default vhost\.[^"\n]*";|set \$hostq_name .*\n.*\n[ \t]*return 404 '[^'\n]*';)`)
 
 // defaultAnswer sends whoever types only the server's IP address to the panel, as
 // long as the panel is open to the outside.
 func defaultAnswer(addr string) string {
-	answer := `        return 404 "hostQ default vhost. Add a site or use a real domain.\n";`
+	// A visitor can send any name, so only a plain one is shown.
+	answer := `        set $hostq_name "No website here";
+        if ($host ~ "^[a-z0-9-]+(?:[.][a-z0-9-]+)+$") { set $hostq_name $host; }
+        ` + pageNone.inNginx("404", "$hostq_name", 24)
 	host, port, err := net.SplitHostPort(addr)
 	if ip := net.ParseIP(host); err != nil || host == "localhost" || ip != nil && ip.IsLoopback() {
 		return answer
@@ -312,7 +315,7 @@ func (a *App) refreshDefaultAnswer() {
 	if err != nil {
 		return
 	}
-	conf := defaultAnswerRe.ReplaceAllLiteralString(string(old), defaultAnswer(a.cfg.Addr))
+	conf := defaultAnswerRe.ReplaceAllLiteralString(string(old), asPage+defaultAnswer(a.cfg.Addr))
 	if conf == string(old) {
 		return
 	}

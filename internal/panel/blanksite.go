@@ -11,18 +11,15 @@ import (
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 )
 
-// blankSiteHTML is the starter page of a new website. It is a complete page
-// for example.com, so it can be opened in a browser as it is.
-var blankSiteHTML = assets.BlankSite
+// blankSitePage is the starter page of a new website.
+func blankSitePage(domain string) string { return pageNew.page(domain, len(domain)) }
 
-func blankSitePage(domain string) string {
-	page := strings.Replace(blankSiteHTML, "--letters:11", "--letters:"+strconv.Itoa(len(domain)), 1)
+// olderBlankSitePage is the one that hostQ v0.26 and older made. It is still known as a
+// starter page.
+func olderBlankSitePage(domain string) string {
+	page := strings.Replace(assets.OldBlankSite, "--letters:11", "--letters:"+strconv.Itoa(len(domain)), 1)
 	return strings.ReplaceAll(page, "example.com", html.EscapeString(domain))
 }
-
-// olderBlankSite gives the page of an older hostQ the colours of today, so that it is
-// still known as a starter page.
-var olderBlankSite = strings.NewReplacer("--blue:#1a8bc4", "--blue:#1f69f0", "--blue:#28aade", "--blue:#6ea2ff")
 
 // isBlankSitePage reports whether a file is a starter page nobody has changed.
 func isBlankSitePage(path string) bool {
@@ -34,7 +31,8 @@ func isBlankSitePage(path string) bool {
 	if len(title) != 2 {
 		return false
 	}
-	return olderBlankSite.Replace(string(data)) == blankSitePage(strings.SplitN(title[1], "</title>", 2)[0])
+	domain := strings.SplitN(title[1], "</title>", 2)[0]
+	return string(data) == blankSitePage(domain) || string(data) == olderBlankSitePage(domain)
 }
 
 // writeBlankSite puts the starter page in a new document root, unless the site
