@@ -88,6 +88,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
   somebody opened it in the second before it got its own PHP. PHP then called wrong
   functions, because of a [bug in PHP](https://github.com/php/php-src/issues/24661).
 - The shared Redis got no memory limit when a website had its own before.
+- Home said in red that services had stopped, although they were switched off because no
+  website uses them, such as an older PHP. They are now shown as off on the page Services.
+- Backup Storage showed the version of hostQ instead of the version of rclone.
 - Server Doctor did not look at the PHP of websites that run on Apache. It now finds and
   repairs a lost connection there too.
 - Pure-FTPd stays off after it is installed, until you turn on FTP. Before, it ran with

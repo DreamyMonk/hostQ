@@ -33,8 +33,37 @@ func (a *App) listManagedUnits() []PackageInfo {
 		return v.([]PackageInfo)
 	}
 	out := a.listPackagesInfo()
+	a.markOff(out)
 	a.cache.set("services", out, 20*time.Second)
 	return out
+}
+
+// markOff tells a service that is switched off from one that should run and does not.
+// hostQ itself switches off a PHP version that no website uses.
+func (a *App) markOff(list []PackageInfo) {
+	idle := []string{}
+	for _, p := range list {
+		if p.Installed && p.Service != "" && !p.Active {
+			idle = append(idle, p.Service)
+		}
+	}
+	if len(idle) == 0 {
+		return
+	}
+	units := unitDetails(idle)
+	for i, p := range list {
+		u, ok := units[p.Service]
+		if !ok || !p.Installed || p.Active || p.ID == "nginx" || u.Active != "inactive" {
+			continue
+		}
+		off := u.File == "disabled"
+		if u.File == "generated" { // an old start script, about which only is-enabled knows
+			out, _ := tuneRun("systemctl", "is-enabled", p.Service)
+			off = strings.HasSuffix(strings.TrimSpace(out), "disabled")
+		}
+		// Websites with their own Redis need its package, but not this one that all share.
+		list[i].Off = off && (p.ID == "redis" || len(a.sitesOn(p.ID)) == 0)
+	}
 }
 
 // listServices keeps the old name available so the dashboard handler and

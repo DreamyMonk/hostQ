@@ -85,7 +85,7 @@ software; the tests check that. */}}
 <form method="post" action="/sites/add" class="card" data-busy="Making the website…" data-hint="WordPress takes about a minute, Laravel a few.">
   <h3>What kind of website?</h3>
   {{template "starters" .}}
-  <div class="field"><label for="ns-d">Domain</label><input class="input" id="ns-d" name="domain" placeholder="example.com" autocapitalize="none" autocomplete="off" required><span class="muted" style="font-size:13px">A name you own. Its DNS must point to this server before visitors can open it.</span></div>
+  <div class="field" style="max-width:560px"><label for="ns-d">Domain</label><input class="input" id="ns-d" name="domain" placeholder="example.com" autocapitalize="none" autocomplete="off" required><span class="muted" style="font-size:13px">A name you own. Its DNS must point to this server before visitors can open it.</span></div>
   <fieldset class="pick" id="ns-wp" hidden disabled>{{template "wpfields"}}</fieldset>
   <button class="btn primary">Add website</button></form>
 <script>

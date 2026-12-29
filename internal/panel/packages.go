@@ -26,6 +26,7 @@ type PackageInfo struct {
 	Installed bool
 	Version   string
 	Active    bool
+	Off       bool // not running on purpose: switched off, and no website needs it
 	Update    bool // hostQ brings newer releases, and not the system
 }
 

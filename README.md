@@ -8,14 +8,14 @@ Manage websites, databases, HTTPS, PHP, files, WordPress and backups from the
 browser, let **Server Doctor** keep the server running, and let **Site Doctor**
 find and fix the usual WordPress and PHP problems.
 
-<a href="https://youtu.be/JnZ47gNky7w">
+<a href="https://dreamymonk.github.io/hostQ/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.jpg">
-    <img src="docs/images/demo-light.jpg" alt="Watch the hostQ demo on YouTube: the overview of a website">
+    <img src="docs/images/demo-light.jpg" alt="The overview of a website in hostQ. Opens the demo">
   </picture>
 </a>
 
-**[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1)
+**[Watch the demo on YouTube](https://youtu.be/JnZ47gNky7w)** (2:32, shows v0.20.1 with its older look)
 
 > **Beta.** The part of hostQ that faces the internet does not run as root. Start on a fresh
 > server and keep backups in another place. What is checked, and what is not, is under

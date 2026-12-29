@@ -45,6 +45,7 @@ const maxPages = 700 // for each of the two people
 var (
 	hrefRe   = regexp.MustCompile(`(href|src|action)="(/[^"]*)"`)
 	optionRe = regexp.MustCompile(`data-range="([^"]+)"`)
+	waitRe   = regexp.MustCompile(`<section class="health[^>]* data-wait`)
 	slugRe   = regexp.MustCompile(`[^a-z0-9]+`)
 	goRe     = regexp.MustCompile(`(?:window\.)?location(?:\.href)?\s*=\s*([^=\s;}][^;}]*)`)
 	assignRe = regexp.MustCompile(`(?:window\.)?location\.assign\(`)
@@ -215,6 +216,10 @@ func (r *recorder) crawl() error {
 		a := queue[0]
 		queue = queue[1:]
 		body, kind, err := r.get(a)
+		for i := 0; i < 8 && err == nil && waitRe.Match(body); i++ { // WordPress needs a few seconds to tell its updates
+			time.Sleep(2 * time.Second)
+			body, kind, err = r.get(a)
+		}
 		if m, ok := err.(moved); ok {
 			if to := address(string(m)); to != "" && to != a && wanted(to) {
 				if other[a] = to; !seen[to] {
@@ -240,6 +245,11 @@ func (r *recorder) crawl() error {
 			if string(m[1]) == "href" && next != "" && !seen[next] && wanted(next) {
 				seen[next] = true
 				queue = append(queue, next)
+			}
+			if strings.HasPrefix(next, "/site-picture?") && r.files[next] == "" {
+				if err := r.picture(next); err != nil {
+					return err
+				}
 			}
 			if strings.HasPrefix(next, "/assets/") {
 				if err := r.asset(string(m[2])); err != nil {
@@ -289,6 +299,19 @@ func (r *recorder) crawl() error {
 	return nil
 }
 
+// picture records the front page of a website in small. The panel sends it with rules
+// that a plain file cannot carry, so they are written into it.
+func (r *recorder) picture(a string) error {
+	body, _, err := r.get(a)
+	if err != nil {
+		return err
+	}
+	r.files[a] = r.folder + fileFor(a)
+	rules := `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">`
+	r.write(r.files[a], []byte(strings.Replace(string(body), "<!doctype html>", "<!doctype html>"+rules, 1)))
+	return nil
+}
+
 func (r *recorder) asset(link string) error {
 	u, _ := url.Parse(html.UnescapeString(link))
 	if r.assets[u.Path] {
@@ -322,6 +345,8 @@ func (r *recorder) page(body []byte) []byte {
 		switch {
 		case strings.HasPrefix(a, "/assets/"):
 			return p[1] + `="` + up + strings.TrimPrefix(strings.SplitN(a, "?", 2)[0], "/") + `"`
+		case p[1] == "src" && r.files[a] != "":
+			return `src="` + strings.TrimPrefix(r.files[a], r.folder) + `"`
 		case p[1] == "action":
 			return m // demo.js answers forms
 		case a == "/logout":

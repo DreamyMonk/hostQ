@@ -7,8 +7,45 @@ import (
 	"testing"
 
 	"github.com/DreamyMonk/hostQ/internal/distro"
+	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
+
+// hostQ switches off a PHP version that no website uses. Home must not call that a fault.
+func TestServiceThatIsOffIsNoFault(t *testing.T) {
+	run, root := tuneRun, tuneRoot
+	t.Cleanup(func() { tuneRun, tuneRoot = run, root })
+	a, _, _ := newTestApp(t)
+	put(t, filepath.Join(a.cfg.DataDir, "sites", "shop.test.json"), `{"domain":"shop.test","php":"8.4"}`)
+	files := map[string]string{"nginx": "disabled", "php8.2-fpm": "disabled", "php8.3-fpm": "enabled", "php8.4-fpm": "disabled", "pure-ftpd": "generated", "redis-server": "disabled"}
+	tuneRoot = t.TempDir()
+	put(t, siteRedisFile(siteuser.Name("shop.test")), "[Service]\n")
+	active := map[string]string{"php8.5-fpm": "failed"}
+	tuneRun = func(name string, args ...string) (string, error) {
+		if args[0] == "is-enabled" {
+			return "Synchronizing state of pure-ftpd.service\ndisabled", nil
+		}
+		blocks := []string{}
+		for _, u := range args[3:] {
+			state := active[u]
+			if state == "" {
+				state = "inactive"
+			}
+			blocks = append(blocks, "LoadState=loaded\nActiveState="+state+"\nUnitFileState="+files[u])
+		}
+		return strings.Join(blocks, "\n\n"), nil
+	}
+	list := []PackageInfo{}
+	for _, p := range [][2]string{{"nginx", "nginx"}, {"php82", "php8.2-fpm"}, {"php83", "php8.3-fpm"}, {"php84", "php8.4-fpm"}, {"php85", "php8.5-fpm"}, {"pureftpd", "pure-ftpd"}, {"redis", "redis-server"}} {
+		list = append(list, PackageInfo{PackageDef: PackageDef{ID: p[0], Service: p[1]}, Installed: true})
+	}
+	a.markOff(list)
+	for i, want := range []bool{false, true, false, false, false, true, true} {
+		if list[i].Off != want {
+			t.Errorf("%s: off %v, want %v", list[i].ID, list[i].Off, want)
+		}
+	}
+}
 
 // A reload of PHP ended the pages that it was making, also those of other websites.
 func TestPHPFinishesItsPagesBeforeItReloads(t *testing.T) {

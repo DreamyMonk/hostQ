@@ -78,12 +78,12 @@ func (a *App) backupStorage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.render(w, "backupstorage", map[string]any{
-		"Title":   "Backup Storage",
-		"Dests":   a.loadDests(),
-		"Usage":   usage,
-		"Rclone":  remote.RcloneInstalled(),
-		"Version": version,
-		"TooOld":  remote.RcloneTooOld(version),
-		"Output":  r.URL.Query().Get("output"),
+		"Title":         "Backup Storage",
+		"Dests":         a.loadDests(),
+		"Usage":         usage,
+		"Rclone":        remote.RcloneInstalled(),
+		"RcloneVersion": version,
+		"TooOld":        remote.RcloneTooOld(version),
+		"Output":        r.URL.Query().Get("output"),
 	})
 }

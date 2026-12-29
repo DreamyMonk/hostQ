@@ -30,9 +30,9 @@
     <div class="gauge"><span>Processor</span><b>{{.Stats.LoadAvg}}</b><small>load on {{.Stats.CPUCount}} core{{if ne .Stats.CPUCount 1}}s{{end}}</small></div>
     <div class="gauge"><span>Memory</span><b>{{.Stats.MemPercent}}%</b><small>{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</small><div class="meter"><i {{if gt .Stats.MemPercent 89}}class="high" {{end}}style="width:{{.Stats.MemPercent}}%"></i></div></div>
     <div class="gauge"><span>Disk</span><b>{{.Stats.DiskPercent}}%</b><small>{{.Stats.DiskUsed}} of {{.Stats.DiskTotal}}</small><div class="meter"><i {{if gt .Stats.DiskPercent 89}}class="high" {{end}}style="width:{{.Stats.DiskPercent}}%"></i></div></div>
-    {{$on := 0}}{{$off := 0}}{{range .Services}}{{if and .Installed .Service}}{{if .Active}}{{$on = add $on 1}}{{else}}{{$off = add $off 1}}{{end}}{{end}}{{end}}
+    {{$on := 0}}{{$off := 0}}{{range .Services}}{{if and .Installed .Service (not .Off)}}{{if .Active}}{{$on = add $on 1}}{{else}}{{$off = add $off 1}}{{end}}{{end}}{{end}}
     {{if or $on $off}}<details class="brief"{{if $off}} open{{end}}><summary><span class="nm">Services</span>{{if $off}}<span class="state off">{{$off}} stopped</span>{{else}}<span class="state on">All {{$on}} running</span>{{end}}{{icon "chevron"}}</summary>
-      {{range .Services}}{{if and .Installed .Service}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span>{{if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</div>{{end}}{{end}}
+      {{range .Services}}{{if and .Installed .Service (not .Off)}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span>{{if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</div>{{end}}{{end}}
       <a href="/services">Manage services</a></details>
     {{else}}<p class="muted brief">No services yet. <a href="/services">Choose services</a></p>{{end}}
     {{with .Stack}}<details class="brief"><summary><span class="nm">Nginx and PHP</span>{{if gt .Bad 0}}<span class="state off">{{.Bad}} to fix</span>{{else if gt .Warn 0}}<span class="state">{{.Warn}} to review</span>{{else}}<span class="state on">Up to date</span>{{end}}{{icon "chevron"}}</summary>

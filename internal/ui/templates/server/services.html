@@ -12,7 +12,7 @@
           <strong>{{.Name}}</strong>
           <div class="muted" style="font-size:13px;max-width:62ch">{{.Description}}</div></div></div>
         </td>
-        <td>{{if not .Installed}}<span class="state">Not installed</span>{{else if not .Service}}<span class="state on">Installed</span>{{else if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</td>
+        <td>{{if not .Installed}}<span class="state">Not installed</span>{{else if not .Service}}<span class="state on">Installed</span>{{else if .Active}}<span class="state on">Running</span>{{else if .Off}}<span class="state">Off, not in use</span>{{else}}<span class="state off">Stopped</span>{{end}}</td>
         <td class="mono muted">{{if .Version}}{{.Version}}{{else}}—{{end}}</td>
         <td class="right-col"><div class="actions" style="justify-content:flex-end">
           {{if .Installed}}

@@ -3,12 +3,12 @@
   <div><h1>Backup Storage</h1><p>Off-site destinations for website backups. Every backup stays on this server and is also copied here, so losing the server doesn't lose its backups.</p></div>
 </div>
 {{if not .Rclone}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>rclone is not installed.</b> hostQ uses it to talk to S3, Cloudflare R2, Google Drive and OneDrive.</div><a class="btn primary" href="/services">Install in Services &amp; Packages</a></div>{{end}}
-{{if .TooOld}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Version}} is too old for Cloudflare R2.</b> Backups to R2 can fail with "401 Unauthorized". The button installs the official version 1.76.1 from rclone.org and checks the download first.</div><form method="post" action="/backup-storage" data-busy="Updating rclone…" data-hint="This downloads about 30 MB."><button class="btn primary" name="action" value="rclone-update">Update rclone</button></form></div>{{end}}
+{{if .TooOld}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.RcloneVersion}} is too old for Cloudflare R2.</b> Backups to R2 can fail with "401 Unauthorized". The button installs the official version 1.76.1 from rclone.org and checks the download first.</div><form method="post" action="/backup-storage" data-busy="Updating rclone…" data-hint="This downloads about 30 MB."><button class="btn primary" name="action" value="rclone-update">Update rclone</button></form></div>{{end}}
 
 <div class="pk-toolbar"><button type="button" class="btn primary" data-click="openModal" data-arg="m-dest">{{icon "plus"}} Add storage</button></div>
 
 <div class="pk-box">
-  <div class="pk-box-h">Destinations {{with .Version}}<span class="muted" style="font-weight:400;font-size:12px">{{.}}</span>{{end}}</div>
+  <div class="pk-box-h">Destinations {{with .RcloneVersion}}<span class="muted" style="font-weight:400;font-size:12px">{{.}}</span>{{end}}</div>
   {{if .Dests}}
   <table>
     <thead><tr><th>Name</th><th>Location</th><th>Used by</th><th>Last test</th><th class="right-col">Actions</th></tr></thead>

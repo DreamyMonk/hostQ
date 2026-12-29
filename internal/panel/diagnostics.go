@@ -153,6 +153,8 @@ func (a *App) diagnostics() string {
 			state := "stopped"
 			if s.Active {
 				state = "running"
+			} else if s.Off {
+				state = "off, not in use"
 			}
 			fmt.Fprintf(&b, "%s: %s\n", s.Service, state)
 		}
