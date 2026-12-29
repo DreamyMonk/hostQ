@@ -152,7 +152,7 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 		return nil
 	}
 	site := []NavItem{item("overview", "Overview", "home")}
-	site = append(site, only(tools, item("wordpress", "WordPress", "wordpress"), item("app", "App", "nodejs"), item("files", "Files", "folder"), item("sftp", "SFTP & FTP", "upload"), item("database", "Databases", "database"))...)
+	site = append(site, only(tools, item("wordpress", "WordPress", "wordpress"), item("app", "App settings", "nodejs"), item("files", "Files", "folder"), item("sftp", "SFTP & FTP", "upload"), item("database", "Databases", "database"))...)
 	site = append(site, item("backups", "Backups", "archive"))
 
 	settings := []NavItem{}

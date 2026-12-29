@@ -301,7 +301,7 @@ func (a *App) runtimeAction(def PackageDef, install bool) string {
 		return "Another one is being installed. Wait until that is done."
 	}
 	defer unlock()
-	what, done, work := "packages.install", " installed. Every website has a page App now.", a.installRuntime
+	what, done, work := "packages.install", " installed. Choose it under Add website, or with Change type on a website.", a.installRuntime
 	if !install {
 		what, done, work = "packages.uninstall", " uninstalled.", a.removeRuntime
 	}

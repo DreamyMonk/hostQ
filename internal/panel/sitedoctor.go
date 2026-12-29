@@ -387,11 +387,11 @@ func (a *App) doctorReport(site Site) DoctorReport {
 		case loop:
 			add(DoctorCheck{Level: "bad", Title: "The front page redirects in a circle", Text: "Browsers say \"too many redirects\". The cause is usually an address in WordPress, a redirect plugin, or a rule in .htaccess.", Detail: "Comes back to " + last})
 		case site.App != "" && (code == 0 || code == 502 || code == 504):
-			add(DoctorCheck{Level: "bad", Title: "The app does not answer", Text: "It is stopped, it ends right after it starts, or it does not listen on the port that hostQ gives it. Its page App shows what it wrote.",
-				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open the page App", Primary: true}}})
+			add(DoctorCheck{Level: "bad", Title: "The app does not answer", Text: "It is stopped, it ends right after it starts, or it does not listen on the port that hostQ gives it. Its page App settings shows what it wrote.",
+				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open App settings", Primary: true}}})
 		case site.App != "" && code >= 500:
-			add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("Visitors see an error page (%d)", code), Text: "The app answers with an error. Its page App shows what it wrote.",
-				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open the page App", Primary: true}}})
+			add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("Visitors see an error page (%d)", code), Text: "The app answers with an error. Its page App settings shows what it wrote.",
+				Fixes: []DoctorFix{{Link: "/site?domain=" + site.Domain + "&tab=app", Label: "Open App settings", Primary: true}}})
 		case code == 0:
 			add(DoctorCheck{Level: "bad", Title: "The website does not answer", Text: "The web server or PHP may have stopped.", Fixes: []DoctorFix{{Action: "start-web", Label: "Restart the web server and PHP", Primary: true}}})
 		case code == 502 || code == 504:

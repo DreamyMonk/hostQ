@@ -15,7 +15,7 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - **Node.js and Python apps.** Optional: nothing is installed until you turn on Node.js
   22, 24 or 26, or Python, on the page Services. A website can then be an app instead of
   PHP. It runs as the website's own user, with a limit for its memory, and starts again
-  after a crash. Its page **App** installs its packages and shows what it wrote.
+  after a crash. Its page **App settings** installs its packages and shows what it wrote.
 - **Websites without PHP.** A website can be of the type **Static files**. A server can
   do without PHP: remove every version on the page Services when nothing uses it.
 - **ModSecurity.** Optional, on Debian and Ubuntu. It checks also what visitors send in

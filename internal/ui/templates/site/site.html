@@ -3,7 +3,7 @@ the parts too, so they must not name server paths, other websites or server soft
 when "Customer" is set; the tests check that. */}}
 {{define "sitetools"}}<div class="tool-grid">
   {{$t := .Type}}{{if eq $t "wordpress"}}<a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{tico "wordpress"}}</span><span class="t-txt">WordPress<small>Plugins, themes, updates</small></span></a>
-  {{else if .App}}<a class="tool" href="/site?domain={{.Domain}}&tab=app"><span class="t-ic ic-cyan">{{tico .TypeIcon}}</span><span class="t-txt">App<small>Restart, packages, log</small></span></a>
+  {{else if .App}}<a class="tool" href="/site?domain={{.Domain}}&tab=app"><span class="t-ic ic-cyan">{{tico .TypeIcon}}</span><span class="t-txt">App settings<small>Restart, packages, log</small></span></a>
   {{else if eq $t "php"}}<a class="tool" href="/site?domain={{.Domain}}&tab=php"><span class="t-ic ic-cyan">{{tico "php"}}</span><span class="t-txt">PHP<small>Version and limits</small></span></a>{{end}}
   <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{tico "files"}}</span><span class="t-txt">File Manager<small>Upload and edit files</small></span></a>
   {{if ne $t "static"}}<a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{tico "database"}}</span><span class="t-txt">Databases<small>Databases and users</small></span></a>{{end}}

@@ -194,7 +194,7 @@ FastCGI cache, custom Nginx rules, and per-site PHP overrides.
 ## Node.js and Python apps
 
 Both are optional, and off until you turn them on under **Services**. A website then has
-a page **App**, and **Add website** offers a small app to start with. To turn a website
+a page **App settings**, and **Add website** offers a small app to start with. To turn a website
 that you have into an app, press **Change type** on its overview.
 
 | | |
@@ -209,7 +209,7 @@ The app must listen on the port in the environment variable `PORT`, at `127.0.0.
 hostQ gives each app a port that no other website can use.
 
 1. Upload the app to the folder of the website. Leave out `node_modules` and `.venv`.
-2. On the page **App**, press **Install packages**. It uses `package.json` or
+2. On the page **App settings**, press **Install packages**. It uses `package.json` or
    `requirements.txt`, and can run `npm run build`.
 3. Check the command, such as `npm start` or
    `gunicorn --bind 127.0.0.1:$PORT project.wsgi`, and save.

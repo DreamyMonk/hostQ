@@ -745,7 +745,7 @@ func (c *siteCopy) app(site Site, old oldserver.App) error {
 	if _, ok := a.appRuntime(app.Kind + ":" + app.Version); !ok {
 		c.tell("It is a %s app. Turn on %s on the page Services first.", app.name(), app.name())
 	}
-	c.tell("It is an app and does not run yet. On its page App, press Install packages, and then Start.")
+	c.tell("It is an app and does not run yet. On its page App settings, press Install packages, and then Start.")
 	return nil
 }
 

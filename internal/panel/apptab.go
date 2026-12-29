@@ -16,7 +16,7 @@ import (
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
-// The page App of a website.
+// The page App settings of a website.
 
 // AppUse is what that page shows.
 type AppUse struct {
@@ -168,7 +168,7 @@ func checkAppStart(start string) (string, error) {
 	return start, nil
 }
 
-// runTool answers the forms of the page App. The administrator
+// runTool answers the forms of the page App settings. The administrator
 // decides who may turn websites into apps, and how much memory they get, because they
 // take from the whole server.
 func (a *App) runTool(r *http.Request, site Site, customer bool, action string) (res toolResult, err error) {

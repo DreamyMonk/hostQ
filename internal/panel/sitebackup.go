@@ -219,7 +219,7 @@ func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string, app bool) er
 			continue
 		}
 		if list := appPackages[name]; app && list != "" && system.PathTaken(filepath.Join(dir.Path, list)) {
-			continue // the page App installs them again
+			continue // the page App settings installs them again
 		}
 		if err := addZipEntry(zw, dir, name, prefix+"/"+name, app); err != nil {
 			return err
