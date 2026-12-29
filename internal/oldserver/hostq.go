@@ -49,7 +49,11 @@ func (s Server) lookHostQ(ctx context.Context) ([]Site, error) {
 func (s Server) measure(ctx context.Context, sites []Site) (facts, error) {
 	args := []string{}
 	for _, site := range sites {
-		args = append(args, site.Domain, site.Folder, site.root())
+		top := site.Folder
+		if len(site.Only) > 0 {
+			top = path.Join(top, site.Only[0])
+		}
+		args = append(args, site.Domain, top, site.root())
 	}
 	if len(args) == 0 {
 		return facts{}, nil
@@ -66,17 +70,32 @@ func (s Site) here() string { return path.Join("/var/www", s.Domain, s.Into) }
 
 // moved gives a command the new folder.
 func (s Site) moved(command string) string {
-	return regexp.MustCompile(regexp.QuoteMeta(s.Folder)+`($|[/\s"';&|)])`).ReplaceAllStringFunc(command, func(m string) string {
-		return s.here() + strings.TrimPrefix(m, s.Folder)
-	})
+	for _, old := range append([]string{s.Folder}, s.OldNames...) {
+		command = regexp.MustCompile(regexp.QuoteMeta(old)+`($|[/\s"';&|)])`).ReplaceAllStringFunc(command, func(m string) string {
+			return s.here() + strings.TrimPrefix(m, old)
+		})
+	}
+	return command
+}
+
+// Inside returns where a path of the old server is below the folder of the website.
+func (s Site) Inside(to string) (string, bool) {
+	for _, old := range append([]string{s.Folder}, s.OldNames...) {
+		if to == old || strings.HasPrefix(to, old+"/") {
+			return strings.TrimPrefix(to, old), true
+		}
+	}
+	return "", false
 }
 
 // settingsOf goes through the settings files of a website.
 func (s Site) settingsOf(more facts, each func(name, text string)) {
 	root := s.root()
-	for name, text := range more.files {
-		if strings.HasPrefix(name, root+"/") || strings.HasPrefix(name, path.Dir(root)+"/") && strings.HasPrefix(name, s.Folder+"/") {
-			each(name, text)
+	for _, dir := range []string{root, path.Dir(root)} {
+		for _, name := range strings.Fields(settingsNames) {
+			if name = path.Join(dir, name); strings.HasPrefix(name, s.Folder+"/") && more.files[name] != "" {
+				each(name, more.files[name])
+			}
 		}
 	}
 }
@@ -97,8 +116,10 @@ func (s *Site) look(more facts) map[string]bool {
 // named returns the first settings file that has the old folder in it.
 func (s Site) named(more facts) (file string) {
 	s.settingsOf(more, func(name, text string) {
-		if strings.Contains(text, s.Folder) && (file == "" || name < file) {
-			file = name
+		for _, old := range append([]string{s.Folder}, s.OldNames...) {
+			if old != s.here() && strings.Contains(text, old) && (file == "" || name < file) {
+				file = name
+			}
 		}
 	})
 	return strings.TrimPrefix(file, s.Folder+"/")

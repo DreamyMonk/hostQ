@@ -211,7 +211,7 @@ func (c *siteCopy) compareFiles(missingOnly bool) (w wanted, err error) {
 	_ = os.Remove(w.names.Name()) // it stays until it is closed
 	out := bufio.NewWriter(w.names)
 	base := c.base()
-	err = c.server.List(c.ctx, c.from.Folder, func(e oldserver.Entry) error {
+	err = c.server.List(c.ctx, c.from.Folder, c.from.Only, c.from.Skip, func(e oldserver.Entry) error {
 		rel, ok := restorePath("files/" + e.Name)
 		if !ok {
 			return fmt.Errorf("unsafe file name: %q", system.Shorten(e.Name, 100))
@@ -345,8 +345,8 @@ func (c *siteCopy) links(links map[string]string) error {
 	left := 0
 	for rel, to := range links {
 		where := filepath.Join(c.base(), filepath.FromSlash(rel))
-		if to == c.from.Folder || strings.HasPrefix(to, c.from.Folder+"/") { // the folder has another place here
-			to = filepath.ToSlash(c.base()) + strings.TrimPrefix(to, c.from.Folder)
+		if in, ok := c.from.Inside(to); ok { // the folder has another place here
+			to = filepath.ToSlash(c.base()) + in
 		}
 		if now, err := os.Readlink(where); err == nil && filepath.ToSlash(now) == to {
 			continue

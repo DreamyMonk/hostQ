@@ -199,19 +199,28 @@ func (c clpSite) phpIni() string {
 			out += v[0] + " = " + v[1] + "\n"
 		}
 	}
-	for _, line := range strings.Split(c.More, "\n") {
+	for _, line := range strings.SplitAfter(plainPHPIni(c.More), "\n") {
+		if line != "date.timezone = UTC\n" && line != "display_errors = Off\n" {
+			out += line
+		}
+	}
+	return out
+}
+
+// plainPHPIni writes settings for PHP the way hostQ checks them.
+func plainPHPIni(text string) (out string) {
+	for _, line := range strings.Split(text, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSuffix(strings.TrimSpace(line), ";"), "=")
-		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-		switch low := strings.ToLower(value); low {
+		key, value = strings.TrimSpace(key), strings.Trim(strings.TrimSpace(value), `"'`)
+		switch strings.ToLower(value) {
 		case "on", "yes", "true":
 			value = "On"
 		case "off", "no", "false":
 			value = "Off"
 		}
-		if !ok || key == "" || strings.HasPrefix(key, ";") || key == "date.timezone" && value == "UTC" || key == "display_errors" && value == "Off" {
-			continue
+		if ok && key != "" && !strings.HasPrefix(key, ";") && !strings.HasPrefix(key, "#") {
+			out += key + " = " + value + "\n"
 		}
-		out += key + " = " + value + "\n"
 	}
 	return out
 }

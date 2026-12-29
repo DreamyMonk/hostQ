@@ -135,7 +135,7 @@ func TestFilesComeAcross(t *testing.T) {
 	}
 	_ = os.Symlink("plain", filepath.Join(folder, "link"))
 	names, kinds := "gone\x00", ""
-	err := s.List(ctx, folder, func(e Entry) error {
+	err := s.List(ctx, folder, nil, nil, func(e Entry) error {
 		kinds += e.Kind
 		if e.Kind == "f" {
 			names += e.Name + "\x00"
@@ -160,7 +160,7 @@ func TestFilesComeAcross(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, texts) {
 		t.Errorf("%d files, %v", len(got), err)
 	}
-	if err := s.List(ctx, "/does/not/exist", func(Entry) error { return nil }); err == nil {
+	if err := s.List(ctx, "/does/not/exist", nil, nil, func(Entry) error { return nil }); err == nil {
 		t.Error("a folder that is missing is not an empty one")
 	}
 	cert, key, err := s.ReadPair(ctx, filepath.Join(folder, "-dash"), filepath.Join(folder, "plain"))

@@ -26,6 +26,9 @@ type Site struct {
 	// Folder is copied to Into, a folder below the one of the website here. Docroot
 	// is what the web server shows, also below the folder of the website.
 	Folder, Into, Docroot string
+	OldNames              []string // other names of Folder there, through links
+	Only                  []string // what is copied of Folder, when that is not everything
+	Skip                  []string // and what is not
 	PHP                   string
 	Size                  int64
 	Databases             []Database
@@ -92,6 +95,9 @@ if [ -d /home/clp ] && command -v clpctl >/dev/null; then
   m=$(clpctl db:show:master-credentials 2>/dev/null)
   v() { sed -n "s/^| $1 *| \(.*[^ ]\) *|\$/\1/p" <<<"$m" | head -n1; }
   MYSQL_PWD=$(v Password); [ -n "$MYSQL_PWD" ] && export MYSQL_PWD && login=("-h$(v Host)" "-P$(v Port)" "-u$(v 'User Name')")
+elif [ -r /usr/local/ispconfig/server/lib/mysql_clientdb.conf ] && command -v php >/dev/null; then
+  v() { php -n -r 'error_reporting(0); include "/usr/local/ispconfig/server/lib/mysql_clientdb.conf"; echo ${"clientdb_" . $argv[1]};' -- "$1" 2>/dev/null; }
+  MYSQL_PWD=$(v password); [ -n "$MYSQL_PWD" ] && export MYSQL_PWD && login=("-h$(v host)" "-u$(v user)")
 fi
 `
 
@@ -190,8 +196,11 @@ func wordsIn(text string, words map[string]bool) {
 
 // settingsFiles are where websites keep the name of their database, in the folder
 // that is shown and in the one above it.
-const settingsFiles = `for d in "$root" "${root%/*}"; do for n in wp-config.php .env config.php configuration.php settings.php includes/config.php config/database.php app/etc/env.php sites/default/settings.php; do file "$d/$n"; done; done
+const (
+	settingsNames = "wp-config.php .env config.php configuration.php settings.php includes/config.php config/database.php app/etc/env.php sites/default/settings.php .htaccess"
+	settingsFiles = `for d in "$root" "${root%/*}"; do for n in ` + settingsNames + `; do file "$d/$n"; done; done
 `
+)
 
 // Look finds out which panel the old server has, and its websites.
 func (s Server) Look(ctx context.Context) (Found, error) {
@@ -206,6 +215,9 @@ func (s Server) Look(ctx context.Context) (Found, error) {
 	case "cloudpanel":
 		sites, err := s.lookCloudPanel(ctx)
 		return Found{Panel: "CloudPanel", Sites: sites}, err
+	case "ispconfig":
+		sites, err := s.lookISPConfig(ctx)
+		return Found{Panel: "ISPConfig", Sites: sites}, err
 	}
-	return Found{}, errors.New("neither hostQ nor CloudPanel was found on the old server. Websites of other panels cannot be moved yet")
+	return Found{}, errors.New("hostQ, CloudPanel and ISPConfig were not found on the old server. Websites of other panels cannot be moved yet")
 }

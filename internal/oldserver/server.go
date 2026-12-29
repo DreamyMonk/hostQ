@@ -200,9 +200,13 @@ type Entry struct {
 }
 
 // List goes through a folder without keeping it in memory. Folders come before
-// what is in them.
-func (s Server) List(ctx context.Context, folder string, each func(Entry) error) error {
-	script := `cd -- "$1" && nice find . -mindepth 1 \( -type f -o -type d -o -type l \) -printf '%y\0%s\0%T@\0%m\0%l\0%P\0'`
+// what is in them. With only and skip, the list has just a part of the folder.
+func (s Server) List(ctx context.Context, folder string, only, skip []string, each func(Entry) error) error {
+	script := `cd -- "$1" || exit 1; n=$2; shift 2; part=()
+while [ "$n" -gt 0 ]; do part+=(-path "./$1" -o -path "./$1/*" -o); shift; n=$((n-1)); done
+[ ${#part[@]} -gt 0 ] && part=(\( "${part[@]}" -prune -false \))
+for no; do part=(-not \( -path "./$no" -prune \) "${part[@]}"); done
+nice find . -mindepth 1 "${part[@]}" \( -type f -o -type d -o -type l \) -printf '%y\0%s\0%T@\0%m\0%l\0%P\0'`
 	return s.stream(ctx, nil, func(r io.Reader) error {
 		scan := newZeroReader(r)
 		for {
@@ -227,7 +231,7 @@ func (s Server) List(ctx context.Context, folder string, each func(Entry) error)
 				return err
 			}
 		}
-	}, script, folder)
+	}, script, append(append([]string{folder, strconv.Itoa(len(only))}, only...), skip...)...)
 }
 
 // Fetch brings the files that names lists, each ended by a zero byte. Files that

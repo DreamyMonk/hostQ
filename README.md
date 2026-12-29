@@ -674,7 +674,7 @@ token it prints into hostQ.
 
 Install hostQ on the new server, open **Websites → Move websites here** and type the
 address of the old one. This is new in the next version. The old server can stay
-on hostQ v0.26, or have CloudPanel 2.
+on hostQ v0.26, or have CloudPanel 2 or ISPConfig 3.2 or newer.
 
 1. Run the line that the page shows on the old server, as root. It lets the new server
    sign in there with a key made for this move, for 7 days or until you end it.
@@ -687,22 +687,34 @@ on hostQ v0.26, or have CloudPanel 2.
 hostQ changes no website and no database on the old server. **End the move** takes the
 key away there.
 
-Not moved: customers, SFTP and FTP logins, backups and their schedules, and scheduled
+Not moved: customers, SFTP and FTP logins, email, DNS zones, backups and their schedules, and scheduled
 tasks that run as root. A website whose name is already on the new server is not
 overwritten. If a database name is taken there, the copy gets a new one, and hostQ
 writes it into the settings of WordPress and Laravel. For other apps it tells you what
 to type.
 
+For all panels: hostQ has PHP 8.2 to 8.5. A website with an older one gets the oldest that
+is installed on the new server, so test it well. `www.shop.com` is called `shop.com` in
+hostQ, and answers for both names.
+
 From **CloudPanel** come the websites with PHP, WordPress, static files, Node.js and
 Python. A few things to know:
 
-- hostQ has PHP 8.2 to 8.5. A website with an older one gets the oldest that is installed
-  on the new server, so test it well.
 - CloudPanel does not know how an app starts. hostQ makes a guess, and you check it on the
   page App settings of the website. The app has to listen on the port in `PORT`.
 - Not copied: reverse proxy websites, rules that you added to a Vhost, a password in front
   of a website, and the rule for Cloudflare only. hostQ tells you which website had one.
-- `www.shop.com` is called `shop.com` in hostQ, and answers for both names.
+
+From **ISPConfig** come the websites, also those of a subdomain with its own folder, with
+the folders `web` and `private`. Their place stays `/var/www/shop.com/web`. A few things to
+know:
+
+- **Email and DNS zones stay on the old server**, because hostQ has neither. Keep that
+  server as long as it has mailboxes, and change only the A and AAAA records.
+- hostQ uses Nginx, which does not read `.htaccess`. If a website has rules of its own in
+  it, install Apache on the page Services before you copy, and the website gets Apache.
+- Not copied: directives that you added in ISPConfig, redirects, folders with a password,
+  and `cgi-bin`. hostQ tells you which website had directives, redirects or such a folder.
 
 ## Benchmarks
 

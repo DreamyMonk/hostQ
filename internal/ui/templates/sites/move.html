@@ -1,7 +1,7 @@
 {{/* Websites from another server. */}}
 {{define "moving"}}
 <div class="page-head">
-  <div><h1>Move websites here</h1><p>This server fetches the websites from another server with hostQ or CloudPanel. The old server is only read, and its websites stay online.</p></div>
+  <div><h1>Move websites here</h1><p>This server fetches the websites from another server with hostQ, CloudPanel or ISPConfig. The old server is only read, and its websites stay online.</p></div>
   {{if .Open}}<div class="actions"><form method="post" action="/move" data-busy="Ending…" data-confirm="End the move? This server then can no longer sign in to the old one. The copies here stay."><button class="btn" name="action" value="end" {{if .Running}}disabled{{end}}>End the move</button></form></div>{{end}}
 </div>
 
@@ -62,7 +62,8 @@
   {{if .Open}}<div class="pk-box-b"><div class="actions">
     {{if .Running}}<form method="post" action="/move" data-busy="Stopping…" data-confirm="Stop the copy? You can start it again later, and it goes on where it was."><button class="btn" name="action" value="stop">Stop the copy</button></form>
     {{else}}<button class="btn primary" form="mv-copy" name="action" value="copy">{{icon "download"}} Copy to this server</button>{{end}}
-  </div><p class="muted" style="margin-bottom:0">Not copied: customers, SFTP and FTP logins, and backups.{{if .Waiting}} Copying a website again overwrites what was changed on its copy here.{{end}}</p></div>{{end}}
+  </div>{{if eq .Move.Panel "ISPConfig"}}<p><b>Email and DNS zones stay on the old server.</b> hostQ has neither. Keep that server as long as it has mailboxes or DNS zones of these domains. Change only the A and AAAA records of the websites.</p>{{end}}
+  <p class="muted" style="margin-bottom:0">Not copied: customers, SFTP and FTP logins, email, DNS zones and backups.{{if .Waiting}} Copying a website again overwrites what was changed on its copy here.{{end}}</p></div>{{end}}
 </div>
 </div>
 {{else if .Move.Connected}}<div class="card empty"><h3>No websites found</h3><p>{{.Move.Panel}} runs on the old server, but it has no websites.</p></div>{{end}}
