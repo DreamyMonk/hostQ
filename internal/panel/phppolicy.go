@@ -225,7 +225,7 @@ func (a *App) switchPHP(domain, version string) error {
 		return errors.New(domain + " is not on this server")
 	}
 	if site.App != "" {
-		return errors.New(domain + " is an app. Make it an ordinary website first, on its page App")
+		return errors.New(domain + " is an app. Change its type first")
 	}
 	if version == noPHP {
 		return a.stopPHP(site)

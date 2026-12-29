@@ -7,7 +7,8 @@ software; the tests check that. */}}
 <div class="notices">{{range $m.Alerts}}<div class="pk-alert {{.Level}}">{{icon "alert"}}<div class="grow"><b>{{.Title}}</b> {{.Text}}</div><a class="btn" href="/site?domain={{$s.Domain}}&tab={{.Tab}}">{{.Label}}</a></div>{{end}}</div>
 {{if $s.Enabled}}<div class="quick">
   {{if .WP}}<form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="wp-login">{{icon "wordpress"}}<b>Sign in to WordPress</b><small>Opens the admin area, no password</small></button></form>{{end}}
-  <form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="purge-cache">{{icon "refresh"}}<b>Clear cache</b><small>Show visitors the latest version</small></button></form>
+  {{if $s.UsesPHP}}<form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="purge-cache">{{icon "refresh"}}<b>Clear cache</b><small>Show visitors the latest version</small></button></form>
+  {{else if and $s.App (or .Admin .Tools)}}<form method="post" action="/site-tool" data-busy="Restarting…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="run-restart">{{icon "refresh"}}<b>Restart the app</b><small>After you changed its files</small></button></form>{{end}}
   <form method="post" action="/backups" data-busy="Backing up…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="create">{{icon "archive"}}<b>Back up now</b><small>{{if $h.LastBackup}}Last: {{$h.LastBackup}}{{else}}Files and database{{end}}</small></button></form>
   {{if .Admin}}<a href="/backups?site={{$s.Domain}}#list">{{icon "clock"}}<b>Restore</b><small>Go back to an earlier copy</small></a>{{end}}
 </div>{{end}}
@@ -36,6 +37,7 @@ software; the tests check that. */}}
 {{template "sitehead" .}}
 {{if .NotReady}}<div class="pk-alert info">{{icon "info"}}<div class="grow"><b>Not available yet.</b> {{.NotReady}}.</div></div>
 {{else if eq $t "app"}}{{template "t-app" .}}
+{{else if eq $t "type"}}{{template "t-type" .}}
 {{else if eq $t "database"}}{{template "t-cdb" .}}
 {{else if eq $t "wordpress"}}{{template "t-wp" .}}
 {{else if eq $t "php"}}{{template "t-php" .}}
@@ -48,6 +50,7 @@ software; the tests check that. */}}
 {{else if eq $t "cloudflare"}}{{template "t-cf" .}}{{end}}
 {{if eq $t "overview"}}{{template "sitepulse" (dict "Site" .Site "Health" .Health "Summary" .Summary "Admin" false "Tools" .ToolsOK "WP" .HasWP "Use" .Use)}}
 {{template "sitestart" .}}
+{{if and .ToolsOK .Tools (not .Blank)}}<div class="pk-box"><div class="pk-box-h">Type of website</div><div class="pk-box-b">{{template "sitetype" .}}</div></div>{{end}}
 {{else if eq $t "ssl"}}
   {{if .SSLResult}}{{template "sslresult" .SSLResult}}{{end}}
   {{template "certmore" .}}
@@ -76,13 +79,13 @@ software; the tests check that. */}}
 {{define "c-siteadd"}}
 <div class="page-head"><div><h1>Add website</h1><p>You can add {{.SitesLeft}} more.</p></div></div>
 <form method="post" action="/sites/add" class="card" data-busy="Making the website…" data-hint="WordPress takes about a minute, Laravel a few.">
-  <h3>How do you want to start?</h3>
+  <h3>What kind of website?</h3>
   {{template "starters" .}}
   <div class="field"><label for="ns-d">Domain</label><input class="input" id="ns-d" name="domain" placeholder="example.com" autocapitalize="none" autocomplete="off" required><span class="muted" style="font-size:13px">A name you own. Its DNS must point to this server before visitors can open it.</span></div>
   <fieldset class="pick" id="ns-wp" hidden disabled>{{template "wpfields"}}</fieldset>
   <button class="btn primary">Add website</button></form>
 <script>
 function pickMode(){ document.querySelectorAll('.mode-card').forEach(function(c){ c.classList.toggle('checked', c.querySelector('input').checked); });
-  var on=document.querySelector('[name=mode]:checked').value==='wordpress', f=document.getElementById('ns-wp'); f.hidden=!on; f.disabled=!on; }
+  var on=!!document.querySelector('[name=mode][value=wordpress]:checked'), f=document.getElementById('ns-wp'); f.hidden=!on; f.disabled=!on; }
 </script>
 {{end}}

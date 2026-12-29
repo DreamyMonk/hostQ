@@ -291,14 +291,14 @@ func TestInstallerCards(t *testing.T) {
 	}
 	c, _ = a.findCustomer(c.Username)
 	added, _ := ask(a, a.signedSession(c.Username, a.customerTag(c)), "GET", "/sites/add", nil)
-	for _, want := range []string{`value="blank" checked`, `value="wordpress"`, `value="laravel"`, "mode-row big", "Ask your administrator to enable it"} {
+	for _, want := range []string{`value="blank" required`, `value="static" required`, `value="wordpress"`, `value="laravel"`, "mode-row big", "Ask your administrator to enable it"} {
 		if !strings.Contains(added.Body.String(), want) {
 			t.Errorf("Add website: %s is missing", want)
 		}
 	}
 	w := httptest.NewRecorder()
 	a.render(w, "siteadd", map[string]any{"Title": "Add website"})
-	if b := w.Body.String(); strings.Count(b, `name="mode"`) != 3 || !strings.Contains(b, `value="laravel"`) || strings.Contains(b, "Ask your administrator") || !strings.Contains(b, "</html>") {
+	if b := w.Body.String(); strings.Count(b, `name="mode"`) != 6 || !strings.Contains(b, `value="laravel"`) || strings.Contains(b, "Ask your administrator") || !strings.Contains(b, "</html>") {
 		t.Error("the administrator's page has no installer cards")
 	}
 
@@ -316,7 +316,7 @@ func TestInstallerCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := page()
-	for _, want := range []string{"This website is empty", "Install Laravel", "No HTTPS yet.", "Install HTTPS", "There is no backup yet.", "Open backups"} {
+	for _, want := range []string{"This website is empty", ">Laravel<", "Upload your own PHP code", "No HTTPS yet.", "Install HTTPS", "There is no backup yet.", "Open backups"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the overview lacks %q", want)
 		}

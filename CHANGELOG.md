@@ -16,7 +16,7 @@ What changes for you in each version. Releases before v0.26.0 are described on
   22, 24 or 26, or Python, on the page Services. A website can then be an app instead of
   PHP. It runs as the website's own user, with a limit for its memory, and starts again
   after a crash. Its page **App** installs its packages and shows what it wrote.
-- **Websites without PHP.** A website that has only files can turn PHP off. A server can
+- **Websites without PHP.** A website can be of the type **Static files**. A server can
   do without PHP: remove every version on the page Services when nothing uses it.
 - **ModSecurity.** Optional, on Debian and Ubuntu. It checks also what visitors send in
   forms. Each website chooses on its page Web server: off, only watch, or block. The page
@@ -24,6 +24,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ### Changed
 
+- **Add website asks what kind of website it is**: WordPress, PHP, static files, Laravel,
+  Node.js or Python. The menu and the pages of a website then show only what fits: no
+  WordPress on a PHP website, and no PHP or caching on an app or on static files. hostQ
+  sees by itself what the websites are that you have. To make a website something else,
+  press **Change type** on its overview.
 - **Each website on Apache has an Apache of its own**, which works as the website's
   own user. Before, all of them shared one Apache, and a `.htaccess` file could reach
   the PHP of other websites. A website now needs its own user before it can switch to

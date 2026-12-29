@@ -1,20 +1,26 @@
-{{/* What an empty website can start with. */}}
+{{/* What a website can be: the choices of "Add website", and of a website that exists. */}}
 {{define "missing"}}{{.Missing}} is not installed on this server. {{if .Customer}}Ask your administrator to enable it.{{else}}<a href="/services">Open Services</a>{{end}}{{end}}
 
-{{define "startcard"}}<label class="mode-card{{if .On}} checked{{end}}{{if .Missing}} off{{end}}"><input type="radio" name="mode" value="{{.V}}"{{if .On}} checked{{end}}{{if .Missing}} disabled{{end}} data-change="pickMode"><span class="mode-ic">{{icon .I}}</span><span class="mode-title">{{.N}}</span><span class="mode-desc">{{if .Missing}}{{template "missing" .}}{{else}}{{.Text}}{{end}}</span></label>{{end}}
+{{define "typecard"}}<span class="mode-ic">{{icon .C.Icon}}</span><span class="mode-title">{{.C.Name}}{{if .Now}} <span class="badge ok">{{icon "check"}} now</span>{{end}}</span><span class="mode-desc">{{if .C.Missing}}{{template "missing" (dict "Missing" .C.Missing "Customer" .Customer)}}{{else}}{{or .C.Why .C.Text}}{{end}}</span>{{end}}
 
-{{define "starters"}}<div class="mode-row big">
-  {{template "startcard" (dict "V" "blank" "I" "folder" "N" "Start from scratch" "Text" "A starter page you replace with your own files." "On" true)}}
-  {{template "startcard" (dict "V" "wordpress" "I" "wordpress" "N" "Install WordPress" "Text" "Database and admin account included, ready to sign in." "Customer" .Customer "Missing" (missing "wp"))}}
-  {{range .AppKinds}}{{template "startcard" (dict "V" .Kind "I" (svcicon .Kind) "N" (print .Name " app") "Text" "A small app that runs at once. Replace it with yours.")}}
-  {{end}}{{template "startcard" (dict "V" "laravel" "I" "laravel" "N" "Install Laravel" "Text" "A new project with its database and settings in place." "Customer" .Customer "Missing" (missing "composer"))}}
-</div>{{end}}
+{{define "starters"}}<div class="mode-row big">{{$c := .Customer}}
+  {{range .Types}}<label class="mode-card{{if .Off}} off{{end}}"><input type="radio" name="mode" value="{{.Mode}}" required{{if .Off}} disabled{{end}} data-change="pickMode">{{template "typecard" (dict "C" . "Customer" $c "Now" false)}}</label>
+  {{end}}</div>{{end}}
 
-{{define "sitestart"}}{{if .Blank}}{{$d := .Site.Domain}}{{$wp := missing "wp"}}{{$lv := missing "composer"}}<div class="pk-box"><div class="pk-box-h">This website is empty. What should it be?</div><div class="pk-box-b"><div class="mode-row big" style="margin:0">
-  {{if $wp}}<div class="mode-card off"><span class="mode-ic">{{icon "wordpress"}}</span><span class="mode-title">Install WordPress</span><span class="mode-desc">{{template "missing" (dict "Missing" $wp "Customer" .Customer)}}</span></div>
-  {{else}}<a class="mode-card" href="/site?domain={{$d}}&tab=wordpress"><span class="mode-ic">{{icon "wordpress"}}</span><span class="mode-title">Install WordPress</span><span class="mode-desc">Database and admin account included, ready to sign in.</span></a>{{end}}
-  {{if $lv}}<div class="mode-card off"><span class="mode-ic">{{icon "laravel"}}</span><span class="mode-title">Install Laravel</span><span class="mode-desc">{{template "missing" (dict "Missing" $lv "Customer" .Customer)}}</span></div>
-  {{else}}<form method="post" action="/site-tool" data-busy="Installing Laravel…" data-hint="This takes a few minutes. You can leave this page open." data-confirm="Install Laravel on {{$d}}?"><input type="hidden" name="domain" value="{{$d}}"><button class="mode-card" name="action" value="app-laravel"><span class="mode-ic">{{icon "laravel"}}</span><span class="mode-title">Install Laravel</span><span class="mode-desc">A new project with its database and settings in place.</span></button></form>{{end}}
-  {{range .AppKinds}}<form method="post" action="/site-tool" data-busy="Starting the app…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="runtime" value="{{.ID}}"><button class="mode-card" name="action" value="run-on"><span class="mode-ic">{{icon (svcicon .Kind)}}</span><span class="mode-title">{{.Name}} app</span><span class="mode-desc">A small app that runs at once. Replace it with yours.</span></button></form>{{end}}
-  <a class="mode-card" href="/files?path=/{{$d}}/htdocs"><span class="mode-ic">{{icon "upload"}}</span><span class="mode-title">Upload your files</span><span class="mode-desc">Open the file manager and replace the starter page.</span></a>
-</div></div></div>{{end}}{{end}}
+{{define "typecards"}}{{$c := .Customer}}{{$d := .Site.Domain}}{{$blank := .Blank}}<div class="mode-row big" style="margin:0">
+  {{range .Types}}{{if .Off}}<div class="mode-card off">{{template "typecard" (dict "C" . "Customer" $c "Now" false)}}</div>
+  {{else if .Href}}<a class="mode-card" href="{{.Href}}">{{template "typecard" (dict "C" . "Customer" $c "Now" false)}}</a>
+  {{else if .Current}}<div class="mode-card checked now">{{template "typecard" (dict "C" . "Customer" $c "Now" true)}}</div>
+  {{else}}<form method="post" action="/site-tool" data-busy="{{.Busy}}"{{with .Hint}} data-hint="{{.}}"{{end}}{{with .Ask}} data-confirm="{{.}}"{{end}}><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="runtime" value="{{.Runtime}}"><button class="mode-card" name="action" value="{{.Action}}">{{template "typecard" (dict "C" . "Customer" $c "Now" false)}}</button></form>{{end}}
+  {{end}}</div>{{end}}
+
+{{define "sitestart"}}{{if and .Blank .Types (not .Site.App)}}<div class="pk-box"><div class="pk-box-h">This website is empty. What should it be?</div><div class="pk-box-b">{{template "typecards" .}}</div></div>{{end}}{{end}}
+
+{{define "sitetype"}}{{$s := .Site}}<div class="app-row"><div class="app-icon" style="background:var(--ink)">{{icon $s.TypeIcon}}</div><div class="app-meta"><b>{{$s.TypeName}}</b></div>
+  {{if $s.App}}<a class="btn mini" href="/site?domain={{$s.Domain}}&tab=app">Manage</a>{{else if ne $s.Type "static"}}<a class="btn mini" href="/site?domain={{$s.Domain}}&tab={{$s.Type}}">Manage</a>{{end}}
+  <a class="btn mini" href="/site?domain={{$s.Domain}}&tab=type">Change type</a></div>{{end}}
+
+{{define "t-type"}}{{$d := .Site.Domain}}
+{{if eq .Site.Type "wordpress"}}<div class="card"><h3>{{$d}} is a WordPress website</h3><p>To use it for something else, delete WordPress first. {{if .Customer}}Make a backup, and then delete its files in the file manager.</p><a class="btn" href="/files?path=/{{$d}}/htdocs">{{icon "folder"}} Open files</a>{{else}}Make a backup before that.</p><a class="btn" href="/site?domain={{$d}}&tab=wordpress&part=tools">{{icon "wordpress"}} Open WordPress tools</a>{{end}}</div>
+{{else if .FixedType}}<div class="card"><h3>{{$d}} is a {{.Site.App}} app</h3><p class="muted">Ask your administrator if it should be something else.</p></div>
+{{else}}<div class="pk-box"><div class="pk-box-h">What is {{$d}}?</div><div class="pk-box-b"><p class="muted" style="margin-top:0">The menu shows only what fits. Your files, databases and backups stay when you change it.</p>{{template "typecards" .}}</div></div>{{end}}{{end}}

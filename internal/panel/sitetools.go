@@ -42,6 +42,8 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 	switch {
 	case strings.HasPrefix(action, "run-"):
 		tab, work = "app", a.runTool
+	case strings.HasPrefix(action, "type-"):
+		tab, work = "overview", a.typeTool
 	case site.App != "" && onlyForPHP(action):
 		tab, work = "app", func(*http.Request, Site, bool, string) (toolResult, error) {
 			return toolResult{}, errors.New("this is only for websites with PHP, and this one is an app")
@@ -86,6 +88,9 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 	if err != nil {
 		status, res.msg = "failure", "Failed: "+err.Error()
 		w.Header().Set(resultHeader, "failed")
+		if strings.HasPrefix(action, "type-") {
+			back = "/site?domain=" + queryEscape(site.Domain) + "&tab=type"
+		}
 	}
 	a.audit("site."+action, status, who)
 	if len(res.note) > 0 && err == nil {

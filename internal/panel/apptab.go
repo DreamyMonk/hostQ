@@ -204,6 +204,10 @@ func (a *App) runTool(r *http.Request, site Site, customer bool, action string) 
 				err = errors.New("this website is an app already")
 				return
 			}
+			if now.WP {
+				err = errWPInTheWay
+				return
+			}
 			res.msg, err = a.turnIntoApp(now, r.FormValue("runtime"))
 			wait = err == nil
 			return

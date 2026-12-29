@@ -32,6 +32,7 @@ type Nav struct {
 	Domain string // the website whose pages are open, "" elsewhere
 	Title  string // name of the open page
 	Groups []NavGroup
+	Hidden bool // the open page is not in the menu
 	Switch []SiteLink
 }
 
@@ -60,12 +61,27 @@ func buildNav(data map[string]any) Nav {
 		}
 		n.Domain = site.Domain
 		tools, _ := data["Tools"].(bool)
-		kinds, _ := data["AppKinds"].([]AppRuntime)
-		n.Groups = appNav(siteNav(site.Domain, customer == "", customer == "" || tools), site, customer == "" || tools, len(kinds) > 0)
+		all := siteNav(site.Domain, customer == "", customer == "" || tools)
+		kept, _ := data["Kept"].(map[string]bool)
+		n.Groups = navFor(all, site, kept)
+		if pageName(n.Groups, page) == "" {
+			n.Title, n.Hidden = pageName(all, page), true
+			if page == "type" {
+				n.Title = "Type of website"
+			}
+			page = "overview"
+		}
 	case customer != "":
 		tools, _ := data["Tools"].(bool)
 		if n.Domain, _ = data["Back"].(string); n.Domain != "" {
-			n.Groups = siteNav(n.Domain, false, tools)
+			back := Site{Domain: n.Domain}
+			own, _ := data["PaletteSites"].([]Site)
+			for _, s := range own {
+				if s.Domain == n.Domain {
+					back = s
+				}
+			}
+			n.Groups = navFor(siteNav(n.Domain, false, tools), back, nil)
 			break
 		}
 		n.Groups = customerNav()
@@ -83,17 +99,21 @@ func buildNav(data map[string]any) Nav {
 	for g := range n.Groups {
 		for i := range n.Groups[g].Items {
 			if item := &n.Groups[g].Items[i]; item.Key == page {
-				item.On, n.Title = true, item.Name
+				item.On = true
+				if !n.Hidden {
+					n.Title = item.Name
+				}
 			}
 		}
 	}
 	list, _ := data["PaletteSites"].([]Site)
 	for _, s := range list {
-		// Changing the website keeps the page, so two of them are easy to compare.
+		// Changing the website keeps the page, so two of them are easy to compare,
+		// unless the other one has no such page.
 		href := "/site?domain=" + s.Domain
 		for _, g := range n.Groups {
 			for _, item := range g.Items {
-				if inSite && item.On {
+				if inSite && item.On && !foreignPages(s.Type())[item.Key] {
 					href = siteHref(s.Domain, item.Key)
 				}
 			}
@@ -116,6 +136,7 @@ func siteHref(domain, key string) string {
 	return "/site?domain=" + domain + "&tab=" + key
 }
 
+// siteNav are all pages that a website can have. navFor takes those of its type.
 func siteNav(domain string, admin, tools bool) []NavGroup {
 	item := func(key, name, icon string) NavItem {
 		n := NavItem{Key: key, Name: name, Icon: icon, Href: siteHref(domain, key)}
@@ -131,7 +152,7 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 		return nil
 	}
 	site := []NavItem{item("overview", "Overview", "home")}
-	site = append(site, only(tools, item("files", "Files", "folder"), item("sftp", "SFTP & FTP", "upload"), item("database", "Databases", "database"), item("wordpress", "WordPress", "wordpress"))...)
+	site = append(site, only(tools, item("wordpress", "WordPress", "wordpress"), item("app", "App", "nodejs"), item("files", "Files", "folder"), item("sftp", "SFTP & FTP", "upload"), item("database", "Databases", "database"))...)
 	site = append(site, item("backups", "Backups", "archive"))
 
 	settings := []NavItem{}
@@ -153,26 +174,35 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 	return []NavGroup{{"Website", site}, {"Settings", settings}, {"Monitoring", health}}
 }
 
-// appNav adds the page App, and leaves out what only works with PHP.
-func appNav(groups []NavGroup, site Site, tools, offered bool) []NavGroup {
-	for g := range groups {
+// navFor leaves out the pages that do not fit the type of the website.
+func navFor(groups []NavGroup, site Site, kept map[string]bool) []NavGroup {
+	foreign, out := foreignPages(site.Type()), []NavGroup{}
+	for _, g := range groups {
 		items := []NavItem{}
-		for _, item := range groups[g].Items {
-			if site.App != "" && (item.Key == "php" || item.Key == "wordpress" || item.Key == "cache") {
+		for _, item := range g.Items {
+			if foreign[item.Key] && !kept[item.Key] {
 				continue
 			}
+			if item.Key == "app" {
+				item.Icon = site.TypeIcon()
+			}
 			items = append(items, item)
-			if item.Key == "overview" && tools && (site.App != "" || offered) {
-				icon := "nodejs"
-				if site.App == "Python" {
-					icon = "python"
-				}
-				items = append(items, NavItem{Key: "app", Name: "App", Icon: icon, Href: siteHref(site.Domain, "app")})
+		}
+		out = append(out, NavGroup{g.Name, items})
+	}
+	return out
+}
+
+// pageName is "" for a page that is not among them.
+func pageName(groups []NavGroup, key string) string {
+	for _, g := range groups {
+		for _, item := range g.Items {
+			if item.Key == key {
+				return item.Name
 			}
 		}
-		groups[g].Items = items
 	}
-	return groups
+	return ""
 }
 
 // customerNav is the menu of a customer who has no website yet.

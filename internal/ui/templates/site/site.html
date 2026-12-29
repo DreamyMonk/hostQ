@@ -2,9 +2,11 @@
 the parts too, so they must not name server paths, other websites or server software
 when "Customer" is set; the tests check that. */}}
 {{define "sitetools"}}<div class="tool-grid">
+  {{$t := .Type}}{{if eq $t "wordpress"}}<a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{tico "wordpress"}}</span><span class="t-txt">WordPress<small>Plugins, themes, updates</small></span></a>
+  {{else if .App}}<a class="tool" href="/site?domain={{.Domain}}&tab=app"><span class="t-ic ic-cyan">{{tico .TypeIcon}}</span><span class="t-txt">App<small>Restart, packages, log</small></span></a>
+  {{else if eq $t "php"}}<a class="tool" href="/site?domain={{.Domain}}&tab=php"><span class="t-ic ic-cyan">{{tico "php"}}</span><span class="t-txt">PHP<small>Version and limits</small></span></a>{{end}}
   <a class="tool" href="/files?path=/{{.Domain}}/htdocs"><span class="t-ic ic-amber">{{tico "files"}}</span><span class="t-txt">File Manager<small>Upload and edit files</small></span></a>
-  <a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{tico "database"}}</span><span class="t-txt">Databases<small>Databases and users</small></span></a>
-  <a class="tool" href="/site?domain={{.Domain}}&tab=wordpress"><span class="t-ic ic-cyan">{{tico "wordpress"}}</span><span class="t-txt">WordPress<small>Install and manage</small></span></a>
+  {{if ne $t "static"}}<a class="tool" href="/site?domain={{.Domain}}&tab=database"><span class="t-ic ic-blue">{{tico "database"}}</span><span class="t-txt">Databases<small>Databases and users</small></span></a>{{end}}
   <a class="tool" href="/backups?site={{.Domain}}"><span class="t-ic ic-teal">{{tico "backup"}}</span><span class="t-txt">Backups<small>Copies and schedule</small></span></a>
   <a class="tool" href="/site?domain={{.Domain}}&tab=ssl"><span class="t-ic ic-green">{{tico "ssl"}}</span><span class="t-txt">HTTPS<small>Free certificate</small></span></a>
   <a class="tool" href="/site?domain={{.Domain}}&tab=doctor"><span class="t-ic ic-indigo">{{tico "analytics"}}</span><span class="t-txt">Site Doctor<small>Find and fix problems</small></span></a>
@@ -12,7 +14,8 @@ when "Customer" is set; the tests check that. */}}
 
 {{define "sitefacts"}}<table class="kv"><tbody>
   <tr><td>Files in</td><td class="mono" style="overflow-wrap:anywhere"><a href="/files?path=/{{.Domain}}/htdocs">{{.Root}}</a>{{template "copy" (dict "T" .Root "N" "folder")}}</td></tr>
-  {{if .App}}<tr><td>App</td><td><a href="/site?domain={{.Domain}}&tab=app">{{.App}}</a></td></tr>{{else}}<tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{if .NoPHP}}Not used{{else}}{{.PHPVersion}}{{end}}</a></td></tr>{{end}}
+  <tr><td>Type</td><td><a href="/site?domain={{.Domain}}&tab=type">{{.TypeName}}</a></td></tr>
+  {{if eq .Type "wordpress"}}<tr><td>PHP</td><td><a href="/site?domain={{.Domain}}&tab=php">{{.PHPVersion}}</a></td></tr>{{end}}
   {{with .Managers}}<tr><td>Managed by</td><td><a href="/customers">{{.}}</a></td></tr>{{end}}
   <tr><td>Web server</td><td>{{if eq .Backend "apache"}}Nginx and Apache{{else}}Nginx{{end}}</td></tr>
 </tbody></table>{{end}}
@@ -20,7 +23,7 @@ when "Customer" is set; the tests check that. */}}
 {{define "siteid"}}<div class="pk-site-head">
   {{template "favicon" .}}
   <div class="id"><h1>{{.Domain}}</h1>
-    <div>{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}{{template "sslstate" .}}</div></div>
+    <div>{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}<span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span>{{template "sslstate" .}}</div></div>
   <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open website</a>
 </div>{{end}}
 
@@ -49,9 +52,8 @@ when "Customer" is set; the tests check that. */}}
     <div class="pk-box"><div class="pk-box-h">Details</div><div class="pk-box-b tight">{{template "sitefacts" .Site}}{{template "sitemore" .}}</div></div>
     <div class="pk-box"><div class="pk-box-h">Manage</div><div class="pk-box-b">
       {{with .WPOnSite}}<div class="app-row"><div class="app-icon" style="background:#21759b">{{icon "wordpress"}}</div><div class="app-meta"><b>WordPress</b> {{.Version}}</div><a class="btn mini" href="/site?domain={{.Domain}}&tab=wordpress">Manage</a></div>{{end}}
-      {{if .Site.App}}<div class="app-row"><div class="app-icon" style="background:var(--ink)">{{icon "box"}}</div><div class="app-meta"><b>{{.Site.App}}</b></div><a class="btn mini" href="/site?domain={{.Site.Domain}}&tab=app">Manage</a></div>{{end}}
+      {{if not .WPOnSite}}{{template "sitetype" .}}{{end}}
       {{with .LaravelOnSite}}<div class="app-row"><div class="app-icon" style="background:#d63a2d">{{icon "laravel"}}</div><div class="app-meta"><b>Laravel</b> {{.Version}}</div><a class="btn mini" href="/files?path={{.Path}}">Files</a></div>{{end}}
-      {{if and (not .WPOnSite) (not .LaravelOnSite) (not .Blank) (not .Site.App)}}<p class="muted" style="margin:0 0 12px">This website has its own app. <a href="/site?domain={{.Site.Domain}}&tab=wordpress">Install WordPress</a> or <a href="/files?path=/{{.Site.Domain}}/htdocs">upload your files</a>.</p>{{end}}
       <div class="actions" style="margin-top:10px">
       {{if .Site.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{.Site.Domain}}">
         <button class="btn" name="action" value="disable" data-confirm="Suspend {{.Site.Domain}}? Visitors cannot open it until you activate it again. Nothing is deleted.">{{icon "power"}} Suspend</button></form>{{end}}
@@ -67,6 +69,8 @@ when "Customer" is set; the tests check that. */}}
 {{if eq .Tab "cron"}}{{template "t-cron" .}}{{end}}
 
 {{if eq .Tab "app"}}{{template "t-app" .}}{{end}}
+
+{{if eq .Tab "type"}}{{template "t-type" .}}{{end}}
 
 {{if and (eq .Tab "cache") (or .Site.App .Site.NoPHP)}}{{template "phponly" .}}{{else if eq .Tab "cache"}}
   <div class="card">
@@ -89,7 +93,7 @@ when "Customer" is set; the tests check that. */}}
 
 {{if eq .Tab "usage"}}
   {{template "graphs" (dict "Domain" .Site.Domain)}}
-  <p class="muted">Sites share the server's PHP workers, so processor and memory use can only be measured for the whole server. See <a href="/monitoring">Monitoring</a>.</p>
+  <p class="muted">{{if .Site.UsesPHP}}Sites share the server's PHP workers, so processor{{else}}Processor and memory use can only be measured for the whole server.{{end}} See <a href="/monitoring">Monitoring</a>.</p>
 {{end}}
 
 {{if eq .Tab "analytics"}}{{template "visitors" .}}{{end}}
@@ -112,10 +116,10 @@ when "Customer" is set; the tests check that. */}}
   </div>
   <div class="toolbar">
     <div class="muted">Drop in custom Nginx directives (rewrite rules, location blocks, headers) so they survive every panel-driven vhost rewrite.</div>
-    <form method="post" action="/site-nginx" style="display:inline">
+    {{if .Site.UsesPHP}}<form method="post" action="/site-nginx" style="display:inline">
       <input type="hidden" name="domain" value="{{.Site.Domain}}">
       <button class="btn" name="action" value="flush" data-confirm="Purge the shared FastCGI cache and reload Nginx?">{{icon "refresh"}} Flush cache</button>
-    </form>
+    </form>{{end}}
   </div>
   {{if not (or .Site.App .Site.NoPHP)}}<div class="card">
     <h3>{{icon "layers"}} Web server backend</h3>

@@ -194,7 +194,8 @@ FastCGI cache, custom Nginx rules, and per-site PHP overrides.
 ## Node.js and Python apps
 
 Both are optional, and off until you turn them on under **Services**. A website then has
-a page **App**, and **Add website** offers a small app to start with.
+a page **App**, and **Add website** offers a small app to start with. To turn a website
+that you have into an app, press **Change type** on its overview.
 
 | | |
 |---|---|
@@ -225,7 +226,8 @@ Good to know:
 
 ### A server without PHP
 
-A website that has only HTML and pictures can choose **No PHP** on its page PHP. When no
+A website that has only HTML and pictures can be of the type **Static files**: choose it
+under **Add website**, or press **Change type** on the overview of the website. When no
 website uses PHP any more, you can uninstall every version under **Services**.
 phpMyAdmin, WordPress and Laravel need PHP.
 

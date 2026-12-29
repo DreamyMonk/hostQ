@@ -346,7 +346,10 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 			return "", "", err
 		}
 	}
-	wantLaravel, wantApp := r.FormValue("mode") == "laravel", ""
+	wantLaravel, wantApp, php := r.FormValue("mode") == "laravel", "", a.emptySitePHP()
+	if r.FormValue("mode") == "static" {
+		php = noPHP
+	}
 	if run, ok := a.appRuntime(r.FormValue("mode")); ok && c.Apps {
 		wantApp = run.Kind
 	}
@@ -380,7 +383,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 			}
 		}
 		if err == nil {
-			err = a.writeNginxSite(domain, root, false, a.emptySitePHP())
+			err = a.writeNginxSite(domain, root, false, php)
 		}
 		if err == nil {
 			a.cache.invalidate("sites")
@@ -420,7 +423,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 		note = domain + " is ready, with a small app. Point its DNS to this server, then install HTTPS."
 		if err != nil {
 			log.Printf("app for %s: %v", domain, err)
-			note = "Failed: " + domain + " was made, but its app does not run. Try again on its page App."
+			note = "Failed: " + domain + " was made, but its app does not run. Open its overview to try again."
 			err = nil
 		}
 	}

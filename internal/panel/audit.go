@@ -53,6 +53,12 @@ func (a *App) render(w http.ResponseWriter, view string, data map[string]any) {
 	if view == "site" || view == "siteadd" || siteViews[view] {
 		data["AppKinds"] = a.appKinds()
 	}
+	if view == "siteadd" {
+		data["Types"] = typeChoices(a.appKinds(), false)
+	}
+	if site, ok := data["Site"].(Site); ok && siteViews[view] {
+		data["Kept"] = a.keptPages(site, false)
+	}
 	if _, ok := data["PaletteSites"]; !ok && view != "login" && view != "updating" {
 		data["PaletteSites"] = a.listSites()
 	}

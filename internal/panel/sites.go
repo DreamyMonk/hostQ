@@ -138,9 +138,11 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mode := r.FormValue("mode")
-	app := "" // node or python
+	app, php := "", a.emptySitePHP() // app is node or python
 	if _, ok := a.appRuntime(mode); ok {
 		app, mode = mode, "blank"
+	} else if mode == "static" {
+		mode, php = "blank", noPHP
 	} else if mode != "wordpress" && mode != "laravel" {
 		mode = "blank"
 	} else {
@@ -194,7 +196,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 			log.Printf("starter page for %s: %v", domain, err)
 		}
 		msg := domain + " is ready. Point its DNS to this server, then install SSL."
-		if err := a.writeNginxSite(domain, root, false, a.emptySitePHP()); err != nil {
+		if err := a.writeNginxSite(domain, root, false, php); err != nil {
 			a.audit("site.create", "failure", domain)
 			show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 			return
@@ -221,7 +223,7 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	// WordPress one-shot: create the site shell, then run wp-cli through the
 	// shared installer (DB + core + config) and surface its log on the WP
 	// page if anything fails.
-	if err := a.writeNginxSite(domain, root, false, a.emptySitePHP()); err != nil {
+	if err := a.writeNginxSite(domain, root, false, php); err != nil {
 		a.audit("site.create", "failure", domain)
 		show(map[string]any{"Error": "Nginx did not accept the new site: " + err.Error(), "Domain": domain})
 		return
@@ -262,6 +264,9 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 	if tab == "tools" {
 		tab = "database"
 	}
+	if tab == "app" && site.App == "" {
+		tab = "type"
+	}
 	if tab == "backups" {
 		target := "/backups?site=" + queryEscape(site.Domain)
 		if out := r.URL.Query().Get("output"); out != "" {
@@ -292,6 +297,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data["LaravelOnSite"], data["Blank"] = siteLaravel, siteIsBlank(site.Root)
+		a.typeTab(r, site, data)
 		health := a.siteHealth(site)
 		data["Health"], data["Summary"] = health, a.summary(site, health)
 		if ips := certs.PublicIPs(); len(ips) > 0 {
@@ -332,6 +338,8 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["NeedEmail"] = !letsEncryptAccount()
 	case "app":
 		a.appTab(site, data)
+	case "type":
+		a.typeTab(r, site, data)
 	case "php":
 		data["PHP"] = a.listPHP()
 		a.phpTab(site, false, data)
@@ -802,6 +810,8 @@ func (a *App) listSites() []Site {
 		}
 		if !kept.usesPHP() {
 			last.PHPVersion = ""
+		} else {
+			_, last.WP = a.siteWP(*last)
 		}
 		if size := int64(metrics.size(domain)); size > 0 {
 			last.SizeBytes, last.SizeHuman = size, humanSize(size)

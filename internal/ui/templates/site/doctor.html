@@ -19,17 +19,17 @@
   {{with .Report}}{{if .Admins}}<table style="margin-top:12px"><tbody>{{range .Admins}}<tr><td><b>{{.Login}}</b></td><td class="muted">{{.Email}}</td><td class="right-col"><form method="post" action="/site-doctor" data-busy="Changing…" data-confirm="Give {{.Login}} a new password? The old one stops working."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="value" value="{{.ID}}"><button class="btn mini" name="action" value="password">New password</button></form></td></tr>{{end}}</tbody></table>{{end}}{{end}}
 </div></div>{{end}}
 
-<div class="pk-box"><div class="pk-box-h">Uploads, memory and time limits</div><div class="pk-box-b">
+{{if .Site.UsesPHP}}<div class="pk-box"><div class="pk-box-h">Uploads, memory and time limits</div><div class="pk-box-b">
   <p style="margin-top:0">For messages such as "exceeds the maximum upload size", "allowed memory size exhausted" or a time-out during an import.</p>
   <div class="halves">{{range .Presets}}<div class="preset"><b>{{.Name}}</b><p>{{.For}}</p>
     <form method="post" action="/site-doctor" data-busy="Applying…" data-confirm="Use the limits of {{.Name}} for {{$d}}? Uploads {{index .Values "upload_max_filesize"}}, memory {{index .Values "memory_limit"}}, time {{index .Values "max_execution_time"}} seconds. Your other PHP settings stay."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="value" value="{{.ID}}"><button class="btn" name="action" value="php-preset">Use these limits</button></form></div>{{end}}</div>
-</div></div>
+</div></div>{{end}}
 
 <div class="pk-box"><div class="pk-box-h">Other repairs</div>
   <div class="doc-row"><div class="grow"><b>File permissions</b><p>For "permission denied", or updates that ask for FTP details. Folders become 755 and files 644, only inside this website. Links are not followed.</p></div>
     <form method="post" action="/site-doctor" data-busy="Resetting…" data-confirm="Reset the owner and permissions of every file of {{$d}}? The contents do not change."><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="permissions">Reset permissions</button></form></div>
-  <div class="doc-row"><div class="grow"><b>Broken links</b><p>For pages that show "404 not found" while the front page works. Checks and writes the link rules again.</p></div>
-    <form method="post" action="/site-doctor" data-busy="Repairing…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="permalinks">Repair the links</button></form></div>
+  {{if .Site.UsesPHP}}<div class="doc-row"><div class="grow"><b>Broken links</b><p>For pages that show "404 not found" while the front page works. Checks and writes the link rules again.</p></div>
+    <form method="post" action="/site-doctor" data-busy="Repairing…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="permalinks">Repair the links</button></form></div>{{end}}
   {{if .HasWP}}{{$on := false}}{{with .Report}}{{$on = .Debug}}{{end}}<div class="doc-row"><div class="grow"><b>White screen without a message</b><p>Records error details in a file that visitors cannot open. Nothing is shown on the website.</p></div>
     <form method="post" action="/site-doctor" data-busy="Working…"><input type="hidden" name="domain" value="{{$d}}">{{if $on}}<button class="btn" name="action" value="debug-off">Stop recording</button>{{else}}<button class="btn" name="action" value="debug-on">Record error details</button>{{end}}</form></div>{{end}}
 </div>

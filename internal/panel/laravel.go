@@ -66,7 +66,7 @@ func (a *App) appTool(r *http.Request, site Site, customer bool, action string) 
 	case site.App != "":
 		return res, errors.New("this website is an app")
 	case site.NoPHP:
-		return res, errors.New("Laravel needs PHP. Choose a version on the page PHP first")
+		return res, errors.New("Laravel needs PHP. Change the type of this website to PHP first")
 	case site.Backend == "apache":
 		return res, errors.New("switch this website to Nginx first")
 	}

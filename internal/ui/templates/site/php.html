@@ -1,12 +1,11 @@
-{{define "phponly"}}<div class="card empty"><span class="eic">{{icon "info"}}</span><h3>This is for websites with PHP</h3><p>{{if .Site.App}}{{.Site.Domain}} is a {{.Site.App}} app.</p><a class="btn" href="/site?domain={{.Site.Domain}}&tab=app">Open its page App</a>{{else}}{{.Site.Domain}} has only files, such as HTML and pictures.</p><a class="btn" href="/site?domain={{.Site.Domain}}&tab=php">Turn PHP on</a>{{end}}</div>{{end}}
+{{define "phponly"}}<div class="card empty"><span class="eic">{{icon "info"}}</span><h3>This is for websites with PHP</h3><p>{{if .Site.App}}{{.Site.Domain}} is a {{.Site.App}} app.</p><a class="btn" href="/site?domain={{.Site.Domain}}&tab=app">Open its page App</a>{{else}}{{.Site.Domain}} has only files, such as HTML and pictures.</p><a class="btn" href="/site?domain={{.Site.Domain}}&tab=type">Change its type</a>{{end}}</div>{{end}}
 
-{{define "t-php"}}{{$d := .Site.Domain}}{{$v := .Site.PHPVersion}}{{$none := .Site.NoPHP}}{{if .Site.App}}{{template "phponly" .}}{{else}}
-<div class="card"><h3>Version</h3><p class="muted">{{if $none}}{{$d}} does not use PHP. That is right for a website that has only files, such as HTML and pictures.{{else}}{{$d}} runs on PHP {{$v}}. Other websites are not affected by what you change here.{{end}}</p>
+{{define "t-php"}}{{$d := .Site.Domain}}{{$v := .Site.PHPVersion}}{{if not .Site.UsesPHP}}{{template "phponly" .}}{{else}}
+<div class="card"><h3>Version</h3><p class="muted">{{$d}} runs on PHP {{$v}}. Other websites are not affected by what you change here.{{if not .Site.WP}} If it has only files, such as HTML and pictures, <a href="/site?domain={{$d}}&tab=type">change its type</a>.{{end}}</p>
   <form method="post" action="/site-tool" class="actions" data-busy="Switching PHP…"><input type="hidden" name="domain" value="{{$d}}">
-    <select class="input" name="version" aria-label="PHP version" style="width:auto;min-width:140px">{{range .PHPVersions}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>PHP {{.}}</option>{{end}}<option value="none"{{if $none}} selected{{end}}>No PHP</option></select>
+    <select class="input" name="version" aria-label="PHP version" style="width:auto;min-width:140px">{{range .PHPVersions}}<option value="{{.}}"{{if eq . $v}} selected{{end}}>PHP {{.}}</option>{{end}}</select>
     <button class="btn primary" name="action" value="php-version">Switch version</button>{{if not .Customer}}<a class="btn" href="/php">Versions on this server</a>{{end}}</form></div>
 
-{{if not $none}}
 <div class="card" id="ext"><h3>Extensions</h3>
   {{if .ExtChoices}}<p class="muted">Tick what this website needs.</p>
     {{if .OwnUser}}<form method="post" action="/site-tool" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
@@ -34,4 +33,4 @@ function iniMode(m){
   document.getElementById('ini-a').classList.toggle('active',m!=='text'); document.getElementById('ini-b').classList.toggle('active',m==='text');
 }
 </script>{{end}}</div>
-{{end}}{{end}}{{end}}
+{{end}}{{end}}

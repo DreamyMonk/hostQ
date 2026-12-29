@@ -389,6 +389,13 @@ func (a *App) renderCustomer(w http.ResponseWriter, c Customer, view string, dat
 		data["AppKinds"] = a.appKinds()
 	}
 	data["View"], data["Customer"], data["PaletteSites"] = view, c.Username, own
+	if view == "c-siteadd" {
+		kinds, _ := data["AppKinds"].([]AppRuntime)
+		data["Types"] = typeChoices(kinds, true)
+	}
+	if site, ok := data["Site"].(Site); ok {
+		data["Kept"] = a.keptPages(site, true)
+	}
 	// The password and "Add website" pages keep the menu of the website that was
 	// open before.
 	if _, inSite := data["Site"].(Site); !inSite && len(own) > 0 {
@@ -453,11 +460,14 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			return
 		}
 		tab := r.URL.Query().Get("tab")
+		if tab == "app" && site.App == "" {
+			tab = "type"
+		}
 		data := map[string]any{"Title": site.Domain, "Site": site, "Output": output, "Use": a.siteUse(site.Domain), "Customer": c.Username}
 		_, toolErr := a.toolSite(c, site.Domain)
 		data["ToolsOK"] = toolErr == nil
 		switch tab {
-		case "app", "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
+		case "app", "type", "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
 			if !c.Tools {
 				http.Redirect(w, r, "/site?domain="+site.Domain, http.StatusSeeOther)
 				return
@@ -470,6 +480,8 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			switch tab {
 			case "app":
 				a.appTab(site, data)
+			case "type":
+				a.typeTab(r, site, data)
 			case "database":
 				data["Databases"], data["DBPrefix"], data["MaxDBs"] = a.customerDBs(site.Domain), dbPrefixForSite(site.Domain), maxSiteDBs
 				data["PMA"] = pmaInstalled()
@@ -508,6 +520,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			if toolErr == nil {
 				_, data["HasWP"] = a.siteWP(site)
 				data["Blank"] = siteIsBlank(site.Root)
+				a.typeTab(r, site, data)
 			}
 		}
 		data["Tab"] = tab

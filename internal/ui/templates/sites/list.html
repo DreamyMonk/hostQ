@@ -1,14 +1,14 @@
 {{/* All websites. */}}
 {{define "sitelist"}}
 <div class="sites">
-  <div class="site-cols" aria-hidden="true"><span></span><span>Website</span><span>Status</span><span>HTTPS</span><span>Runs on</span><span>Disk</span><span></span></div>
+  <div class="site-cols" aria-hidden="true"><span></span><span>Website</span><span>Status</span><span>HTTPS</span><span>Type</span><span>Disk</span><span></span></div>
   {{range .}}<div class="site-item" data-domain="{{.Domain}}">
     <div class="site-row">
       <button type="button" class="twist" aria-expanded="false" aria-label="Tools for {{.Domain}}">{{icon "chevron"}}</button>
       <div class="site-name">{{template "favicon" .}}<a href="/site?domain={{.Domain}}">{{.Domain}}</a></div>
       <span class="c-state">{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}</span>
       <span class="c-hide">{{template "sslstate" .}}</span>
-      <span class="c-hide">{{if .App}}{{.App}}{{else if .NoPHP}}<span class="muted">–</span>{{else}}{{.PHPVersion}}{{end}}</span>
+      <span class="c-hide"><span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span></span>
       <span class="c-hide">{{if .SizeHuman}}{{.SizeHuman}}{{else}}<span class="muted">–</span>{{end}}</span>
       <a class="btn mini site-go" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open</a>
     </div>
@@ -23,7 +23,7 @@
 {{define "nosites"}}<div class="card empty">
   <span class="eic">{{icon "globe"}}</span>
   <h3>Add your first website</h3>
-  <p>hostQ creates its folder, web server settings and PHP for you. You can start empty or with WordPress or Laravel.</p>
+  <p>hostQ asks what kind it is, such as WordPress, PHP or only files, and sets up the rest.</p>
   <div class="actions" style="justify-content:center"><a class="btn primary" href="/sites/add">{{icon "plus"}} Add website</a><a class="btn" href="/move">Move websites here</a></div>
 </div>{{end}}
 
