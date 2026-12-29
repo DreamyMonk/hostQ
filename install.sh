@@ -12,6 +12,10 @@
 #   HOSTQ_TUNE=true          size PHP, MariaDB and Nginx for the memory of a new server
 
 set -euo pipefail
+# A hardened server can give new files of root to root alone. MariaDB and PHP could
+# then not read their settings, and would start without them. Files that hold a
+# secret get their own permissions.
+umask 022
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -183,6 +187,7 @@ fi
 
 header "Configuring optional Nginx FastCGI cache"
 mkdir -p /var/cache/nginx/hostq-fastcgi
+chmod 0755 /var/cache/nginx # an earlier installation could have made it for root alone
 chown -R "$WEB_USER:$WEB_USER" /var/cache/nginx/hostq-fastcgi >/dev/null 2>&1 || true
 cat > /etc/nginx/conf.d/hostq-fastcgi-cache.conf <<'EOF'
 fastcgi_cache_path /var/cache/nginx/hostq-fastcgi levels=1:2 keys_zone=HOSTQ_FASTCGI:64m inactive=60m max_size=512m use_temp_path=off;

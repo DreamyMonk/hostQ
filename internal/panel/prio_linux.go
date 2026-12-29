@@ -7,6 +7,11 @@ import (
 	"syscall"
 )
 
+// usualPermissions: the shell of a hardened server can give new files of root to
+// root alone. Settings that hostQ writes there for MariaDB, PHP and others would
+// then not be read. Files that hold a secret get their own permissions.
+func usualPermissions() { syscall.Umask(0022) }
+
 // goLast gives this thread the lowest priority. Only for a locked thread that is
 // thrown away.
 func goLast() {

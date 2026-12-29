@@ -384,6 +384,9 @@ func (a *App) giveOwnUser(site Site, noPrograms bool) error {
 		if err = a.applySite(m, a.hasCert(site.Domain), false); err == nil {
 			a.moveCronJobs(site.Domain, distro.Here.WebUser, m.User)
 			a.closeSecrets(site.Domain)
+			if m.NoPrograms && m.usesPHP() {
+				forgetSharedCode(m)
+			}
 			return nil
 		}
 	}

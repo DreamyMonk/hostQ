@@ -21,6 +21,7 @@ const diskTemp = "/var/tmp"
 // release that was built.
 func Main(version string) {
 	panelVersion = version
+	usualPermissions()
 	if len(os.Args) > 1 && os.Args[1] == "front" {
 		log.Fatal(frontMain())
 	}

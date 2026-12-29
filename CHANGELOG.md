@@ -74,6 +74,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ### Fixed
 
+- On a server that gives new files of root to root alone, MariaDB and PHP could not read
+  the settings of hostQ, and started without them.
+- A new Laravel or WordPress website could show error 500 with PHP 8.4 and 8.5, when
+  somebody opened it in the second before it got its own PHP. PHP then called wrong
+  functions, because of a [bug in PHP](https://github.com/php/php-src/issues/24661).
 - The shared Redis got no memory limit when a website had its own before.
 - Server Doctor did not look at the PHP of websites that run on Apache. It now finds and
   repairs a lost connection there too.

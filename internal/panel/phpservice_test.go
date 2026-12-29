@@ -1,6 +1,8 @@
 package panel
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -122,5 +124,26 @@ func TestOldNginxProcessesEnd(t *testing.T) {
 		if ensureNginxEnds(); (readServer(path) != "") != want {
 			t.Errorf("%q: written %v, want %v", main, !want, want)
 		}
+	}
+}
+
+// PHP 8.4 calls wrong functions in files that another PHP pool compiled.
+func TestNewWebsiteForgetsSharedCode(t *testing.T) {
+	run, wait := tuneRun, nginxLetsGo
+	t.Cleanup(func() { tuneRun, nginxLetsGo = run, wait })
+	var ran []string
+	tuneRun = func(name string, args ...string) (string, error) {
+		ran = append(ran, name+" "+strings.Join(args, " "))
+		return "", errors.New("not here")
+	}
+	nginxLetsGo = 0
+	m := SiteMeta{Domain: "one.example", Root: t.TempDir(), PHPVersion: "8.4", User: "x"}
+	put(t, filepath.Join(m.Root, "index.html"), "x")
+	if forgetSharedCode(m); len(ran) > 0 {
+		t.Errorf("an empty website made PHP read its settings again: %v", ran)
+	}
+	put(t, filepath.Join(m.Root, "index.php"), "<?php")
+	if forgetSharedCode(m); len(ran) != 1 || !strings.HasPrefix(ran[0], "systemctl reload-or-restart ") {
+		t.Errorf("ran %v", ran)
 	}
 }

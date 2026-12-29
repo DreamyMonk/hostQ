@@ -11,6 +11,7 @@
 # data directory, which locks the panel while an update is running.
 
 set -euo pipefail
+umask 022 # see install.sh
 
 REPO="${HOSTQ_REPO:-DreamyMonk/hostQ}"
 PANEL_DIR="${PANEL_DIR:-/opt/hostq}"

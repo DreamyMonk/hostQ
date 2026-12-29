@@ -141,6 +141,10 @@ func (a *App) siteAdd(w http.ResponseWriter, r *http.Request) {
 	app, php := "", a.emptySitePHP() // app is node or python
 	if _, ok := a.appRuntime(mode); ok {
 		app, mode = mode, "blank"
+	} else if kind := strings.SplitN(mode, ":", 2)[0]; kind == typeNode || kind == typePython {
+		name := map[string]string{typeNode: "Node.js", typePython: "Python"}[kind] // turned off meanwhile
+		show(map[string]any{"Error": name + " is not installed. An administrator can install it on the page Services.", "Domain": domain})
+		return
 	} else if mode == "static" {
 		mode, php = "blank", noPHP
 	} else if mode != "wordpress" && mode != "laravel" {

@@ -183,15 +183,16 @@ cmd_install() {
 cmd_upgrade() {
   local yes="${1:-}" current series datadir need free stamp dump confirm before after removed
   [[ $EUID -eq 0 ]] || fail "run as root: sudo hostq upgrade-mariadb"
-  ! on_dnf || fail "this command works on Debian and Ubuntu only, for now"
   [[ -n "$(client_bin)" && -n "$(dump_bin)" ]] || fail "MariaDB client tools not found"
   current="$(sql 'SELECT VERSION()')" || fail "cannot connect to the database as root; is MariaDB running?"
   [[ "$current" == *MariaDB* ]] || fail "this server runs MySQL ($current), not MariaDB"
   series="$(cut -d. -f1,2 <<<"$current")"
   if [[ "$series" == "$SERIES" ]]; then
-    say "already on MariaDB $current. Patch releases arrive with: sudo apt-get update && sudo apt-get upgrade"
+    if on_dnf; then say "already on MariaDB $current. Patch releases arrive with: sudo dnf upgrade"
+    else say "already on MariaDB $current. Patch releases arrive with: sudo apt-get update && sudo apt-get upgrade"; fi
     return 0
   fi
+  ! on_dnf || fail "MariaDB $current stays: this command can change the version on Debian and Ubuntu only, for now"
   if [[ "$(printf '%s\n%s\n' "$series" "$SERIES" | sort -V | tail -n1)" != "$SERIES" ]]; then
     fail "MariaDB $current is newer than ${SERIES}; downgrades are not supported"
   fi

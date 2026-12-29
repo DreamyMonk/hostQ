@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
+	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
 var typeExamples = map[string]Site{
@@ -251,5 +252,17 @@ func TestTypeToolRefuses(t *testing.T) {
 	}
 	if m, _ := a.siteMetaOf("one.com"); m.App == nil {
 		t.Error("the app was ended although the change failed")
+	}
+}
+
+// Python was turned off while the page was open, and a PHP website came out.
+func TestAppWithoutItsLanguageIsRefused(t *testing.T) {
+	a := siteTestApp(t)
+	for mode, want := range map[string]string{"python": "Python is not installed", "node:1": "Node.js is not installed"} {
+		w := httptest.NewRecorder()
+		a.siteAdd(w, formRequest("/sites/add", url.Values{"domain": {"new.com"}, "docroot": {"htdocs"}, "manager": {"-"}, "mode": {mode}}))
+		if !strings.Contains(w.Body.String(), want) || system.PathTaken(filepath.Join(a.cfg.WebRoot, "new.com")) {
+			t.Errorf("%s: %d, and the website is there: %v", mode, w.Code, system.PathTaken(filepath.Join(a.cfg.WebRoot, "new.com")))
+		}
 	}
 }

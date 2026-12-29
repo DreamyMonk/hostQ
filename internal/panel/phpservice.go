@@ -52,6 +52,30 @@ func letPagesFinish() {
 	}
 }
 
+// forgetSharedCode empties PHP's memory with compiled files, after a website moved from
+// the shared PHP to its own. PHP 8.4 and 8.5 call functions there by their place in a
+// list, and that list is shorter where functions are switched off (noProgramsLine). A
+// file that the shared PHP compiled in the moment before then calls wrong functions, until
+// PHP reads its settings again: https://github.com/php/php-src/issues/24661
+func forgetSharedCode(m SiteMeta) {
+	if found, _ := filepath.Glob(filepath.Join(m.Root, "*.php")); len(found) == 0 {
+		return // nothing that the shared PHP could have compiled
+	}
+	time.Sleep(nginxLetsGo)
+	unit := distro.Here.PHPUnit(m.PHPVersion)
+	if out, err := tuneRun("systemctl", "reload-or-restart", unit); err != nil {
+		log.Printf("%s: PHP keeps what it compiled before: %v", m.Domain, system.CommandError([]byte(out), err))
+		return
+	}
+	for until := time.Now().Add(phpReloadWait); !system.PathTaken(phpSocket(m.PHPVersion, m.User)) && time.Now().Before(until); {
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// nginxLetsGo is how long the old processes of Nginx may still take visitors after it
+// read its settings again. They send them to the shared PHP.
+var nginxLetsGo = 500 * time.Millisecond
+
 // ownFinish reports whether the operator chose a time.
 func ownFinish(v string) bool {
 	pools := distro.Here.PHPPools(v)

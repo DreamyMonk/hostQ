@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13"]
+        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04", "debian:12", "debian:13", "rockylinux/rockylinux:10", "almalinux:10"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -91,14 +91,15 @@ jobs:
       - name: Start a server
         run: |
           docker run --name base "${{ matrix.image }}" bash -c \
-            'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus iproute2 procps curl ca-certificates >/dev/null'
+            'if command -v dnf >/dev/null; then dnf -y -q install systemd dbus iproute procps-ng curl ca-certificates --allowerasing
+             else apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq systemd systemd-sysv dbus iproute2 procps curl ca-certificates >/dev/null; fi'
           docker commit base server >/dev/null
           docker run -d --name server --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock \
             -v "$PWD:/root/hostq:ro" server /sbin/init
           sleep 5
           docker exec server systemctl is-system-running --wait || true
       - name: Take a finished program on some of them
-        if: matrix.image == 'debian:12' || matrix.image == 'ubuntu:26.04'
+        if: matrix.image == 'debian:12' || matrix.image == 'ubuntu:26.04' || matrix.image == 'almalinux:10'
         run: |
           CGO_ENABLED=0 go build -buildvcs=false -o /tmp/hostq-panel .
           docker cp /tmp/hostq-panel server:/root/hostq-panel

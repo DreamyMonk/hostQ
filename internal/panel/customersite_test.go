@@ -160,8 +160,8 @@ func TestCustomerDoctorAndScan(t *testing.T) {
 	if len(r.Checks) != 1 || strings.Contains(r.Checks[0].Detail, a.cfg.WebRoot) || !strings.Contains(r.Checks[0].Text, "hosting provider") || len(r.Checks[0].Fixes) != 2 || r.Checks[0].Fixes[1].Link != "/site?domain=mine.com&tab=backups" {
 		t.Errorf("report: %+v", r)
 	}
-	bad := filepath.Join(root, "bad.php")
-	put(t, bad, "<?php eval(base64_decode($_POST['x'])); system($_GET['c']);")
+	bad := filepath.Join(root, "uploads", "bad.php") // its place is enough: Windows removes real malware
+	put(t, bad, "<?php // harmless")
 	site, _ := a.customerSite(c, "mine.com")
 	if _, err := a.customerScan(site, "scan", ""); err != nil {
 		t.Fatal(err)
