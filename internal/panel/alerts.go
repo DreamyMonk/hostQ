@@ -127,7 +127,7 @@ func (a *App) saveAlerts(change func(*alertState)) error {
 // just now, for example because the server is being updated.
 func (a *App) serverProblems(now time.Time) (found map[string]problem, known bool) {
 	r, ok := healing.report.Load().(DoctorReport)
-	if !ok || r.When.IsZero() || now.Sub(r.When) > 5*time.Minute || a.repairsWait() != "" {
+	if !ok || r.When.IsZero() || now.Sub(r.When) > 5*time.Minute || a.changing(now) != "" {
 		return nil, false
 	}
 	found = map[string]problem{}
@@ -150,8 +150,10 @@ func (a *App) backupProblems(now time.Time) map[string]problem {
 		p := a.backupPolicy(site.Domain)
 		if p.LastErr != "" {
 			found["backup "+site.Domain] = problem{Title: "The backup of " + site.Domain + " failed", Text: system.Shorten(secretRe.ReplaceAllString(p.LastErr, "${1}[hidden]"), 300), At: true}
-		} else if last := a.lastBackup(p); backupLate(p.Frequency, last, now) {
-			found["backup "+site.Domain] = problem{Title: "There is no new backup of " + site.Domain, Text: "The last one is from " + last.Format("2 January, 15:04") + ". Perhaps the server is always busier than the limit you chose for backups."}
+		} else if last, late := a.lateBackup(p, now); late && last.IsZero() {
+			found["backup "+site.Domain] = problem{Title: "There is still no backup of " + site.Domain, Text: "hostQ has not made one since the website was added. Press Back up now on its page Backups, and look at Server Doctor: perhaps the scheduler does not run."}
+		} else if late {
+			found["backup "+site.Domain] = problem{Title: "There is no new backup of " + site.Domain, Text: "The last one is from " + last.Format("2 January, 15:04") + ". Perhaps the scheduler does not run, which Server Doctor shows, or other backups take the whole night."}
 		}
 		if p.Destination != "" && p.LastUploadErr != "" {
 			found["copy "+site.Domain] = problem{Title: "The backup of " + site.Domain + " was not copied off this server", Text: system.Shorten(secretRe.ReplaceAllString(p.LastUploadErr, "${1}[hidden]"), 300), At: true}
@@ -162,10 +164,9 @@ func (a *App) backupProblems(now time.Time) map[string]problem {
 
 func (a *App) lastBackup(p BackupPolicy) time.Time {
 	last, _ := time.Parse(time.RFC3339, p.LastRun)
-	files, _ := filepath.Glob(filepath.Join(a.backupRoot(p.Domain), "*.zip"))
-	for _, f := range files {
-		if info, err := os.Stat(f); err == nil && info.ModTime().After(last) {
-			last = info.ModTime()
+	for _, b := range a.listBackups(p.Domain) {
+		if b.Taken.After(last) {
+			last = b.Taken
 		}
 	}
 	return last

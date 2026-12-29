@@ -51,6 +51,16 @@ What changes for you in each version. Releases before v0.26.0 are described on
   within two seconds. This too comes with **Refresh all websites**.
 - **Slow work no longer holds up other changes** in the panel: security updates, slow DNS,
   new certificates, deleting a large website, and resetting its file permissions.
+- **Backups leave room for the websites.** One that would fill the disk stops, says why,
+  and is tried again the next night. Before, it could write until the database stopped.
+- **Backups on a busy server come in time.** The limit for the load fits the number of
+  processors, unless you chose your own. The oldest backup comes first, and copies to
+  another place wait until all backups are made.
+- **A failed off-site copy is tried again** by itself.
+- **Pressing "Back up now" often does not push out the days before.** From several backups
+  of one day, the older ones go first.
+- **The malware scan has limits**: five minutes, one website at a time, and a list of the
+  500 most serious findings. The page says when something was left out.
 - **A website keeps its own Linux user for good.** The button to share the common user
   again is gone.
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
@@ -74,6 +84,22 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - A deleted website left its logs behind. A later website with the same name showed them.
 - **Refresh all websites** let other users of the server read the Nginx settings until the
   next start of the panel.
+- Rocky and Alma: fail2ban ran without protecting SSH. Press **Protect SSH** on the page
+  Firewall. This also repairs it on Debian 12, where it could not start.
+- Rocky and Alma: the visitor statistics showed only the current day, and after a large
+  log was split, traffic could be counted twice.
+- Rocky and Alma: SELinux stopped hostQ from splitting very large logs during the day.
+- Alerts: a website that never had a backup, a full disk that is not the main one, and an
+  installation that hangs are now noticed.
+- A backup from an off-site storage could look complete before it was, and the next
+  backup could remove it. The page now also says when a download failed.
+- Removing an off-site storage left its websites with an error that never went away.
+- The page Backups waited up to 45 seconds for an off-site storage that does not answer.
+- Turning on the firewall could close SSH when only `ListenAddress` names its port.
+- Backups left out scheduled events of the database.
+- The visitor statistics of a busy website held up those of all others.
+- The malware scan said "Clean" when it could not read any file.
+- Every user of the server could read the log of the backup run.
 - Rocky and Alma: Server Doctor can turn on the renewal of certificates again, a PHP
   version works after it was removed and installed again, and an extension that needs
   another one is no longer refused.

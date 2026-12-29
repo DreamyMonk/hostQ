@@ -71,3 +71,14 @@ func (a *App) tryLock(name string) (release func(), ok bool) {
 	}
 	return func() { f.Close() }, true
 }
+
+// waitLock takes a lock on a file and waits for it.
+func (a *App) waitLock(name string) (unlock func()) {
+	_ = os.MkdirAll(a.cfg.DataDir, 0700)
+	f, err := os.OpenFile(filepath.Join(a.cfg.DataDir, name), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return func() {}
+	}
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	return func() { f.Close() }
+}

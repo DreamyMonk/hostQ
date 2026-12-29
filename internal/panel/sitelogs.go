@@ -131,3 +131,16 @@ func writeJSON(w http.ResponseWriter, v interface{}) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// oldLogsOf lists the older files of a log: access.log.1 on Debian and Ubuntu, and
+// access.log-20261229 on Rocky and AlmaLinux.
+func oldLogsOf(path string) (files []string) {
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	for _, e := range entries {
+		rest := strings.TrimPrefix(e.Name(), filepath.Base(path))
+		if len(rest) > 1 && rest != e.Name() && (rest[0] == '.' || rest[0] == '-') && rest[1] >= '0' && rest[1] <= '9' {
+			files = append(files, filepath.Join(filepath.Dir(path), e.Name()))
+		}
+	}
+	return files
+}

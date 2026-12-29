@@ -37,6 +37,9 @@ func toolsApp(t *testing.T) (*App, Customer) {
 	c, _ = a.findCustomer(c.Username)
 	backupsWas := siteBackupDir
 	siteBackupDir = t.TempDir()
+	asideWas := quarantineDir
+	quarantineDir = t.TempDir()
+	t.Cleanup(func() { quarantineDir = asideWas })
 	t.Cleanup(func() { siteBackupDir = backupsWas })
 	runsWas := siteuser.FolderRunsAs
 	siteuser.FolderRunsAs = func(string, string) bool { return true }

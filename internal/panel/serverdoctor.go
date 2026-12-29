@@ -391,11 +391,22 @@ func (f needFolder) put() error {
 	return nil
 }
 
-var diskNow = func() (percent int) {
-	if used, total, ok := diskUsage("/"); ok && total > 0 {
-		return int(used * 100 / total)
+// diskNow finds the fullest of the disks that websites need. where is "" for the disk
+// of the system.
+var diskNow = func(webRoot string) (percent int, where string) {
+	system := uint64(0)
+	for _, dir := range []string{"/", webRoot, "/var/lib/mysql", siteBackupDir} {
+		used, total, ok := diskUsage(dir)
+		if !ok || total == 0 || dir != "/" && total == system {
+			continue
+		}
+		if dir == "/" {
+			system, percent = total, int(used*100/total)
+		} else if p := int(used * 100 / total); p > percent {
+			percent, where = p, dir
+		}
 	}
-	return 0
+	return percent, where
 }
 
 // clearDisk removes only what is made again by itself. Old log files stay: they
@@ -498,6 +509,30 @@ func (a *App) repairsWait() string {
 	return ""
 }
 
+// waitedSince is when an installation was first seen that still runs. One that hangs
+// would otherwise keep every warning back.
+var waitedSince struct {
+	mu   sync.Mutex
+	what string
+	when time.Time
+}
+
+const installHangs = time.Hour
+
+// changing is like repairsWait, but forgets an installation that no longer moves.
+func (a *App) changing(now time.Time) string {
+	why := a.repairsWait()
+	waitedSince.mu.Lock()
+	defer waitedSince.mu.Unlock()
+	if why != waitedSince.what {
+		waitedSince.what, waitedSince.when = why, now
+	}
+	if why != "" && now.Sub(waitedSince.when) >= installHangs {
+		return ""
+	}
+	return why
+}
+
 // A permission says which repairs may be done now.
 type permission func(what string) bool
 
@@ -518,7 +553,11 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 	add := func(c DoctorCheck) { r.Checks = append(r.Checks, c) }
 	good := func(title string) { add(DoctorCheck{Level: "ok", Title: title}) }
 	if why := a.repairsWait(); why != "" {
-		add(DoctorCheck{Level: "info", Title: "Waiting", Text: "Nothing is repaired while " + why + "."})
+		if a.changing(now) != "" {
+			add(DoctorCheck{Level: "info", Title: "Waiting", Text: "Nothing is repaired while " + why + "."})
+		} else {
+			add(DoctorCheck{Level: "warn", Title: "An installation does not finish", Text: "For more than an hour, " + why + ". Until it ends, hostQ repairs nothing. Perhaps it waits for an answer: look at the running programs apt, dpkg or dnf in the terminal.", Tell: "installation"})
+		}
 		may = repairNothing
 	}
 	start := func(unit, label string) []DoctorFix {
@@ -526,16 +565,20 @@ func (a *App) checkServer(may permission, thorough bool, now time.Time) DoctorRe
 	}
 
 	// A full disk stops the database and everything else, so it comes first.
-	disk := diskNow()
-	if disk >= diskFull && may("disk") && a.repair("disk", "Cleared disk space", now, clearDisk) {
-		disk = diskNow()
+	disk, where := diskNow(a.cfg.WebRoot)
+	if disk >= diskFull && where == "" && may("disk") && a.repair("disk", "Cleared disk space", now, clearDisk) {
+		disk, where = diskNow(a.cfg.WebRoot)
+	}
+	theDisk := "The disk"
+	if where != "" {
+		theDisk = "The disk with " + where
 	}
 	switch {
 	case disk >= diskFull:
-		add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("The disk is %d%% full", disk), Text: "The database and WordPress stop working when no space is left. Delete old backups or files, or get a larger disk.",
+		add(DoctorCheck{Level: "bad", Title: fmt.Sprintf("%s is %d%% full", theDisk, disk), Text: "The database and WordPress stop working when no space is left. Delete old backups or files, or get a larger disk.",
 			Tell: "disk", Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers", Primary: true}, {Link: "/sites", Label: "See the largest websites"}}})
 	case disk >= diskHigh:
-		add(DoctorCheck{Level: "warn", Title: fmt.Sprintf("The disk is %d%% full", disk), Text: "There is still room, but not much.",
+		add(DoctorCheck{Level: "warn", Title: fmt.Sprintf("%s is %d%% full", theDisk, disk), Text: "There is still room, but not much.",
 			Tell: "disk", Fixes: []DoctorFix{{Action: "clean", Label: "Remove old logs and leftovers"}}})
 	default:
 		good("Enough disk space")

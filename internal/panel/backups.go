@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -32,20 +33,21 @@ func (a *App) backups(w http.ResponseWriter, r *http.Request) {
 	}
 	policy := a.backupPolicy(site.Domain)
 	data := map[string]any{
-		"Title":   "Backups",
-		"Site":    site,
-		"Backups": a.listBackups(site.Domain),
-		"Policy":  policy,
-		"Dests":   a.loadDests(),
-		"Output":  r.URL.Query().Get("output"),
+		"Title":    "Backups",
+		"Site":     site,
+		"Backups":  a.listBackups(site.Domain),
+		"Policy":   policy,
+		"Dests":    a.loadDests(),
+		"AutoLoad": loadLimit(""),
+		"Output":   r.URL.Query().Get("output"),
 	}
 	// Off-site copies of this site, when the policy names a destination.
 	if dest, ok := a.findDest(policy.Destination); ok {
 		data["Dest"] = dest
-		remote, err := a.listRemoteBackups(dest, site.Domain)
-		data["Remote"] = remote
-		if err != nil {
-			data["RemoteErr"] = err.Error()
+		remote, ready := a.remoteSoon(dest, site.Domain, 4*time.Second)
+		data["Remote"], data["RemoteWait"] = remote.list, !ready
+		if remote.err != nil {
+			data["RemoteErr"] = remote.err.Error()
 		}
 	}
 	a.render(w, "backups", data)
@@ -76,25 +78,25 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			output += " — copying it off-site in the background."
 		}
 	case "policy":
-		backupPolicyMu.Lock()
-		policy := a.backupPolicy(site.Domain) // keep LastRun / upload status
-		policy.Domain = site.Domain
-		policy.Frequency = cleanBackupFrequency(r.FormValue("frequency"))
-		policy.Keep = cleanInt(r.FormValue("keep"), 7, 1, 365)
-		policy.Hour = cleanInt(r.FormValue("hour"), 3, 0, 23)
-		policy.MaxLoad = strings.TrimSpace(r.FormValue("max_load"))
-		if policy.MaxLoad == "" {
-			policy.MaxLoad = "1.50"
+		load := strings.TrimSpace(r.FormValue("max_load"))
+		if n, err := strconv.ParseFloat(load, 64); err != nil || n <= 0 {
+			load = ""
 		}
-		policy.Destination = ""
-		if id := r.FormValue("destination"); id != "" {
-			if _, ok := a.findDest(id); ok {
-				policy.Destination = id
+		dest := r.FormValue("destination")
+		if _, ok := a.findDest(dest); !ok {
+			dest = ""
+		}
+		err := a.editPolicy(site.Domain, func(p *BackupPolicy) {
+			if p.Destination != dest {
+				p.forgetStorage()
 			}
-		}
-		policy.RemoteKeep = cleanInt(r.FormValue("remote_keep"), 30, 1, 3650)
-		err := a.saveBackupPolicy(policy)
-		backupPolicyMu.Unlock()
+			p.Destination, p.MaxLoad = dest, load
+			p.Frequency = cleanBackupFrequency(r.FormValue("frequency"))
+			p.Keep = cleanInt(r.FormValue("keep"), 7, 1, 365)
+			p.Hour = cleanInt(r.FormValue("hour"), 3, 0, 23)
+			p.RemoteKeep = cleanInt(r.FormValue("remote_keep"), 30, 1, 3650)
+		})
+		a.cache.invalidate("offsite:" + site.Domain)
 		if err != nil {
 			output = "Policy save failed: " + err.Error()
 		} else {
@@ -122,7 +124,13 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 		}
 		inBackground(func() {
 			domain := site.Domain
-			if err := a.fetchRemoteBackup(dest, domain, name); err != nil {
+			err := a.fetchRemoteBackup(dest, domain, name)
+			_ = a.editPolicy(domain, func(p *BackupPolicy) {
+				if p.FetchErr = ""; err != nil {
+					p.FetchErr = name + ": " + system.Shorten(err.Error(), 300)
+				}
+			})
+			if err != nil {
 				a.audit("backup.fetch", "failure", domain+"/"+name+": "+err.Error())
 				return
 			}
@@ -205,15 +213,19 @@ func (a *App) listBackups(domain string) []BackupInfo {
 		if err != nil {
 			continue
 		}
+		taken := backupTaken(entry.Name(), info.ModTime())
 		backups = append(backups, BackupInfo{
 			Name:    entry.Name(),
 			Domain:  domain,
 			Path:    filepath.Join(a.backupRoot(domain), entry.Name()),
 			Size:    humanSize(info.Size()),
-			Created: info.ModTime().Format("2006-01-02 15:04"),
+			Created: taken.Format("2006-01-02 15:04"),
+			Taken:   taken,
+			Changed: info.ModTime(),
+			Bytes:   info.Size(),
 		})
 	}
-	sort.Slice(backups, func(i, j int) bool { return backups[i].Created > backups[j].Created })
+	sort.Slice(backups, func(i, j int) bool { return backups[i].Changed.After(backups[j].Changed) })
 	return backups
 }
 
@@ -234,9 +246,12 @@ func (a *App) backupPolicy(domain string) BackupPolicy {
 		if policy.Keep < 1 {
 			policy.Keep = 7
 		}
+		if policy.MaxLoad == "1.50" { // was the same for every server, and nobody chose it
+			policy.MaxLoad = ""
+		}
 		return policy
 	}
-	return BackupPolicy{Domain: domain, Frequency: "daily", Keep: 7, Hour: 3, MaxLoad: "1.50"}
+	return BackupPolicy{Domain: domain, Frequency: "daily", Keep: 7, Hour: 3}
 }
 
 func (a *App) readBackupPolicies() map[string]BackupPolicy {
@@ -263,6 +278,7 @@ func (a *App) saveBackupPolicy(policy BackupPolicy) error {
 }
 
 func loadIsLow(maxLoad string) bool {
+	maxLoad = loadLimit(maxLoad)
 	data, err := os.ReadFile("/proc/loadavg")
 	if err != nil {
 		return true
@@ -280,9 +296,8 @@ func (a *App) pruneBackups(domain string, keep int) {
 	if keep < 1 {
 		keep = 7
 	}
-	backups := a.listBackups(domain)
-	for i := keep; i < len(backups); i++ {
-		_ = os.Remove(backups[i].Path)
+	for _, b := range surplusBackups(a.listBackups(domain), keep) {
+		_ = os.Remove(b.Path)
 	}
 }
 

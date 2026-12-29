@@ -32,7 +32,7 @@ func sickServer(t *testing.T) (a *App, units map[string]string, calls *[]string,
 	tuneRoot, tuneWait = t.TempDir(), 0
 	swapsFile = filepath.Join(t.TempDir(), "swaps")
 	put(t, swapsFile, "Filename\n/swapfile\n")
-	diskNow, webAnswers = func() int { return 40 }, func() bool { return true }
+	diskNow, webAnswers = func(string) (int, string) { return 40, "" }, func() bool { return true }
 	units = map[string]string{"nginx": "active", "mariadb": "active", "php8.4-fpm": "active", "cron": "active"}
 	calls, fail = &[]string{}, map[string]error{}
 	tuneRun = func(name string, args ...string) (string, error) {
@@ -245,15 +245,15 @@ func TestServerDoctorBrokenSettings(t *testing.T) {
 
 func TestServerDoctorDiskAndAnswers(t *testing.T) {
 	a, _, calls, _ := sickServer(t)
-	diskNow = func() int { return 97 }
+	diskNow = func(string) (int, string) { return 97, "" }
 	if r := a.checkServer(repairNothing, false, time.Now()); !hasCheck(r, "The disk is 97% full") || len(a.loadHeal().List) != 0 {
 		t.Errorf("%+v", r.Checks)
 	}
-	diskNow = func() int { return 90 }
+	diskNow = func(string) (int, string) { return 90, "" }
 	if r := a.checkServer(repairAll, false, time.Now()); r.Bad() != 1 || len(a.loadHeal().List) != 0 {
 		t.Error("it clears the disk too early")
 	}
-	diskNow = func() int { return 10 }
+	diskNow = func(string) (int, string) { return 10, "" }
 
 	webAnswers = func() bool { return false }
 	const restart = "systemctl restart nginx"

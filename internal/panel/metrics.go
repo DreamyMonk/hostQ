@@ -49,6 +49,7 @@ type metricSeries struct {
 
 type logCursor struct {
 	seen bool
+	file os.FileInfo // which file it is, also under another name
 	off  int64
 }
 
@@ -184,11 +185,32 @@ func countLines(r io.Reader, p *metricPoint) {
 
 // sampleLog counts the requests logged since the previous call. The first call
 // only remembers the position, so old traffic is not counted as new.
+func (c *logCursor) finishOld(path string, p *metricPoint) {
+	for _, name := range oldLogsOf(path) {
+		old, err := os.Open(name)
+		if err != nil {
+			continue
+		}
+		st, err := old.Stat()
+		mine := err == nil && os.SameFile(c.file, st)
+		if mine && st.Size() > c.off {
+			countLines(io.NewSectionReader(old, c.off, system.Min(st.Size()-c.off, maxLogPerTick)), p)
+		}
+		_ = old.Close()
+		if mine {
+			return
+		}
+	}
+}
+
 func (c *logCursor) sampleLog(path string, p *metricPoint) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		// No log yet: when one appears, all of it is new.
-		c.seen, c.off = true, 0
+		if c.file != nil && os.IsNotExist(err) {
+			c.finishOld(path, p)
+		}
+		c.seen, c.off, c.file = true, 0, nil
 		return os.IsNotExist(err)
 	}
 	defer f.Close()
@@ -198,19 +220,17 @@ func (c *logCursor) sampleLog(path string, p *metricPoint) bool {
 	}
 	size := st.Size()
 	if !c.seen {
-		c.seen, c.off = true, size
+		c.seen, c.off, c.file = true, size, st
 		return false
 	}
-	if size < c.off {
-		// Rotated: finish the old file, then start on the new one.
-		if old, err := os.Open(path + ".1"); err == nil {
-			if ost, err := old.Stat(); err == nil && ost.Size() > c.off {
-				countLines(io.NewSectionReader(old, c.off, system.Min(ost.Size()-c.off, maxLogPerTick)), p)
-			}
-			_ = old.Close()
+	if rotated := c.file != nil && !os.SameFile(c.file, st); rotated || size < c.off {
+		// Finish the old file, then start on the new one.
+		if rotated {
+			c.finishOld(path, p)
 		}
 		c.off = 0
 	}
+	c.file = st
 	if size-c.off > maxLogPerTick {
 		c.off = size - maxLogPerTick
 	}
@@ -297,8 +317,8 @@ func (a *App) measureSizes() {
 			})
 			cancel()
 			f := strings.Fields(string(out))
-			if err != nil || len(f) == 0 {
-				continue
+			if err != nil && ctx.Err() != nil || len(f) == 0 {
+				continue // it also complains when a file vanished meanwhile, but its sum is fine
 			}
 			if kb, err := strconv.ParseFloat(f[0], 64); err == nil {
 				metrics.mu.Lock()

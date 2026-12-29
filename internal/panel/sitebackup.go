@@ -44,6 +44,13 @@ func (a *App) makeSiteBackup(site Site) (string, error) {
 	if err := os.MkdirAll(a.backupRoot(site.Domain), 0750); err != nil {
 		return "", err
 	}
+	size := int64(0)
+	if list := a.listBackups(site.Domain); len(list) > 0 {
+		size = list[0].Bytes // the next one will be about as large
+	}
+	if err := roomFor(a.backupRoot(site.Domain), size); err != nil {
+		return "", err
+	}
 	target := filepath.Join(a.backupRoot(site.Domain), fmt.Sprintf("%s-%s.zip", site.Domain, time.Now().Format("2006-01-02-150405")))
 	// An unfinished backup must never look like a finished one.
 	partial := target + ".partial"
@@ -64,6 +71,9 @@ func (a *App) makeSiteBackup(site Site) (string, error) {
 		}
 		dbErr = err
 	}
+	if diskIsLow(dbErr) {
+		return "", dbErr
+	}
 	// The files alone are better than nothing, but this is still a failure, and
 	// it must not push out older, complete backups.
 	err := a.writeBackup(partial, site, nil, "database")
@@ -78,6 +88,8 @@ func (a *App) makeSiteBackup(site Site) (string, error) {
 }
 
 type dumpError struct{ err error }
+
+func (e dumpError) Unwrap() error { return e.err }
 
 func (e dumpError) Error() string { return "the database could not be saved: " + e.err.Error() }
 
@@ -117,7 +129,7 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 	if err != nil {
 		return err
 	}
-	zw := zip.NewWriter(file)
+	zw := zip.NewWriter(&spaceWriter{w: file, dir: filepath.Dir(target)})
 	defer func() {
 		for _, finish := range []func() error{zw.Close, file.Close} {
 			if e := finish(); err == nil {
@@ -158,7 +170,7 @@ func (a *App) writeBackup(target string, site Site, dbs []string, missing string
 		return err
 	}
 	// Written straight into the archive: a large dump does not fit in memory.
-	cmd := exec.Command(mysqldumpBin(), append([]string{"--single-transaction", "--skip-lock-tables", "--routines", "--databases"}, dbs...)...)
+	cmd := exec.Command(mysqldumpBin(), append([]string{"--single-transaction", "--skip-lock-tables", "--routines", "--events", "--databases"}, dbs...)...)
 	var errText strings.Builder
 	cmd.Stderr = &errText
 	dump, err := cmd.StdoutPipe()
@@ -579,6 +591,9 @@ func backupDue(policy BackupPolicy, now time.Time) bool {
 	if now.Sub(start) >= backupWindow {
 		return false
 	}
+	if full, err := time.Parse(time.RFC3339, policy.NoSpace); err == nil && !full.Before(start) {
+		return false // trying again each hour would only write the disk full again
+	}
 	last, err := time.Parse(time.RFC3339, policy.LastRun)
 	if err != nil {
 		return true
@@ -597,55 +612,30 @@ func backupDue(policy BackupPolicy, now time.Time) bool {
 // noteBackup keeps the reason of a failure until a backup succeeds. The alerts
 // of the panel read it: scheduled backups run in a process of their own.
 func (a *App) noteBackup(domain string, err error) {
-	why := ""
-	if err != nil {
-		why = system.Shorten(err.Error(), 400)
-	}
-	backupPolicyMu.Lock()
-	defer backupPolicyMu.Unlock()
-	if p := a.backupPolicy(domain); p.LastErr != why {
-		p.LastErr = why
-		_ = a.saveBackupPolicy(p)
-	}
+	_ = a.editPolicy(domain, func(p *BackupPolicy) {
+		p.LastErr, p.NoSpace = "", ""
+		if err != nil {
+			p.LastErr = system.Shorten(err.Error(), 400)
+		}
+		if diskIsLow(err) {
+			p.NoSpace = time.Now().Format(time.RFC3339)
+		}
+	})
 }
 
 func (a *App) runScheduledBackups() error {
+	// The log is only for the administrator: it has names and errors of websites.
+	if info, err := os.Stdout.Stat(); err == nil && info.Mode().IsRegular() {
+		_ = os.Stdout.Chmod(0600)
+	}
 	// The timer starts this every hour; a long run must not be started twice.
-	release, ok := a.tryLock("backups.lock")
-	if !ok {
+	if release, ok := a.tryLock("backups.lock"); ok {
+		dropLeftovers(time.Now())
+		a.backUpDue()
+		release()
+	} else {
 		fmt.Println("The previous backup run has not finished yet.")
-		return nil
 	}
-	defer release()
-	for _, site := range a.listSites() {
-		policy := a.backupPolicy(site.Domain)
-		if !backupDue(policy, time.Now()) {
-			continue
-		}
-		if !loadIsLow(policy.MaxLoad) {
-			fmt.Printf("%s: waiting, the server is busier than %s\n", site.Domain, policy.MaxLoad)
-			continue
-		}
-		path, err := a.createSiteBackup(site)
-		if err != nil {
-			fmt.Printf("%s: backup failed: %v\n", site.Domain, err)
-			a.audit("backup.auto", "failure", site.Domain+": "+err.Error())
-			a.noteBackup(site.Domain, err)
-			continue
-		}
-		backupPolicyMu.Lock()
-		policy = a.backupPolicy(site.Domain)
-		policy.LastRun = time.Now().Format(time.RFC3339)
-		err = a.saveBackupPolicy(policy)
-		backupPolicyMu.Unlock()
-		if err != nil {
-			fmt.Printf("%s: %v\n", site.Domain, err)
-		}
-		a.audit("backup.auto", "success", site.Domain)
-		// Off-site copy runs inline here: this is the cron process, not a request.
-		if name, err := a.offsiteCopy(site.Domain, path); err != nil {
-			fmt.Printf("%s: off-site copy to %s failed: %v\n", site.Domain, name, err)
-		}
-	}
+	a.copyWaiting()
 	return nil
 }

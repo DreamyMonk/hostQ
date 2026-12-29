@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"os"
@@ -24,12 +25,17 @@ func (a *App) security(w http.ResponseWriter, r *http.Request) {
 	output := ""
 	switch action {
 	case "scan":
-		report := a.runSiteScan(site)
-		output = "Scan complete: " +
-			itoa(report.Critical) + " critical · " +
-			itoa(report.High) + " high · " +
-			itoa(report.Medium) + " medium · " +
-			itoa(report.Scanned) + " files scanned in " + report.Took
+		report, err := a.runSiteScan(site)
+		if err == nil && report.Failed != "" {
+			err = errors.New(report.Failed)
+		}
+		if err != nil {
+			w.Header().Set(resultHeader, "failed")
+			output = "Failed: " + err.Error()
+			a.audit("security.scan", "failure", site.Domain+": "+err.Error())
+			break
+		}
+		output = report.words()
 		a.audit("security.scan", "success", site.Domain)
 	case "quarantine":
 		abs := r.FormValue("abs")
@@ -78,22 +84,11 @@ func (a *App) removeFinding(domain, abs string) {
 	for _, f := range report.Findings {
 		if f.AbsPath != abs {
 			kept = append(kept, f)
+		} else {
+			report.count(f.Severity, -1)
 		}
 	}
 	report.Findings = kept
-	report.Critical, report.High, report.Medium, report.Low = 0, 0, 0, 0
-	for _, f := range kept {
-		switch f.Severity {
-		case "critical":
-			report.Critical++
-		case "high":
-			report.High++
-		case "medium":
-			report.Medium++
-		default:
-			report.Low++
-		}
-	}
 	_ = a.saveScanReport(*report)
 }
 

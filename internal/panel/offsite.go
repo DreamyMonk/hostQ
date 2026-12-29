@@ -111,6 +111,11 @@ func (a *App) deleteDest(id string) error {
 	if err := a.saveDests(out); err != nil {
 		return err
 	}
+	for domain, p := range a.readBackupPolicies() {
+		if p.Destination == id {
+			_ = a.editPolicy(domain, (*BackupPolicy).forgetStorage)
+		}
+	}
 	return a.dropRemote(remote.Name(id))
 }
 
@@ -130,6 +135,8 @@ func (a *App) recordDestTest(id string, ok bool, msg string) {
 
 // ---- rclone execution -------------------------------------------------------
 
+var errRcloneTime = errors.New("the storage did not answer")
+
 func (a *App) rclone(timeout time.Duration, args ...string) (string, error) {
 	if !remote.RcloneInstalled() {
 		return "", errors.New("rclone is not installed. Install it on the Services page")
@@ -142,7 +149,7 @@ func (a *App) rclone(timeout time.Duration, args ...string) (string, error) {
 	cmd.Stderr = &notes
 	out, err := cmd.Output()
 	if ctx.Err() == context.DeadlineExceeded {
-		return string(out), fmt.Errorf("rclone timed out after %s", timeout)
+		return string(out), fmt.Errorf("%w for %s", errRcloneTime, timeout)
 	}
 	if err != nil {
 		return string(out), fmt.Errorf("%s", lastLine(notes.String(), err.Error()))
@@ -186,7 +193,11 @@ func (a *App) testDest(d remote.Dest) error {
 }
 
 func (a *App) uploadBackup(d remote.Dest, domain, localPath string) error {
-	_, err := a.rclone(3*time.Hour, "copyto", localPath, d.SitePath(domain)+"/"+filepath.Base(localPath))
+	info, err := os.Stat(localPath)
+	if err != nil {
+		return err
+	}
+	_, err = a.rclone(copyTime(info.Size()), "copyto", localPath, d.SitePath(domain)+"/"+filepath.Base(localPath))
 	return err
 }
 
@@ -242,8 +253,46 @@ func (a *App) fetchRemoteBackup(d remote.Dest, domain, name string) error {
 	if err := os.MkdirAll(a.backupRoot(domain), 0750); err != nil {
 		return err
 	}
-	_, err := a.rclone(3*time.Hour, "copyto", d.SitePath(domain)+"/"+name, a.backupPath(domain, name))
-	return err
+	from, target := d.SitePath(domain)+"/"+name, a.backupPath(domain, name)
+	size := a.remoteSize(from)
+	if err := roomFor(a.backupRoot(domain), size); err != nil {
+		return err
+	}
+	// An unfinished download must never look like a backup.
+	partial := target + ".partial"
+	defer os.Remove(partial)
+	if _, err := a.rclone(copyTime(size), "copyto", from, partial); err != nil {
+		return err
+	}
+	info, err := os.Stat(partial)
+	if os.IsNotExist(err) {
+		return errors.New("it is no longer in the off-site storage")
+	}
+	if err != nil {
+		return err
+	}
+	if size > 0 && info.Size() != size {
+		return fmt.Errorf("only %s of %s arrived", humanSize(info.Size()), humanSize(size))
+	}
+	// New here, or the next backup would remove it as the oldest.
+	now := time.Now()
+	if err := os.Chtimes(partial, now, now); err != nil {
+		return err
+	}
+	if err := os.Chmod(partial, 0600); err != nil {
+		return err
+	}
+	return os.Rename(partial, target)
+}
+
+// remoteSize is 0 when the storage does not say.
+func (a *App) remoteSize(path string) int64 {
+	out, err := a.rclone(45*time.Second, "lsjson", "--files-only", path)
+	var items []struct{ Size int64 }
+	if err != nil || json.Unmarshal([]byte(out), &items) != nil || len(items) != 1 || items[0].Size < 0 {
+		return 0
+	}
+	return items[0].Size
 }
 
 // offsiteCopy uploads a fresh local backup per the site's policy and records
@@ -254,9 +303,12 @@ func (a *App) offsiteCopy(domain, localPath string) (string, error) {
 		return "", nil
 	}
 	d, ok := a.findDest(pol.Destination)
+	if !ok && a.destGone(pol.Destination) { // removed by an older hostQ, which kept this
+		return "", a.editPolicy(domain, (*BackupPolicy).forgetStorage)
+	}
 	if !ok {
-		err := errors.New("off-site destination no longer exists")
-		a.setUploadStatus(domain, err)
+		err := errors.New("the list of off-site storages cannot be read")
+		a.setUploadStatus(domain, filepath.Base(localPath), err)
 		return "", err
 	}
 	err := a.uploadBackup(d, domain, localPath)
@@ -266,20 +318,25 @@ func (a *App) offsiteCopy(domain, localPath string) (string, error) {
 	} else {
 		a.audit("backup.offsite", "failure", domain+" → "+d.Name+": "+err.Error())
 	}
-	a.setUploadStatus(domain, err)
+	a.setUploadStatus(domain, filepath.Base(localPath), err)
+	a.cache.invalidate("offsite:" + domain)
 	return d.Name, err
 }
 
 var backupPolicyMu sync.Mutex
 
-func (a *App) setUploadStatus(domain string, err error) {
-	backupPolicyMu.Lock()
-	defer backupPolicyMu.Unlock()
-	pol := a.backupPolicy(domain)
-	pol.LastUpload = time.Now().Format("2006-01-02 15:04")
-	pol.LastUploadErr = ""
-	if err != nil {
-		pol.LastUploadErr = err.Error()
-	}
-	_ = a.saveBackupPolicy(pol)
+// setUploadStatus also remembers what has to be tried again, see copyWaiting.
+func (a *App) setUploadStatus(domain, name string, err error) {
+	_ = a.editPolicy(domain, func(p *BackupPolicy) {
+		p.LastUpload = time.Now().Format("2006-01-02 15:04")
+		if err != nil {
+			p.LastUploadErr, p.Upload = err.Error(), name
+			p.UploadTries++
+			return
+		}
+		p.LastUploadErr, p.UploadTries = "", 0
+		if p.Upload == name {
+			p.Upload = ""
+		}
+	})
 }

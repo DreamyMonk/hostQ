@@ -34,6 +34,9 @@ func addTestSite(t *testing.T, a *App, m SiteMeta) {
 func siteTestApp(t *testing.T) *App {
 	a := updateTestApp(t)
 	dir := t.TempDir()
+	backupsWas, asideWas := siteBackupDir, quarantineDir
+	siteBackupDir, quarantineDir = filepath.Join(dir, "backups"), filepath.Join(dir, "quarantine")
+	t.Cleanup(func() { siteBackupDir, quarantineDir = backupsWas, asideWas })
 	a.cfg.WebRoot = filepath.Join(dir, "www")
 	a.cfg.NginxSitesDir = filepath.Join(dir, "nginx", "sites-available")
 	for _, d := range []string{a.cfg.WebRoot, a.cfg.NginxSitesDir, filepath.Join(dir, "nginx", "sites-enabled")} {
@@ -250,7 +253,11 @@ func TestScannerReadsWholeCodeFiles(t *testing.T) {
 		}
 	}
 	found := map[string]string{}
-	for _, f := range a.runSiteScan(Site{Domain: "one.com", Root: root}).Findings {
+	report, err := a.runSiteScan(Site{Domain: "one.com", Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range report.Findings {
 		found[f.Path] += f.Rule + " "
 	}
 	for name, rule := range map[string]string{"uploads/x.php": "php.in.uploads ", "big.php": "eval.encoded ", "old.php": "preg.e_modifier ", "fine.php": ""} {

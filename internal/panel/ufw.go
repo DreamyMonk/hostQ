@@ -240,32 +240,52 @@ func socketPorts(text string) (ports []int) {
 	return ports
 }
 
-// sshPorts returns the ports sshd really listens on, so a custom SSH port gets
-// the same protection as 22. known is false when nothing could tell.
-func sshPorts() (ports []int, known bool) {
-	out, _ := exec.Command("/usr/sbin/sshd", "-T").Output()
-	for _, line := range strings.Split(string(out), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 && f[0] == "port" {
-			if p, err := strconv.Atoi(f[1]); err == nil {
-				ports = append(ports, p)
+// readSSHPorts joins what the settings, the open connections and systemd say. They
+// differ after somebody changed the settings without a restart. "Port" stays 22 in the
+// settings when only ListenAddress names another one.
+func readSSHPorts(settings, listening, socket string) (ports []int) {
+	seen := map[int]bool{}
+	add := func(text string) {
+		if p, err := strconv.Atoi(text); err == nil && p > 0 && !seen[p] {
+			seen[p] = true
+			ports = append(ports, p)
+		}
+	}
+	general := []string{}
+	for _, line := range strings.Split(settings, "\n") {
+		f := strings.Fields(strings.ToLower(line))
+		if len(f) >= 2 && f[0] == "port" {
+			general = append(general, f[1])
+		} else if len(f) >= 2 && f[0] == "listenaddress" {
+			if _, p, err := net.SplitHostPort(f[1]); err == nil {
+				add(p)
 			}
 		}
 	}
 	if len(ports) == 0 {
-		out, _ = exec.Command("ss", "-Htlnp").Output()
-		for _, m := range ssListenRe.FindAllStringSubmatch(string(out), -1) {
-			if p, err := strconv.Atoi(m[1]); err == nil {
-				ports = append(ports, p)
-			}
+		for _, p := range general {
+			add(p)
 		}
 	}
-	if len(ports) == 0 { // since Ubuntu 24.04 sshd starts with the first visitor
-		if out, err := exec.Command("systemctl", "is-active", "ssh.socket").Output(); err == nil && strings.TrimSpace(string(out)) == "active" {
-			out, _ = exec.Command("systemctl", "show", "-p", "Listen", "ssh.socket").Output()
-			ports = socketPorts(string(out))
-		}
+	for _, m := range ssListenRe.FindAllStringSubmatch(listening, -1) {
+		add(m[1])
 	}
+	for _, p := range socketPorts(socket) {
+		add(strconv.Itoa(p))
+	}
+	return ports
+}
+
+// sshPorts returns the ports sshd really listens on, so a custom SSH port gets
+// the same protection as 22. known is false when nothing could tell.
+func sshPorts() (ports []int, known bool) {
+	settings, _ := exec.Command("/usr/sbin/sshd", "-T").Output()
+	listening, _ := exec.Command("ss", "-Htlnp").Output()
+	socket := []byte{} // since Ubuntu 24.04 sshd starts with the first visitor
+	if out, err := exec.Command("systemctl", "is-active", "ssh.socket").Output(); err == nil && strings.TrimSpace(string(out)) == "active" {
+		socket, _ = exec.Command("systemctl", "show", "-p", "Listen", "ssh.socket").Output()
+	}
+	ports = readSSHPorts(string(settings), string(listening), string(socket))
 	if len(ports) == 0 {
 		return []int{22}, !system.FileExists("/usr/sbin/sshd")
 	}

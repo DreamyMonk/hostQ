@@ -344,11 +344,14 @@ type SiteHealth struct {
 func (a *App) siteHealth(site Site) SiteHealth {
 	h := SiteHealth{BackupOld: true}
 	if list := a.listBackups(site.Domain); len(list) > 0 {
-		h.LastBackup = list[0].Created
-		if t, err := time.ParseInLocation("2006-01-02 15:04", list[0].Created, time.Local); err == nil {
-			h.BackupOld = time.Since(t) > 8*24*time.Hour
-			h.LastBackup = t.Format("Jan 2, 15:04")
+		last := list[0].Taken
+		for _, b := range list {
+			if b.Taken.After(last) {
+				last = b.Taken
+			}
 		}
+		h.BackupOld = time.Since(last) > 8*24*time.Hour
+		h.LastBackup = last.Format("Jan 2, 15:04")
 	}
 	if site.SSL {
 		for _, c := range a.listCertificates() {

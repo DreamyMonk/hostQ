@@ -289,7 +289,7 @@ type CleanItem struct {
 	clean func() error
 }
 
-var rotatedLogRe = regexp.MustCompile(`\.(\d+|\d+\.gz|gz|old)$`)
+var rotatedLogRe = regexp.MustCompile(`(\.(\d+|\d+\.gz|gz|old)|-\d{8}(-\d+)?)$`)
 
 // rotatedLogs lists old copies of logs. The live ones have no number.
 func rotatedLogs(dirs ...string) (files []string, size int64) {

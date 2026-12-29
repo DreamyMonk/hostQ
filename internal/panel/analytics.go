@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -60,19 +59,29 @@ const nginxTimeLayout = "02/Jan/2006:15:04:05 -0700"
 // siteAnalytics parses the last `days` days of /var/log/nginx/<domain>.access.log
 // plus any rotated gzipped copies. Returns per-day counts even when no log
 // file exists yet (zeroed entries so the chart still draws a frame).
-var analyticsMu sync.Mutex
+var analyticsBusy sync.Map // a lock for each website
 
 // siteAnalytics reads all logs of a website, which is a lot of work on a busy
-// one. The answer is kept for a minute, and only one request at a time does it.
+// one. The longer it took, the longer the answer is kept, up to a quarter of an hour.
 func (a *App) siteAnalytics(domain string, days int) SiteAnalytics {
 	key := fmt.Sprintf("analytics:%s:%d", domain, days)
-	analyticsMu.Lock()
-	defer analyticsMu.Unlock()
+	busy, _ := analyticsBusy.LoadOrStore(domain, &sync.Mutex{})
+	busy.(*sync.Mutex).Lock()
+	defer busy.(*sync.Mutex).Unlock()
 	if v, ok := a.cache.get(key); ok {
 		return v.(SiteAnalytics)
 	}
-	result := readAnalytics(domain, days)
-	a.cache.set(key, result, time.Minute)
+	var result SiteAnalytics
+	start := time.Now()
+	gently(func() { result = readAnalytics(domain, days) })
+	keep := time.Minute + 60*time.Since(start)
+	if keep > 15*time.Minute {
+		keep = 15 * time.Minute
+	}
+	if keep > 2*time.Minute {
+		result.Window += ", counted at " + start.Format("15:04")
+	}
+	a.cache.set(key, result, keep)
 	return result
 }
 
@@ -110,16 +119,9 @@ func readAnalytics(domain string, days int) SiteAnalytics {
 	result := SiteAnalytics{Window: "last " + strconv.Itoa(days) + " days"}
 
 	base := siteLogPath(domain, "access")
-	files := []string{base}
-	if entries, err := os.ReadDir(nginxLogDir); err == nil {
-		prefix := domain + ".access.log."
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), prefix) {
-				files = append(files, filepath.Join(nginxLogDir, e.Name()))
-			}
-		}
-	}
+	files := append([]string{base}, oldLogsOf(base)...)
 	sort.Strings(files)
+	first := earliest.Truncate(24 * time.Hour)
 
 	anyRead := false
 	for _, path := range files {
@@ -128,6 +130,10 @@ func readAnalytics(domain string, days int) SiteAnalytics {
 			continue
 		}
 		anyRead = true
+		if info, err := f.Stat(); err == nil && info.ModTime().Before(first) {
+			_ = f.Close()
+			continue // everything in it is older
+		}
 		var r io.Reader = f
 		if strings.HasSuffix(path, ".gz") {
 			gz, err := gzip.NewReader(f)

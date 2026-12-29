@@ -8,6 +8,9 @@
     </form>
   </div>
   {{if .Scan}}
+    {{if .Scan.Failed}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The scan did not work.</b> {{if .Customer}}No page or script of the website could be read. Ask your hosting provider.{{else}}{{.Scan.Failed}} Look at the folder and its permissions.{{end}}</div></div>{{end}}
+    {{if .Scan.Cut}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Not everything was checked.</b> The scan stopped after {{.Scan.Took}}, because this website has very many files.</div></div>{{end}}
+    {{if .Scan.More}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">The list shows the {{len .Scan.Findings}} most serious findings. There are {{.Scan.More}} more. Clean up these first, then scan again.</div></div>{{end}}
     <div class="grid">
       <div class="stat"><div class="label">{{icon "alert"}} Critical</div><div class="val"><span class="bad">{{.Scan.Critical}}</span></div><div class="sub">RCE / known webshell</div></div>
       <div class="stat"><div class="label">{{icon "alert"}} High</div><div class="val">{{.Scan.High}}</div><div class="sub">very suspicious patterns</div></div>
@@ -46,7 +49,7 @@
         </tbody>
       </table>
     </div>
-    {{else}}
+    {{else if not (or .Scan.Failed .Scan.Cut)}}
       <div class="card empty">
         <div class="empty-ic">{{icon "check"}}</div>
         <div><h3 style="margin:0 0 4px;color:var(--ink)">Clean</h3><p class="muted" style="margin:0">No suspicious patterns found in {{.Scan.Scanned}} scanned files. Run again any time after a deploy or plugin install.</p></div>

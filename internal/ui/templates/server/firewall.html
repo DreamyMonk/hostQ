@@ -27,6 +27,7 @@
   {{if not .State.Installed}}<p class="muted" style="margin-top:8px">Fail2ban blocks an address after repeated failed logins. Install it to protect SSH straight away.</p>{{end}}
 </div>
 
+{{if .State.NoSSH}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>Fail2ban runs, but does not protect SSH.</b> Nobody is blocked for guessing passwords.</div><form method="post" action="/firewall"><button class="btn primary" name="action" value="start">Protect SSH</button></form></div>{{end}}
 {{if .State.Jails}}
 {{range .State.Jails}}
 <div class="card">

@@ -99,6 +99,15 @@ const rhelLogCap = `# hostQ managed: used every hour, and only for logs above 10
 }
 `
 
+// logCapState is where logrotate notes what it did. SELinux on Rocky lets it write only
+// in its own folder.
+func (a *App) logCapState() string {
+	if distro.Here.UsesDNF() {
+		return "/var/lib/logrotate/hostq.state"
+	}
+	return filepath.Join(a.cfg.DataDir, "logrotate.state")
+}
+
 func (a *App) capLogs() {
 	large, rules := false, debianLogCap
 	patterns := []string{"/var/log/nginx/*.log", "/var/log/apache2/*.log", "/var/log/php*-fpm.log"}
@@ -120,7 +129,7 @@ func (a *App) capLogs() {
 	err := system.WriteFileAtomic(conf, []byte(rules), 0600)
 	if err == nil {
 		var out []byte
-		if out, err = exec.Command("logrotate", "-s", filepath.Join(a.cfg.DataDir, "logrotate.state"), conf).CombinedOutput(); err != nil {
+		if out, err = exec.Command("logrotate", "-s", a.logCapState(), conf).CombinedOutput(); err != nil {
 			err = system.CommandError(out, err)
 		}
 	}

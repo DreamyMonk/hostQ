@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"time"
 )
 
 type Config struct {
@@ -129,7 +130,10 @@ type BackupInfo struct {
 	Domain  string
 	Path    string
 	Size    string
-	Created string
+	Created string // when it was made, for people
+	Taken   time.Time
+	Changed time.Time // when the file came here
+	Bytes   int64
 }
 
 type BackupPolicy struct {
@@ -137,14 +141,19 @@ type BackupPolicy struct {
 	Frequency string `json:"frequency"`
 	Keep      int    `json:"keep"`
 	Hour      int    `json:"hour"`
-	MaxLoad   string `json:"maxLoad"`
+	MaxLoad   string `json:"maxLoad"` // "" is automatic, see loadLimit
 	LastRun   string `json:"lastRun"`
 	LastErr   string `json:"lastErr,omitempty"` // why the last one failed
+	NoSpace   string `json:"noSpace,omitempty"` // when the disk was too full for it
+	Since     string `json:"since,omitempty"`   // when hostQ first missed a backup
 	// Off-site copy (offsite.go). Destination is a BackupDest ID; empty = local only.
 	Destination   string `json:"destination,omitempty"`
 	RemoteKeep    int    `json:"remoteKeep,omitempty"`
 	LastUpload    string `json:"lastUpload,omitempty"`
 	LastUploadErr string `json:"lastUploadErr,omitempty"`
+	Upload        string `json:"upload,omitempty"` // the backup that still has to be copied
+	UploadTries   int    `json:"uploadTries,omitempty"`
+	FetchErr      string `json:"fetchErr,omitempty"` // why the last download failed
 }
 
 type CronJob struct {

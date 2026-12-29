@@ -219,11 +219,14 @@ func (a *App) customerScan(site Site, action, rel string) (string, error) {
 				return "", errors.New("the last scan was less than a minute ago")
 			}
 		}
-		now := a.runSiteScan(site)
-		if n := len(now.Findings); n > 0 {
-			return "Scan finished: " + itoa(n) + " files to look at.", nil
+		now, err := a.runSiteScan(site)
+		if err == errScanBusy {
+			return "", err
 		}
-		return "Scan finished: nothing suspicious in " + itoa(now.Scanned) + " files.", nil
+		if err != nil || now.Failed != "" {
+			return "", errors.New("the files of the website could not be read. Ask your hosting provider")
+		}
+		return now.words(), nil
 	}
 	abs := ""
 	if report != nil {

@@ -1,10 +1,14 @@
 package panel
 
 import (
+	"errors"
 	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
 
@@ -19,6 +23,16 @@ type Fail2banJail struct {
 	Total     int
 	BannedIPs []string
 	Error     string
+}
+
+// NoSSH: it runs, and still nobody is stopped from guessing passwords.
+func (s Fail2banState) NoSSH() bool {
+	for _, j := range s.Jails {
+		if j.Name == "sshd" {
+			return false
+		}
+	}
+	return s.Running
 }
 
 // Fail2banState is the top-level page model.
@@ -142,6 +156,81 @@ func (a *App) firewall(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var installPackages = aptInstall // replaced by tests
+
+const sshJailFile = "/etc/fail2ban/jail.d/hostq.local"
+
+// sshJail protects SSH where the system's own settings do not: Rocky and AlmaLinux turn
+// nothing on, and Debian 12 looks for a log file that it no longer writes. Blocking with
+// nftables works next to firewalld and ufw, and without them.
+func sshJail(ports []int, nft bool) string {
+	list := []string{}
+	for _, p := range ports {
+		list = append(list, strconv.Itoa(p))
+	}
+	text := "# hostQ managed: protects SSH. Put your own settings into another file.\n[sshd]\nenabled = true\nbackend = systemd\nport = " + strings.Join(list, ",") + "\n"
+	if nft {
+		text += "banaction = nftables[type=multiport]\nbanaction_allports = nftables[type=allports]\n"
+	}
+	return text
+}
+
+// protectsSSH waits until fail2ban answers, and tells whether it watches SSH.
+func protectsSSH() bool {
+	for i := 0; i < 20; i++ {
+		if out, err := tuneRun("fail2ban-client", "ping"); err == nil && strings.Contains(string(out), "pong") {
+			for try := 0; try < 3; try++ { // it answers before the jails are ready
+				if _, err := tuneRun("fail2ban-client", "status", "sshd"); err == nil {
+					return true
+				}
+				time.Sleep(tuneWait)
+			}
+			return false
+		}
+		if out, _ := tuneRun("systemctl", "is-active", "fail2ban"); strings.TrimSpace(string(out)) == "failed" {
+			return false
+		}
+		time.Sleep(tuneWait)
+	}
+	return false
+}
+
+// protectSSH starts fail2ban. It adds settings only when SSH is not protected without them.
+func protectSSH() error {
+	out, err := tuneRun("systemctl", "enable", "--now", "fail2ban")
+	if err == nil && protectsSSH() {
+		return nil
+	}
+	if !distro.Here.UsesDNF() {
+		// Without it, fail2ban cannot read the journal. The package only recommends it.
+		if out, err := installPackages("python3-systemd"); err != nil {
+			return system.CommandError(out, err)
+		}
+	}
+	ports, _ := sshPorts()
+	_, nft := exec.LookPath("nft")
+	if err := system.WriteFileAtomic(onServer(sshJailFile), []byte(sshJail(ports, nft == nil)), 0644); err != nil {
+		return err
+	}
+	if out, err = tuneRun("systemctl", "restart", "fail2ban"); err != nil {
+		return system.CommandError([]byte(out), err)
+	}
+	if !protectsSSH() {
+		out, _ := tuneRun("journalctl", "-u", "fail2ban", "-n", "5", "--no-pager", "-o", "cat")
+		return errors.New("it runs, but does not watch SSH. " + system.Tail(string(out), 300))
+	}
+	return nil
+}
+
+func (a *App) startFail2ban(action string) string {
+	if err := protectSSH(); err != nil {
+		a.audit("firewall."+action, "failure", err.Error())
+		return "Failed: fail2ban does not protect SSH: " + err.Error()
+	}
+	a.audit("firewall."+action, "success", "")
+	return "Fail2ban runs and protects SSH."
+}
+
 func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.FormValue("action"), "ufw-") {
 		http.Redirect(w, r, "/firewall?output="+queryEscape(a.ufwAction(r)), http.StatusSeeOther)
@@ -155,18 +244,10 @@ func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
 			output = "Install failed: " + system.Tail(string(out), 240)
 			a.audit("firewall.install", "failure", "")
 		} else {
-			_ = exec.Command("systemctl", "enable", "--now", "fail2ban").Run()
-			output = "fail2ban installed and started."
-			a.audit("firewall.install", "success", "")
+			output = a.startFail2ban("install")
 		}
 	case "start":
-		if err := exec.Command("systemctl", "enable", "--now", "fail2ban").Run(); err != nil {
-			output = "Start failed: " + err.Error()
-			a.audit("firewall.start", "failure", "")
-		} else {
-			output = "fail2ban started."
-			a.audit("firewall.start", "success", "")
-		}
+		output = a.startFail2ban("start")
 	case "stop":
 		if err := exec.Command("systemctl", "stop", "fail2ban").Run(); err != nil {
 			output = "Stop failed: " + err.Error()

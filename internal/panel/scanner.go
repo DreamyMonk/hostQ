@@ -3,6 +3,7 @@ package panel
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -42,7 +43,17 @@ type ScanReport struct {
 	High     int           `json:"high"`
 	Medium   int           `json:"medium"`
 	Low      int           `json:"low"`
+	More     int           `json:"more,omitempty"`   // findings that are only counted
+	Cut      bool          `json:"cut,omitempty"`    // the time was up before the end
+	Failed   string        `json:"failed,omitempty"` // nothing could be read
 }
+
+// One website must not fill the memory of the panel, nor keep the others waiting.
+const scanKeep = 500
+
+var scanTime = 5 * time.Minute
+
+var errScanBusy = errors.New("another website is being scanned now. Try again in a few minutes")
 
 type scanRule struct {
 	name     string
@@ -109,8 +120,10 @@ var scanMu sync.Mutex
 
 // runSiteScan checks the files of a website. One scan at a time, and visitors
 // go first.
-func (a *App) runSiteScan(site Site) (report ScanReport) {
-	scanMu.Lock()
+func (a *App) runSiteScan(site Site) (report ScanReport, err error) {
+	if !scanMu.TryLock() {
+		return report, errScanBusy
+	}
 	defer scanMu.Unlock()
 	if a.ownUser(site.Domain) {
 		siteuser.Relock(site.Root) // or folders that somebody hid in the uploads stay closed
@@ -121,12 +134,15 @@ func (a *App) runSiteScan(site Site) (report ScanReport) {
 			report = a.scanSite(site)
 		}); err != nil {
 			log.Printf("scan of %s: %v", site.Domain, err)
+			report = ScanReport{Domain: site.Domain, Root: site.Root, When: time.Now().Format(time.RFC3339)}
 		}
 	} else {
 		gently(func() { report = a.scanSite(site) })
 	}
-	_ = a.saveScanReport(report)
-	return report
+	if report.Scanned == 0 && !report.Cut {
+		report.Failed = "No page or script could be read in " + site.Root + "."
+	}
+	return report, a.saveScanReport(report)
 }
 
 func (a *App) scanSite(site Site) ScanReport {
@@ -143,7 +159,18 @@ func (a *App) scanSite(site Site) ScanReport {
 	if real, err := a.realPath(root); err == nil {
 		root = real // Walk does not follow a link, not even the first one
 	}
+	add := func(f ScanFinding) {
+		report.count(f.Severity, 1)
+		report.Findings = append(report.Findings, f)
+		if len(report.Findings) >= 2*scanKeep {
+			report.shorten()
+		}
+	}
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if time.Since(start) > scanTime {
+			report.Cut = true
+			return errScanTime
+		}
 		if err != nil || info == nil {
 			return nil
 		}
@@ -169,7 +196,7 @@ func (a *App) scanSite(site Site) ScanReport {
 		if ext == ".php" || ext == ".phtml" || ext == ".phar" {
 			for _, marker := range []string{"/uploads/", "/cache/", "/tmp/", "/runtime/"} {
 				if strings.Contains(lowerRel, marker) {
-					report.Findings = append(report.Findings, ScanFinding{
+					add(ScanFinding{
 						Path: rel, AbsPath: path, Rule: "php.in.uploads", Severity: "high",
 						Detail: "PHP file located under " + strings.Trim(marker, "/") + " — usually a dropper",
 						Size:   info.Size(), Modified: info.ModTime().Format("2006-01-02 15:04"),
@@ -185,24 +212,24 @@ func (a *App) scanSite(site Site) ScanReport {
 		if scanCodeExts[ext] {
 			limit = scanMaxBytes
 			if info.Size() > limit {
-				report.Findings = append(report.Findings, ScanFinding{
+				add(ScanFinding{
 					Path: rel, AbsPath: path, Rule: "too.large", Severity: "medium",
 					Detail: "Only the first 5 MB of this file were checked. Code files are rarely this large.",
 					Size:   info.Size(), Modified: info.ModTime().Format("2006-01-02 15:04"),
 				})
 			}
 		}
-		report.Scanned++
 		data, err := readFirstBytes(path, info, limit)
-		if err != nil || len(data) == 0 {
+		if err != nil {
 			return nil
 		}
+		report.Scanned++
 		for _, rule := range scanRules {
 			if rule.re == nil {
 				continue
 			}
 			if loc := rule.re.FindIndex(data); loc != nil {
-				report.Findings = append(report.Findings, ScanFinding{
+				add(ScanFinding{
 					Path: rel, AbsPath: path, Rule: rule.name, Severity: rule.severity,
 					Detail: rule.detail, Size: info.Size(),
 					Modified: info.ModTime().Format("2006-01-02 15:04"),
@@ -212,28 +239,52 @@ func (a *App) scanSite(site Site) ScanReport {
 		}
 		return nil
 	})
-	for _, f := range report.Findings {
-		switch f.Severity {
-		case "critical":
-			report.Critical++
-		case "high":
-			report.High++
-		case "medium":
-			report.Medium++
-		default:
-			report.Low++
-		}
-	}
-	// Sort: critical first, then path
-	sevOrder := map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3}
-	sort.Slice(report.Findings, func(i, j int) bool {
-		if sevOrder[report.Findings[i].Severity] != sevOrder[report.Findings[j].Severity] {
-			return sevOrder[report.Findings[i].Severity] < sevOrder[report.Findings[j].Severity]
-		}
-		return report.Findings[i].Path < report.Findings[j].Path
-	})
+	report.shorten()
 	report.Took = time.Since(start).Round(time.Millisecond).String()
 	return report
+}
+
+var errScanTime = errors.New("the time for this scan is up")
+
+func (r *ScanReport) count(severity string, by int) {
+	switch severity {
+	case "critical":
+		r.Critical += by
+	case "high":
+		r.High += by
+	case "medium":
+		r.Medium += by
+	default:
+		r.Low += by
+	}
+}
+
+// shorten keeps the worst findings, critical ones first, and counts the others.
+func (r *ScanReport) shorten() {
+	order := map[string]int{"critical": 0, "high": 1, "medium": 2, "low": 3}
+	sort.SliceStable(r.Findings, func(i, j int) bool {
+		x, y := r.Findings[i], r.Findings[j]
+		if order[x.Severity] != order[y.Severity] {
+			return order[x.Severity] < order[y.Severity]
+		}
+		return x.Path < y.Path
+	})
+	if n := len(r.Findings) - scanKeep; n > 0 {
+		r.More += n
+		r.Findings = append([]ScanFinding{}, r.Findings[:scanKeep]...)
+	}
+}
+
+// words is the result in one line.
+func (r ScanReport) words() string {
+	said := "nothing suspicious in " + itoa(r.Scanned) + " files."
+	if n := len(r.Findings) + r.More; n > 0 {
+		said = itoa(n) + " findings in " + itoa(r.Scanned) + " files."
+	}
+	if r.Cut {
+		return "Scan stopped after " + scanTime.String() + ", before the end. Until then: " + said
+	}
+	return "Scan finished: " + said
 }
 
 func readFirstBytes(path string, info os.FileInfo, n int64) ([]byte, error) {
@@ -298,8 +349,10 @@ func (a *App) loadScanReport(domain string) (*ScanReport, error) {
 	return &r, nil
 }
 
+var quarantineDir = "/var/backups/hostq/quarantine"
+
 func (a *App) quarantinePath(domain string) string {
-	return filepath.Join("/var/backups/hostq/quarantine", domain)
+	return filepath.Join(quarantineDir, domain)
 }
 
 // quarantineFile moves a file into a per-domain quarantine directory, preserving
