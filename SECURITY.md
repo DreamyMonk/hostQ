@@ -82,7 +82,7 @@ It contacts other servers only for something you asked for:
 | When | Whom |
 |---|---|
 | You check for updates, or turned on "Tell me about new versions" | GitHub, for the list of releases |
-| You install or update software | The servers of Ubuntu or Debian, PHP, MariaDB, WordPress and Composer, and for hostQ itself GitHub and Google, who make Go |
+| You install or update software | The servers of your system (Ubuntu, Debian, Rocky Linux or AlmaLinux), PHP, MariaDB, WordPress and Composer, and for hostQ itself GitHub and Google, who make Go |
 | You request a certificate, and when it renews | Let's Encrypt |
 | You set up a backup destination | That storage service |
 | You connect a website to Cloudflare | Cloudflare, for that website |
@@ -106,7 +106,7 @@ and may contact their makers themselves.
 - Releases are signed with a key that is not on GitHub, and the updater refuses what
   that key did not sign. The finished programs are part of this: anybody can build the
   same files from the source with `scripts/build-release.sh` and compare them.
-- hostQ installs nothing on its own. Ubuntu and Debian may install their own
+- hostQ installs nothing on its own. Your system may install its own
   security patches. The **Updates** page shows whether yours does.
 
 ## Known limits

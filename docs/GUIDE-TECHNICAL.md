@@ -27,7 +27,7 @@ bash hostq-install.sh
 Or build hostQ on the server, from source that you can read and change:
 
 ```bash
-apt-get update && apt-get install -y git
+apt-get update && apt-get install -y git    # Rocky Linux and AlmaLinux: dnf install -y git
 git clone --depth 1 https://github.com/DreamyMonk/hostQ.git /opt/hostq
 cd /opt/hostq && bash install.sh
 ```
@@ -40,7 +40,7 @@ Put these in front of the last `bash` to change what it does, for example
 | `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx, for `.htaccess` |
 | `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
 | `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
-| `HOSTQ_VERSION` | latest | Install this release, such as `v0.26.0` (not with `install.sh` itself) |
+| `HOSTQ_VERSION` | latest | Install this release, such as `v0.27.0` (not with `install.sh` itself) |
 | `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
 
 What it installs:
@@ -53,8 +53,9 @@ What it installs:
 | Tools | Certbot, phpMyAdmin, WP-CLI, rclone, and Pure-FTPd (installed but turned off). SFTP logins use OpenSSH |
 | Swap | 2 GB in `/hostq.swap`, unless the server already has swap |
 
-It turns on UFW and opens 80, 443, 8090 and the ports SSH listens on. Check with
-`sudo ufw status` before you close your session.
+It turns on the firewall and opens 80, 443, 8090 and the ports SSH listens on. Before you
+close your session, check with `sudo ufw status`, or on Rocky Linux and AlmaLinux with
+`sudo firewall-cmd --list-all`.
 
 The admin login is printed once, at the end. Open `https://your-server-ip:8090`
 and compare the certificate's SHA-256 fingerprint with the one that this prints:

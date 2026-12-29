@@ -28,11 +28,11 @@ anybody, and does not look for updates unless you ask it to. The details are in
 **[Look around in the demo](https://dreamymonk.github.io/hostQ/)**: recorded pages of the real panel, as
 administrator and as customer. Nothing to install, and nothing you press changes anything.
 
-It does not do email hosting, billing, Docker, Node.js apps or several servers. Email is left
+It does not do email hosting, billing, Docker or several servers. Email is left
 out on purpose: a mail server needs more memory than a 1 GB server can spare, and daily care
 so that other providers accept its messages. A mail service does that better.
 
-**Current release:** `v0.26.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.27.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -68,7 +68,8 @@ so that other providers accept its messages. A mail service does that better.
 |---|---|
 | Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
-| Apache | Optional, behind Nginx, for websites that need `.htaccess` |
+| Apache | Optional, behind Nginx, for websites that need `.htaccess`. Each of them has its own |
+| Moving | Fetches websites from another server with hostQ, CloudPanel or ISPConfig. The old server is only read |
 | Node.js and Python | Optional, for websites that are an app |
 | ModSecurity | Optional, on Debian and Ubuntu, with a list of what it found and a button to allow it |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
@@ -106,8 +107,8 @@ A **fresh** VPS with root access, 1 vCPU, 1 GB RAM and 10 GB disk or more.
 | **Ubuntu 22.04 LTS** | Supported | 8.2, 8.3, 8.4, 8.5 |
 | **Debian 13** | Supported, new in v0.24.0 | 8.2, 8.3, 8.4, 8.5 |
 | **Debian 12** | Supported | 8.2, 8.3, 8.4, 8.5 |
-| **Rocky Linux 10** | New in the next version, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
-| **AlmaLinux 10** | New in the next version, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
+| **Rocky Linux 10** | Supported, new in v0.27.0, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
+| **AlmaLinux 10** | Supported, new in v0.27.0, SELinux stays on | 8.2, 8.3, 8.4, 8.5 |
 
 Other releases have not been tested.
 
@@ -349,10 +350,11 @@ to do one, or find a problem, please [report it privately](SECURITY.md#report-a-
 | Access tokens | hostQ has no public API and gives out no access tokens. Customers sign in, and see only their own websites |
 | Releases | Signed with a key that is not on GitHub. Install and update stop when a file was changed |
 
-Last checked on 27 December 2026, for v0.26.0.
+Last checked on 27 December 2026, for v0.26.0. What is new in v0.27.0 was reviewed and
+tested while it was built, on 28 and 29 December.
 
 **For every change**, GitHub runs all tests, looks for known holes in the Go packages with
-`govulncheck`, and installs hostQ on five fresh systems.
+`govulncheck`, and installs hostQ on seven fresh systems.
 
 [SECURITY.md](SECURITY.md) has the details and the known limits.
 
@@ -366,7 +368,7 @@ done, and links to the right page or website. It changes nothing by itself.
 |---|---|
 | Two-step login | It is on for the administrator |
 | Your own panel address | The panel has a hostname with a certificate |
-| Firewall | UFW is on |
+| Firewall | It is on: UFW, or firewalld on Rocky Linux and AlmaLinux |
 | Security fixes | No important fix for Nginx, PHP or OpenSSL is missing |
 | Newest protection | Every website uses the settings of this hostQ |
 | Separate websites | Every website has its own Linux user |
@@ -393,7 +395,7 @@ See [SECURITY_PRODUCTION.md](SECURITY_PRODUCTION.md) for the production checklis
 
 ## Firewall
 
-Open **Firewall** in the panel to turn the UFW firewall on or off, open a port
+Open **Firewall** in the panel to turn the firewall (UFW, or firewalld on Rocky Linux and AlmaLinux) on or off, open a port
 (for everyone or one IP address), block an IP address, or remove a rule. hostQ
 refuses to remove the last rule for SSH, ports 80 and 443, or the panel port you
 are using. The same page lists and unbans addresses blocked by Fail2ban.
@@ -673,7 +675,7 @@ token it prints into hostQ.
 ## Moving websites to a new server
 
 Install hostQ on the new server, open **Websites → Move websites here** and type the
-address of the old one. This is new in the next version. The old server can stay
+address of the old one. This is new in v0.27.0. The old server can stay
 on hostQ v0.26, or have CloudPanel 2 or ISPConfig 3.2 or newer.
 
 1. Run the line that the page shows on the old server, as root. It lets the new server

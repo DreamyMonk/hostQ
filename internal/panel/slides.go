@@ -4,6 +4,18 @@ import "github.com/DreamyMonk/hostQ/internal/distro"
 
 // newsSlides are the slides of What's new, see welcome.go.
 var newsSlides = []NewsSlide{
+	{Icon: "usage", Title: "A new look", Text: "hostQ is calmer now: fewer boxes, a short menu, larger text, and each website with a picture of its front page.",
+		Points: []string{"Home starts with your websites", "Each website has one health list, with the button that solves a problem", "The menu of a website shows only what fits it", "Pages open at once"},
+		Href:   "/", Button: "Look at Home"},
+	{Icon: "domains", Title: "Move websites here", Text: "This server can fetch websites from an old one that has hostQ, CloudPanel or ISPConfig.",
+		Points: []string{"Files, databases, certificates and scheduled tasks come along", "You run one line on the old server, which is only read", "Look at the copy first, and change the DNS when it is right", "New servers can also have Rocky Linux 10 or AlmaLinux 10"},
+		Href:   "/move", Button: "Open Move websites here"},
+	{Icon: "nodejs", Title: "Apps with Node.js and Python", Text: "A website can be an app, static files, WordPress, Laravel or PHP. Add website asks which one you want.",
+		Points: []string{"Nothing is installed until you turn it on, on the page Services", "Each app runs as the user of its website, with a limit for its memory", "ModSecurity is there too, as an optional extra on Debian and Ubuntu", "A server can do without PHP"},
+		Href:   "/services", Button: "Open Services"},
+	{Icon: "apache", Title: "Websites are kept further apart", Text: "Each website on Apache now has an Apache of its own, and every website its own page cache and temporary folder.",
+		Points: []string{"Press Refresh all websites, so that yours get this too", "One website cannot take every database connection", "Backups leave room for the websites", "Visitors of a suspended website get a clear page"},
+		Href:   "/sites", Button: "Open your websites"},
 	{Icon: "cache", Title: "Updates in seconds", Text: "From the next update on, your server gets a finished program and no longer builds it.",
 		Points: []string{"hostQ checks that it is the signed one, and stops if it is not", "Your websites do not have to share the processor with a build", "New servers install with one line", distro.AsRoot("hostq uninstall") + " removes the panel and keeps your websites online"},
 		Href:   "/updates", Button: "Open Updates"},

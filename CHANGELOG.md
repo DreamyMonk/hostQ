@@ -3,7 +3,7 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
-## Next version
+## v0.27.0
 
 ### Added
 
@@ -131,6 +131,30 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - Rocky and Alma: Server Doctor can turn on the renewal of certificates again, a PHP
   version works after it was removed and installed again, and an extension that needs
   another one is no longer refused.
+
+### Security
+
+These close weaknesses between websites on the same server. We know of nobody who used them.
+
+- Websites on Apache shared one Apache, and a `.htaccess` file could reach the PHP of other
+  websites. Each has its own now, after **Refresh all websites**.
+- Visitors of a suspended website, or of an address without a website, could get another
+  website of the server over HTTPS.
+- Every user of the server could read the log of the backup run, and for some time the Nginx
+  settings after **Refresh all websites**.
+- Pure-FTPd ran after its installation, before anybody turned on FTP, and accepted passwords
+  without encryption.
+
+### Upgrade notes
+
+- Take a snapshot or backup first. hostQ never updates itself.
+- Press **Update** as always. It takes seconds, because the program comes finished.
+- Then press **Refresh all websites** on the page Websites. It gives the websites that you
+  have their own Apache, page cache and temporary folder.
+- Nothing optional is turned on: Node.js, Python and ModSecurity wait until you install them.
+- Redis stays Redis on the servers that have it.
+- Rocky Linux and AlmaLinux are for new servers. To change to them, install hostQ on a new
+  server and use **Move websites here**.
 
 ## v0.26.0
 
