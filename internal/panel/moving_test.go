@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/oldserver"
 )
 
@@ -116,5 +117,21 @@ func TestACopyWaitsUntilItIsLive(t *testing.T) {
 	w = httptest.NewRecorder()
 	if a.moving(w, r); w.Header().Get(resultHeader) != "failed" {
 		t.Error("a website that is not here cannot go live")
+	}
+}
+
+func TestTasksUseThePHPOfHere(t *testing.T) {
+	system := distro.Here
+	t.Cleanup(func() { distro.Here = system })
+	distro.Here = distro.RHEL
+	for old, want := range map[string]string{
+		"/usr/bin/php8.4 /a/php8.3.txt": "php84 /a/php8.3.txt", "cd /x && php7.4 a.php": "cd /x && php84 a.php", "php a.php": "php a.php", "php84": "php84",
+	} {
+		if got := phpOfHere(old, "8.4"); got != want {
+			t.Errorf("%q became %q, not %q", old, got, want)
+		}
+	}
+	if got := phpOfHere("php7.4 a", ""); got != "php7.4 a" {
+		t.Error(got)
 	}
 }

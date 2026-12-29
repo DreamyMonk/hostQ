@@ -21,6 +21,7 @@ type Found struct {
 // Site is a website of the old server.
 type Site struct {
 	Domain  string
+	Host    string // its name on the old server, when that is another one
 	Aliases []string
 	// Folder is copied to Into, a folder below the one of the website here. Docroot
 	// is what the web server shows, also below the folder of the website.
@@ -30,6 +31,9 @@ type Site struct {
 	Databases             []Database
 	Jobs                  []Job
 	Cert, Key             string // files of its certificate
+	Renews                bool   // that one is from Let's Encrypt
+	HTTPS                 bool   // it answers there, with or without a real certificate
+	Not                   string // why it cannot be copied
 	Suspended             bool
 	Settings              Settings
 	Notes                 []string // what cannot come along
@@ -47,9 +51,10 @@ type Settings struct {
 
 // App says how a website runs that is a program in Node.js or Python.
 type App struct {
-	Kind, Version, Start string
+	Kind, Version, Start string   // Start is empty when the old panel does not know it
 	Env                  []string `json:"env"`
 	MemMB                int
+	OldPort              int
 }
 
 type Database struct {
@@ -71,13 +76,23 @@ type Job struct{ Name, Schedule, Command string }
 
 // helpers are functions for the scripts below. Every line that they print starts
 // with what it is about.
-const helpers = `file() { [ -f "$1" ] && [ "$(stat -c %s -- "$1")" -le 300000 ] && printf 'file\t%s\t%s\n' "$(printf %s "$1" | base64 -w0)" "$(base64 -w0 < "$1")"; return 0; }
-sql() { local c; c=$(command -v mariadb || command -v mysql) || return 0; "$c" -N -B -e "$2" 2>/dev/null | sed "s/^/$1\t/"; return 0; }
+const helpers = dbLogin + `file() { [ -f "$1" ] && [ "$(stat -c %s -- "$1")" -le 300000 ] && printf 'file\t%s\t%s\n' "$(printf %s "$1" | base64 -w0)" "$(base64 -w0 < "$1")"; return 0; }
+sql() { local c; c=$(command -v mariadb || command -v mysql) || return 0; "$c" "${login[@]}" -N -B -e "$2" 2>/dev/null | sed "s/^/$1\t/"; return 0; }
 databases() {
   sql db "SELECT s.schema_name, COALESCE(SUM(t.data_length+t.index_length),0) FROM information_schema.schemata s LEFT JOIN information_schema.tables t ON t.table_schema=s.schema_name GROUP BY s.schema_name"
   sql grant "SELECT Db, User FROM mysql.db WHERE User<>''"
   sql user "SELECT User, plugin, authentication_string FROM mysql.user WHERE User<>''"
 }
+`
+
+// dbLogin is for a panel where root needs a password to open the databases. It gets
+// into the environment, where other users cannot see it.
+const dbLogin = `login=()
+if [ -d /home/clp ] && command -v clpctl >/dev/null; then
+  m=$(clpctl db:show:master-credentials 2>/dev/null)
+  v() { sed -n "s/^| $1 *| \(.*[^ ]\) *|\$/\1/p" <<<"$m" | head -n1; }
+  MYSQL_PWD=$(v Password); [ -n "$MYSQL_PWD" ] && export MYSQL_PWD && login=("-h$(v Host)" "-P$(v Port)" "-u$(v 'User Name')")
+fi
 `
 
 // facts is what a script told.
@@ -188,6 +203,9 @@ func (s Server) Look(ctx context.Context) (Found, error) {
 	case "hostq":
 		sites, err := s.lookHostQ(ctx)
 		return Found{Panel: "hostQ", Sites: sites}, err
+	case "cloudpanel":
+		sites, err := s.lookCloudPanel(ctx)
+		return Found{Panel: "CloudPanel", Sites: sites}, err
 	}
-	return Found{}, errors.New("hostQ was not found on the old server. Websites of other panels cannot be moved yet")
+	return Found{}, errors.New("neither hostQ nor CloudPanel was found on the old server. Websites of other panels cannot be moved yet")
 }

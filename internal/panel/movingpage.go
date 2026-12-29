@@ -16,6 +16,7 @@ type MoveRow struct {
 	MoveSite
 	Blocked string // why it cannot be copied
 	PHPHere bool
+	OldPHP  bool // hostQ does not have that version at all
 }
 
 // moving is the page Move websites here.
@@ -35,7 +36,7 @@ func (a *App) moving(w http.ResponseWriter, r *http.Request) {
 		if m.Closed && !s.Ours { // of a move that has ended
 			continue
 		}
-		row := MoveRow{MoveSite: s, PHPHere: phpInstalled(s.PHP)}
+		row := MoveRow{MoveSite: s, PHPHere: phpInstalled(s.PHP), OldPHP: oldPHPRe.MatchString(s.PHP)}
 		if !s.Ours && !m.Closed {
 			row.Blocked = a.copyBlocked(s)
 		}

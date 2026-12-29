@@ -1,7 +1,7 @@
 {{/* Websites from another server. */}}
 {{define "moving"}}
 <div class="page-head">
-  <div><h1>Move websites here</h1><p>This server fetches the websites from another hostQ server. The old server is only read, and its websites stay online.</p></div>
+  <div><h1>Move websites here</h1><p>This server fetches the websites from another server with hostQ or CloudPanel. The old server is only read, and its websites stay online.</p></div>
   {{if .Open}}<div class="actions"><form method="post" action="/move" data-busy="Ending…" data-confirm="End the move? This server then can no longer sign in to the old one. The copies here stay."><button class="btn" name="action" value="end" {{if .Running}}disabled{{end}}>End the move</button></form></div>{{end}}
 </div>
 
@@ -35,11 +35,12 @@
     <div class="mv-row">
       {{if and $open (not .Blocked) (ne .State "live")}}<input type="checkbox" form="mv-copy" name="domains" value="{{.Domain}}" id="mv-{{.Domain}}" aria-label="Copy {{.Domain}}"{{if and (not .State) (not .Suspended)}} checked{{end}}{{if $running}} disabled{{end}}>{{else}}<span></span>{{end}}
       <div class="mv-name"><label for="mv-{{.Domain}}"><b>{{.Domain}}</b></label>
-        <span class="muted">{{.SizeHuman}}, PHP {{.PHP}}{{with len .Databases}}, {{.}} database{{if gt . 1}}s{{end}}{{end}}{{if .Settings.Apache}}, Apache{{end}}</span></div>
+        <span class="muted">{{.SizeHuman}}{{if .PHP}}, PHP {{.PHP}}{{end}}{{with .Settings.App}}, {{if eq .Kind "node"}}Node.js {{.Version}}{{else}}Python{{end}}{{end}}{{with len .Databases}}, {{.}} database{{if gt . 1}}s{{end}}{{end}}{{if .Settings.Apache}}, Apache{{end}}</span></div>
       {{if eq .State "copying"}}<span class="badge info">Copying</span>{{else if eq .State "queued"}}<span class="badge">Waiting its turn</span>{{else if eq .State "failed"}}<span class="badge bad">Not finished</span>{{else if eq .State "copied"}}<span class="badge warn">Copied, not live yet</span>{{else if eq .State "live"}}<span class="badge ok">Live here</span>{{else if .Blocked}}<span class="badge">Not possible</span>{{else if .Suspended}}<span class="badge">Suspended</span>{{end}}
     </div>
     {{if .Blocked}}<p class="muted">{{.Blocked}}</p>
-    {{else if and (not .State) (not .PHPHere)}}<p class="muted">PHP {{.PHP}} is not installed here. <a href="/services">Install it</a> first, or the website runs with another version.</p>{{end}}
+    {{else if and .OldPHP (not .State)}}<p class="muted">PHP {{.PHP}} is too old for hostQ. The website gets the oldest version that is installed here. Test it well before you change its DNS.</p>
+    {{else if and .PHP (not .State) (not .PHPHere)}}<p class="muted">PHP {{.PHP}} is not installed here. <a href="/services">Install it</a> first, or the website runs with another version.</p>{{end}}
     {{if eq .State "copying"}}<p class="muted" role="status">{{.Step}}{{if and .Total (eq .Step "Copying files")}}: {{.Moved}}{{end}}</p>{{if and .Total (eq .Step "Copying files")}}<div class="mv-bar"><i style="width:{{.Percent}}%"></i></div>{{end}}{{end}}
     {{with .Err}}<p class="mv-err">{{.}}</p>{{end}}
     {{if eq .State "copied"}}
@@ -50,7 +51,7 @@
       <ol class="mv-next">
         <li><b>Look at it.</b> Add this line to the hosts file of your computer, open the website, and take the line out again.<div class="mv-line"><code class="mono">{{$here}} {{.Domain}} www.{{.Domain}}</code>{{template "copy" (dict "T" (printf "%s %s www.%s" $here .Domain .Domain) "N" "line")}}</div></li>
         <li><b>Copy it again</b> right before you go on, if there can be new orders or comments. Tick it above and press Copy. Only what changed is fetched.</li>
-        <li><b>Change its DNS</b> to <span class="mono">{{$here}}</span>, then press the button. {{with len .Jobs}}It starts {{if eq . 1}}the scheduled task{{else}}the {{.}} scheduled tasks{{end}} here, which wait{{if eq . 1}}s{{end}} until then. {{end}}{{if .Cert}}hostQ then also takes care of its certificate.{{end}}
+        <li><b>Change its DNS</b> to <span class="mono">{{$here}}</span>, then press the button. {{with len .Jobs}}It starts {{if eq . 1}}the scheduled task{{else}}the {{.}} scheduled tasks{{end}} here, which wait{{if eq . 1}}s{{end}} until then. {{end}}{{if or .Cert .HTTPS}}hostQ then also takes care of its certificate.{{end}}
           {{with .Elsewhere}}<p class="mv-err">{{.}}</p>{{end}}
           <div class="actions"><form method="post" action="/move" data-busy="Checking…"><input type="hidden" name="domain" value="{{.Domain}}"><button class="btn primary" name="action" value="live">DNS is changed</button></form>
           {{if .Elsewhere}}<form method="post" action="/move" data-busy="Starting…" data-confirm="Start the scheduled tasks of {{.Domain}} here although its DNS leads elsewhere? If the old server still runs them, they run twice."><input type="hidden" name="domain" value="{{.Domain}}"><button class="btn" name="action" value="live-anyway">Go live anyway</button></form>{{end}}</div></li>
@@ -64,7 +65,7 @@
   </div><p class="muted" style="margin-bottom:0">Not copied: customers, SFTP and FTP logins, and backups.{{if .Waiting}} Copying a website again overwrites what was changed on its copy here.{{end}}</p></div>{{end}}
 </div>
 </div>
-{{else if .Move.Connected}}<div class="card empty"><h3>No websites found</h3><p>hostQ runs on the old server, but it has no websites.</p></div>{{end}}
+{{else if .Move.Connected}}<div class="card empty"><h3>No websites found</h3><p>{{.Move.Panel}} runs on the old server, but it has no websites.</p></div>{{end}}
 {{if .Running}}<script>
 (function(){
   function again(){

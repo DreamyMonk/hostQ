@@ -114,7 +114,15 @@ func (c *siteCopy) makeSite() (err error) {
 	php := f.PHP
 	if !phpVersionRe.MatchString(php) || !phpInstalled(php) {
 		php = a.newSitePHP()
-		if f.PHP != "" {
+		if oldPHPRe.MatchString(f.PHP) {
+			for _, v := range installedVersions(phpDaemonPath) {
+				if phpInstalled(v) {
+					php = v // the oldest is the closest one
+					break
+				}
+			}
+			c.tell("It had PHP %s, which is too old for hostQ, and runs with PHP %s now. Click through the website: old plugins and programs can fail with it.", f.PHP, php)
+		} else if f.PHP != "" {
 			c.tell("It had PHP %s, which is not installed here, so it runs with PHP %s. You can install PHP %s on the Services page and then choose it for this website.", system.Shorten(f.PHP, 5), php, system.Shorten(f.PHP, 5))
 		}
 	}
@@ -151,6 +159,9 @@ func (c *siteCopy) makeSite() (err error) {
 	})
 	return err
 }
+
+// oldPHPRe are the versions before those that hostQ has.
+var oldPHPRe = regexp.MustCompile(`^([4-7]\.\d|8\.[01])$`)
 
 // redis comes before the files: WordPress would find nothing where they say it is.
 func (c *siteCopy) redis() error {
@@ -720,6 +731,10 @@ func (c *siteCopy) app(site Site, old oldserver.App) error {
 	if m, ok := a.siteMetaOf(site.Domain); ok && m.App != nil {
 		return nil // an earlier round did this
 	}
+	guessed := old.Start == ""
+	if guessed {
+		old.Start = a.appDefaults(site, AppRuntime{Kind: old.Kind, Version: old.Version}).Start
+	}
 	start, err := checkAppStart(old.Start)
 	if err != nil {
 		return err
@@ -744,6 +759,10 @@ func (c *siteCopy) app(site Site, old oldserver.App) error {
 	}
 	if _, ok := a.appRuntime(app.Kind + ":" + app.Version); !ok {
 		c.tell("It is a %s app. Turn on %s on the page Services first.", app.name(), app.name())
+	}
+	if guessed {
+		c.tell("The old server does not say how it starts. hostQ will use \"%s\". Change that on its page App settings if it is wrong.", system.Shorten(start, 100))
+		c.tell("It has to listen on the port that hostQ gives it in PORT. On the old server that was always %d.", old.OldPort)
 	}
 	c.tell("It is an app and does not run yet. On its page App settings, press Install packages, and then Start.")
 	return nil
@@ -872,9 +891,12 @@ func (c *siteCopy) compare() error {
 	if err != nil {
 		return err
 	}
-	oldHTTPS := c.from.Cert != ""
-	oldCode, oldBody := c.server.Page(c.ctx, c.from.Domain, oldHTTPS)
-	newCode, newBody := ownPage(site.Domain, site.SSL)
+	host := c.from.Host
+	if host == "" {
+		host = site.Domain
+	}
+	oldCode, oldBody := c.server.Page(c.ctx, host, c.from.Cert != "" || c.from.HTTPS)
+	newCode, newBody := ownPage(host, site.SSL)
 	old, now := pageSays(oldCode, oldBody), pageSays(newCode, newBody)
 	c.edit(func(s *MoveSite) { s.Old, s.New, s.Same = old, now, oldCode != 0 && old == now })
 	return nil

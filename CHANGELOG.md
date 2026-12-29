@@ -9,9 +9,10 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 - **Rocky Linux 10 and AlmaLinux 10.** SELinux stays on, and hostQ works with
   `firewalld` there.
-- **Move websites here.** A new hostQ server fetches websites from an old one: files,
-  databases, certificates, scheduled tasks and settings. You run one line on the old
-  server, which is only read. Scheduled tasks wait until you say that the DNS is changed.
+- **Move websites here.** A new hostQ server fetches websites from an old one, which has
+  hostQ or **CloudPanel**: files, databases, certificates, scheduled tasks and settings.
+  You run one line on the old server, which is only read. Scheduled tasks wait until you
+  say that the DNS is changed.
 - **Node.js and Python apps.** Optional: nothing is installed until you turn on Node.js
   22, 24 or 26, or Python, on the page Services. A website can then be an app instead of
   PHP. It runs as the website's own user, with a limit for its memory, and starts again

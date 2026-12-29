@@ -673,8 +673,8 @@ token it prints into hostQ.
 ## Moving websites to a new server
 
 Install hostQ on the new server, open **Websites → Move websites here** and type the
-address of the old one. This is new in the next version; the old server can stay
-on hostQ v0.26.
+address of the old one. This is new in the next version. The old server can stay
+on hostQ v0.26, or have CloudPanel 2.
 
 1. Run the line that the page shows on the old server, as root. It lets the new server
    sign in there with a key made for this move, for 7 days or until you end it.
@@ -692,6 +692,17 @@ tasks that run as root. A website whose name is already on the new server is not
 overwritten. If a database name is taken there, the copy gets a new one, and hostQ
 writes it into the settings of WordPress and Laravel. For other apps it tells you what
 to type.
+
+From **CloudPanel** come the websites with PHP, WordPress, static files, Node.js and
+Python. A few things to know:
+
+- hostQ has PHP 8.2 to 8.5. A website with an older one gets the oldest that is installed
+  on the new server, so test it well.
+- CloudPanel does not know how an app starts. hostQ makes a guess, and you check it on the
+  page App settings of the website. The app has to listen on the port in `PORT`.
+- Not copied: reverse proxy websites, rules that you added to a Vhost, a password in front
+  of a website, and the rule for Cloudflare only. hostQ tells you which website had one.
+- `www.shop.com` is called `shop.com` in hostQ, and answers for both names.
 
 ## Benchmarks
 

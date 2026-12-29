@@ -11,8 +11,10 @@ import (
 
 // Dump writes a database to w, as SQL without the name of the database.
 func (s Server) Dump(ctx context.Context, db string, w io.Writer) error {
-	script := `set -o pipefail; d=$(command -v mariadb-dump || command -v mysqldump) || exit 1
-nice "$d" --single-transaction --skip-lock-tables --routines --triggers --no-tablespaces --default-character-set=utf8mb4 -- "$1" | gzip -1`
+	script := dbLogin + `set -o pipefail; d=$(command -v mariadb-dump || command -v mysqldump) || exit 1
+# MySQL would add a line that only an administrator may load.
+gtid=(); "$d" --help 2>/dev/null | grep -q -- --set-gtid-purged && gtid=(--set-gtid-purged=OFF)
+nice "$d" "${login[@]}" "${gtid[@]}" --single-transaction --skip-lock-tables --routines --triggers --no-tablespaces --default-character-set=utf8mb4 -- "$1" | gzip -1`
 	return s.stream(ctx, nil, func(r io.Reader) error { return unpackDump(r, w) }, script, db)
 }
 

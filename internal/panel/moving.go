@@ -10,12 +10,14 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
+	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/oldserver"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -94,7 +96,7 @@ func (m MoveSite) Moved() string { return humanSize(m.Done) + " of " + humanSize
 // OwnCert tells that its certificate is not one of those that hostQ gets by itself,
 // for example a bought one. It stays in use.
 func (m MoveSite) OwnCert() bool {
-	return m.Cert != "" && !strings.HasPrefix(m.Cert, "/etc/letsencrypt/")
+	return m.Cert != "" && !m.Renews && !strings.HasPrefix(m.Cert, "/etc/letsencrypt/")
 }
 
 // moveKeeper has the move in memory. Every change of more than a number is written
@@ -256,6 +258,9 @@ func (a *App) copyBlocked(s MoveSite) string {
 		}
 		return "This server already has a website with this name."
 	}
+	if s.Not != "" {
+		return s.Not
+	}
 	if err := a.checkNewSite(s.Domain); err != nil {
 		return err.Error()
 	}
@@ -412,7 +417,7 @@ func (a *App) goLive(domain string, force bool) (string, error) {
 		if jobErr = a.addMovedJobs(meta, s.Jobs); jobErr != nil {
 			return
 		}
-		wantCert = s.Cert != "" && !s.OwnCert() && !a.certExists(domain)
+		wantCert = (s.Cert != "" || s.HTTPS) && !s.OwnCert() && !a.certExists(domain)
 	})
 	if jobErr != nil {
 		return "", jobErr
@@ -460,7 +465,7 @@ func (a *App) addMovedJobs(m SiteMeta, jobs []oldserver.Job) error {
 	}
 	for i, old := range jobs {
 		f := strings.Fields(old.Schedule)
-		job := CronJob{ID: fmt.Sprintf("%d%d", time.Now().UnixNano(), i), Name: cleanCronName(system.Shorten(old.Name, 60)), Command: cleanCronCommand(old.Command), Source: "managed", User: webUserOf(m)}
+		job := CronJob{ID: fmt.Sprintf("%d%d", time.Now().UnixNano(), i), Name: cleanCronName(system.Shorten(old.Name, 60)), Command: cleanCronCommand(phpOfHere(old.Command, m.PHPVersion)), Source: "managed", User: webUserOf(m)}
 		if len(f) == 5 {
 			job.Schedule = cleanCronSchedule(f[0], f[1], f[2], f[3], f[4])
 		}
@@ -475,6 +480,24 @@ func (a *App) addMovedJobs(m SiteMeta, jobs []oldserver.Job) error {
 		}
 	}
 	return nil
+}
+
+var phpNameRe = regexp.MustCompile(`(^|[\s;&|(])((?:/usr/bin/)?php)(\d)\.?(\d)($|[\s;&|)])`)
+
+// phpOfHere gives a scheduled task the PHP of this server. The program has another name
+// on other systems, and the version may be missing here.
+func phpOfHere(command, version string) string {
+	if !phpVersionRe.MatchString(version) {
+		return command
+	}
+	return phpNameRe.ReplaceAllStringFunc(command, func(s string) string {
+		m := phpNameRe.FindStringSubmatch(s)
+		v := m[3] + "." + m[4]
+		if !phpVersionRe.MatchString(v) || !phpInstalled(v) {
+			v = version
+		}
+		return m[1] + distro.Here.PHPCommand(v) + m[5]
+	})
 }
 
 // forgetMoved is for a website that was deleted here. It can be copied again.

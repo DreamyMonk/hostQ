@@ -37,18 +37,71 @@ func (s Server) lookHostQ(ctx context.Context) ([]Site, error) {
 	}
 	f := readFacts(out)
 	sites := hostQSitesOf(f)
-	args := []string{}
-	for _, site := range sites {
-		args = append(args, site.Domain, site.Folder, path.Join(site.Folder, strings.TrimPrefix(site.Docroot, site.Into)))
+	more, err := s.measure(ctx, sites)
+	if err != nil {
+		return nil, err
 	}
-	if len(args) > 0 {
-		if out, err = s.run(ctx, sizeScript, args...); err != nil {
-			return nil, err
-		}
-	}
-	more := readFacts(out)
 	addDatabases(sites, f, more)
 	return sites, nil
+}
+
+// measure asks how big the websites are, and fetches their settings files.
+func (s Server) measure(ctx context.Context, sites []Site) (facts, error) {
+	args := []string{}
+	for _, site := range sites {
+		args = append(args, site.Domain, site.Folder, site.root())
+	}
+	if len(args) == 0 {
+		return facts{}, nil
+	}
+	out, err := s.run(ctx, sizeScript, args...)
+	return readFacts(out), err
+}
+
+// root is the folder that the old web server shows.
+func (s Site) root() string { return path.Join(s.Folder, strings.TrimPrefix(s.Docroot, s.Into)) }
+
+// here is where the copied folder is on this server.
+func (s Site) here() string { return path.Join("/var/www", s.Domain, s.Into) }
+
+// moved gives a command the new folder.
+func (s Site) moved(command string) string {
+	return regexp.MustCompile(regexp.QuoteMeta(s.Folder)+`($|[/\s"';&|)])`).ReplaceAllStringFunc(command, func(m string) string {
+		return s.here() + strings.TrimPrefix(m, s.Folder)
+	})
+}
+
+// settingsOf goes through the settings files of a website.
+func (s Site) settingsOf(more facts, each func(name, text string)) {
+	root := s.root()
+	for name, text := range more.files {
+		if strings.HasPrefix(name, root+"/") || strings.HasPrefix(name, path.Dir(root)+"/") && strings.HasPrefix(name, s.Folder+"/") {
+			each(name, text)
+		}
+	}
+}
+
+// look takes over the size, and returns the values in the settings files.
+func (s *Site) look(more facts) map[string]bool {
+	for _, l := range more.lines["size"] {
+		if len(l) == 2 && l[0] == s.Domain {
+			kb, _ := strconv.ParseInt(l[1], 10, 64)
+			s.Size = kb << 10
+		}
+	}
+	words := map[string]bool{}
+	s.settingsOf(more, func(_, text string) { wordsIn(text, words) })
+	return words
+}
+
+// named returns the first settings file that has the old folder in it.
+func (s Site) named(more facts) (file string) {
+	s.settingsOf(more, func(name, text string) {
+		if strings.Contains(text, s.Folder) && (file == "" || name < file) {
+			file = name
+		}
+	})
+	return strings.TrimPrefix(file, s.Folder+"/")
 }
 
 // hostQSitesOf reads the websites and their settings.
@@ -168,13 +221,6 @@ func cronLines(text string) (jobs []cronLine) {
 // addDatabases gives every website its databases: those that were linked to it,
 // those with its name, and those that its settings files name.
 func addDatabases(sites []Site, f, more facts) {
-	size := map[string]int64{}
-	for _, l := range more.lines["size"] {
-		if len(l) == 2 {
-			kb, _ := strconv.ParseInt(l[1], 10, 64)
-			size[l[0]] = kb << 10
-		}
-	}
 	linked, owner := map[string]string{}, map[string]string{}
 	for _, site := range sites {
 		var list []string
@@ -197,14 +243,7 @@ func addDatabases(sites []Site, f, more facts) {
 	}
 	for i := range sites {
 		site := &sites[i]
-		site.Size = size[site.Domain]
-		words := map[string]bool{}
-		root := path.Join(site.Folder, strings.TrimPrefix(site.Docroot, site.Into))
-		for name, text := range more.files {
-			if strings.HasPrefix(name, root+"/") || strings.HasPrefix(name, path.Dir(root)+"/") && strings.HasPrefix(name, site.Folder+"/") {
-				wordsIn(text, words)
-			}
-		}
+		words := site.look(more)
 		for _, l := range f.lines["db"] {
 			if o := owner[l[0]]; o == site.Domain || o == "" && words[l[0]] {
 				if db, ok := f.database(l[0], words); ok {
