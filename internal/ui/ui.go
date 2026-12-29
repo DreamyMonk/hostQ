@@ -37,8 +37,7 @@ func newMark() string {
 	return "mark" + hex.EncodeToString(buf)
 }
 
-// data-keep marks a script that only defines functions, see replacePage in jobs.js.
-var scriptTagRe = regexp.MustCompile(`<script( data-keep| src=[^>]*)?>`)
+var scriptTagRe = regexp.MustCompile(`<script( src=[^>]*)?>`)
 
 // eachTemplate goes through the files in a fixed order.
 func eachTemplate(do func(name, text string) error) error {

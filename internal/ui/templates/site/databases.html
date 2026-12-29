@@ -20,4 +20,4 @@
   <form method="post" action="/databases">{{with .Site}}{{if $.Tab}}<input type="hidden" name="site" value="{{$.Site.Domain}}">{{end}}{{end}}<input type="hidden" name="target" id="gr-db">
     <div class="field"><label for="gr-user">Database user</label><select class="input mono" id="gr-user" name="user">{{range .DBLogins}}<option>{{.}}</option>{{end}}</select></div>
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-grant">Cancel</button><button class="btn primary" name="action" value="user-grant">Give access</button></div></form></div></div>
-<script data-keep>function openGrant(db){ document.getElementById('gr-name').textContent=db; document.getElementById('gr-db').value=db; openModal('m-grant'); }</script>{{end}}{{end}}
+<script>function openGrant(db){ document.getElementById('gr-name').textContent=db; document.getElementById('gr-db').value=db; openModal('m-grant'); }</script>{{end}}{{end}}

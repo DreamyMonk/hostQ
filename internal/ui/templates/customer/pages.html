@@ -1,20 +1,24 @@
 {{/* What a customer sees. These pages must not name server paths, other websites or server
 software; the tests check that. */}}
-{{define "sitepulse"}}{{$s := .Site}}{{$h := .Health}}{{$m := .Summary}}{{$u := .Use}}
-<div class="pulse {{$m.Level}}"><span class="pulse-dot" aria-hidden="true"></span><div class="grow"><b>{{$m.Title}}</b>{{range $m.Lines}}<span>{{.}}</span>{{end}}{{if and $m.Trouble (not .Admin) (not .Tools)}}<span>Ask your hosting provider for help.</span>{{end}}</div>
-  {{if .Admin}}{{if not $s.Enabled}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn primary" name="action" value="enable">{{icon "power"}} Activate</button></form>{{end}}{{end}}
-  {{if and $s.Enabled $m.Trouble (or .Admin .Tools)}}<a class="btn primary" href="/site?domain={{$s.Domain}}&tab=doctor">{{icon "doctor"}} Open Site Doctor</a>{{end}}</div>
-<div class="notices">{{range $m.Alerts}}<div class="pk-alert {{.Level}}">{{icon "alert"}}<div class="grow"><b>{{.Title}}</b> {{.Text}}</div><a class="btn" href="/site?domain={{$s.Domain}}&tab={{.Tab}}">{{.Label}}</a></div>{{end}}</div>
+{{define "sitepulse"}}{{$s := .Site}}{{$h := .Health}}{{$m := .Summary}}{{$u := .Use}}{{$may := or .Admin .Tools}}
+<div class="front">
+  {{template "picture" $s}}
+  <section class="health {{$m.Level}}" aria-label="Website health"{{range $m.Rows}}{{if .Wait}} data-wait{{end}}{{end}}>
+    <div class="health-h"><span class="pulse-dot" aria-hidden="true"></span><div class="grow"><b>{{$m.Title}}</b>
+      <span>{{range $m.Lines}}{{.}} {{end}}{{if and $m.Trouble (not $may)}}Ask your hosting provider for help.{{end}}{{if $s.Enabled}}{{$n := $m.Attention}}{{if gt $n 0}}{{$n}} thing{{if ne $n 1}}s need{{else}} needs{{end}} your attention.{{else if not $m.Trouble}}Nothing to do.{{end}}{{end}}</span></div>
+      {{if and .Admin (not $s.Enabled)}}<form method="post" action="/site-action"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn primary" name="action" value="enable">{{icon "power"}} Activate</button></form>{{end}}
+      {{if and $s.Enabled $m.Trouble $may}}<a class="btn primary" href="/site?domain={{$s.Domain}}&tab=doctor">{{icon "doctor"}} Open Site Doctor</a>{{end}}</div>
+    {{range $m.Rows}}<div class="health-row {{.Level}}"><span class="h-ic" aria-hidden="true">{{if eq .Level "ok"}}{{icon "check"}}{{else if eq .Level "info"}}{{icon "clock"}}{{else}}{{icon "alert"}}{{end}}</span><b>{{.Title}}</b><span>{{.Text}}</span>{{if .Label}}<a class="btn mini" href="/site?domain={{$s.Domain}}&tab={{.Tab}}">{{.Label}}</a>{{end}}</div>{{end}}
+  </section>
+</div>
 {{if $s.Enabled}}<div class="quick">
-  {{if .WP}}<form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="wp-login">{{icon "wordpress"}}<b>Sign in to WordPress</b><small>Opens the admin area, no password</small></button></form>{{end}}
-  {{if $s.UsesPHP}}<form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="purge-cache">{{icon "refresh"}}<b>Clear cache</b><small>Show visitors the latest version</small></button></form>
-  {{else if and $s.App (or .Admin .Tools)}}<form method="post" action="/site-tool" data-busy="Restarting…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="run-restart">{{icon "refresh"}}<b>Restart the app</b><small>After you changed its files</small></button></form>{{end}}
-  <form method="post" action="/backups" data-busy="Backing up…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button name="action" value="create">{{icon "archive"}}<b>Back up now</b><small>{{if $h.LastBackup}}Last: {{$h.LastBackup}}{{else}}Files and database{{end}}</small></button></form>
-  {{if .Admin}}<a href="/backups?site={{$s.Domain}}#list">{{icon "clock"}}<b>Restore</b><small>Go back to an earlier copy</small></a>{{end}}
+  {{if .WP}}<form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn" name="action" value="wp-login" title="Opens the admin area, no password">{{icon "wordpress"}} Sign in to WordPress</button></form>{{end}}
+  {{if $s.UsesPHP}}<form method="post" action="/site-action" data-busy="Clearing…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn" name="action" value="purge-cache" title="Show visitors the latest version">{{icon "refresh"}} Clear cache</button></form>
+  {{else if and $s.App $may}}<form method="post" action="/site-tool" data-busy="Restarting…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn" name="action" value="run-restart" title="After you changed its files">{{icon "refresh"}} Restart the app</button></form>{{end}}
+  <form method="post" action="/backups" data-busy="Backing up…"><input type="hidden" name="domain" value="{{$s.Domain}}"><button class="btn" name="action" value="create" title="Files and database">{{icon "archive"}} Back up now</button></form>
+  {{if .Admin}}<a class="btn" href="/backups?site={{$s.Domain}}#list" title="Go back to an earlier copy">{{icon "clock"}} Restore a backup</a>{{end}}
 </div>{{end}}
 <div class="vitals">
-  <a class="vital" href="/site?domain={{$s.Domain}}&tab=ssl"><span>HTTPS</span><b>{{if $s.SSL}}On{{else}}Not set up{{end}}</b><small>{{if $h.HasCert}}Valid for {{$h.CertDays}} more days{{else if $s.SSL}}Certificate installed{{else}}Free from Let's Encrypt{{end}}</small></a>
-  <a class="vital" href="/site?domain={{$s.Domain}}&tab=backups"><span>Last backup</span><b>{{if $h.LastBackup}}{{$h.LastBackup}}{{else}}None yet{{end}}</b><small>Files and database</small></a>
   <a class="vital" href="/site?domain={{$s.Domain}}&tab=usage"><span>Disk used</span><b>{{if $u.Disk}}{{$u.DiskText}}{{else}}–{{end}}</b><small>{{if $u.Disk}}Counted every hour{{else}}Not counted yet{{end}}</small>{{if $u.DiskMax}}<div class="meter"><i{{if gt $u.DiskPct 79}} class="high"{{end}} style="width:{{$u.DiskPct}}%"></i></div>{{end}}</a>
   <a class="vital" href="/site?domain={{$s.Domain}}&tab=analytics"><span>Traffic this month</span><b>{{$u.MonthText}}</b><small>Everything visitors loaded</small>{{if $u.TrafficMax}}<div class="meter"><i{{if gt $u.TrafficPct 79}} class="high"{{end}} style="width:{{$u.TrafficPct}}%"></i></div>{{end}}</a>
 </div>
@@ -50,7 +54,7 @@ software; the tests check that. */}}
 {{else if eq $t "cloudflare"}}{{template "t-cf" .}}{{end}}
 {{if eq $t "overview"}}{{template "sitepulse" (dict "Site" .Site "Health" .Health "Summary" .Summary "Admin" false "Tools" .ToolsOK "WP" .HasWP "Use" .Use)}}
 {{template "sitestart" .}}
-{{if and .ToolsOK .Tools (not .Blank)}}<div class="pk-box"><div class="pk-box-h">Type of website</div><div class="pk-box-b">{{template "sitetype" .}}</div></div>{{end}}
+{{if and .ToolsOK .Tools (not .Blank)}}<div class="pk-box framed"><div class="pk-box-h">Type of website</div><div class="pk-box-b">{{template "sitetype" .}}</div></div>{{end}}
 {{else if eq $t "ssl"}}
   {{if .SSLResult}}{{template "sslresult" .SSLResult}}{{end}}
   {{template "certmore" .}}

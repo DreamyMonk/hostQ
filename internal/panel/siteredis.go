@@ -380,7 +380,7 @@ func (a *App) redisTool(r *http.Request, site Site, customer bool, action string
 		}
 	}
 	a.withConfigLock(func() { res.msg, err = a.setSiteRedis(site, on) })
-	a.cache.invalidate(wpStateKey(site.Domain), "answer:"+site.Domain)
+	a.cache.invalidate(wpStateKey(site.Domain), wpWaitingKey(site.Domain), "answer:"+site.Domain)
 	return res, err
 }
 

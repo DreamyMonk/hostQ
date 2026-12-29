@@ -25,6 +25,13 @@ What changes for you in each version. Releases before v0.26.0 are described on
 
 ### Changed
 
+- **A new look.** Calm open pages with few boxes, one blue, a short menu with groups that open and
+  close, larger text and simpler buttons. Home starts with your websites.
+- **Each website shows a small picture of its front page.** Your browser draws it from a
+  copy that hostQ keeps on your server. No other service is asked.
+- **One health list for each website**: HTTPS, backup, WordPress updates and malware, each
+  with the button that solves it.
+- **Pages open at once.** Only the part that changes is loaded, not the whole panel.
 - **Add website asks what kind of website it is**: WordPress, PHP, static files, Laravel,
   Node.js or Python. The menu and the pages of a website then show only what fits: no
   WordPress on a PHP website, and no PHP or caching on an app or on static files. hostQ

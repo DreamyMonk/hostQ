@@ -20,6 +20,10 @@ func blankSitePage(domain string) string {
 	return strings.ReplaceAll(page, "example.com", html.EscapeString(domain))
 }
 
+// olderBlankSite gives the page of an older hostQ the colours of today, so that it is
+// still known as a starter page.
+var olderBlankSite = strings.NewReplacer("--blue:#1a8bc4", "--blue:#1f69f0", "--blue:#28aade", "--blue:#6ea2ff")
+
 // isBlankSitePage reports whether a file is a starter page nobody has changed.
 func isBlankSitePage(path string) bool {
 	data, err := readPlain(path)
@@ -30,7 +34,7 @@ func isBlankSitePage(path string) bool {
 	if len(title) != 2 {
 		return false
 	}
-	return string(data) == blankSitePage(strings.SplitN(title[1], "</title>", 2)[0])
+	return olderBlankSite.Replace(string(data)) == blankSitePage(strings.SplitN(title[1], "</title>", 2)[0])
 }
 
 // writeBlankSite puts the starter page in a new document root, unless the site

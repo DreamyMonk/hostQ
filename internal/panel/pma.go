@@ -465,10 +465,10 @@ func (a *App) pmaLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><title>Signing in to phpMyAdmin…</title>
 <style>body{margin:0;display:grid;place-items:center;height:100vh;font-family:Inter,system-ui,sans-serif;background:#0b1220;color:#e2e8f0;padding:24px;text-align:center}
-.box{max-width:520px}.spinner{width:32px;height:32px;border:3px solid #1e293b;border-top-color:#3b82f6;border-radius:50%%;margin:0 auto 14px;animation:s 1s linear infinite}
+.box{max-width:520px}.spinner{width:32px;height:32px;border:3px solid #1e293b;border-top-color:#4a86ff;border-radius:50%%;margin:0 auto 14px;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 .muted{color:#94a3b8;font-size:13px;margin-top:6px}
-button.link{background:none;border:none;color:#60a5fa;text-decoration:underline;cursor:pointer;font:inherit}</style></head>
+button.link{background:none;border:none;color:#86b4ff;text-decoration:underline;cursor:pointer;font:inherit}</style></head>
 <body><div class="box"><div class="spinner"></div><div>Signing you in to phpMyAdmin…</div><div class="muted">If nothing happens, <button class="link" form="f">click here</button>.</div>
 <form id="f" name="f" method="post" action="/phpmyadmin/index.php" autocomplete="off">
   <input type="hidden" name="pma_username" value="%s">
@@ -500,7 +500,7 @@ func renderPMAFallback(w http.ResponseWriter, user, db, domain string) {
 <h2>No saved password for <code>%s</code></h2>
 <p>This database user wasn't created or reset through hostQ, so no password is remembered for auto-login.</p>
 <p>Reset the user's password from the Databases page and then click phpMyAdmin again, or open phpMyAdmin manually below.</p>
-<p><a href="/phpmyadmin/?db=%s" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open phpMyAdmin</a> &nbsp; <a href="%s">%s</a></p>
+<p><a href="/phpmyadmin/?db=%s" style="display:inline-block;background:#1f69f0;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open phpMyAdmin</a> &nbsp; <a href="%s">%s</a></p>
 </body></html>`,
 		html.EscapeString(user), html.EscapeString(db), backHref, html.EscapeString(backLabel))
 }

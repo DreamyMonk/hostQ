@@ -19,33 +19,28 @@
 {{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> {{template "why" "hostQ can divide the memory between PHP, the database and the rest, so that they all fit. Nothing changes until you press the button there."}}</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
 </div>
 
-<div class="home-top">
-  {{template "graphs" (dict "Domain" "" "Home" true "Memory" (print .Stats.MemUsed " of " .Stats.MemTotal) "Load" .Stats.LoadAvg "Cores" .Stats.CPUCount)}}
-  <div class="home-side">
-    <div class="vital"><span>Disk</span><b>{{.Stats.DiskPercent}}%</b><small>{{.Stats.DiskUsed}} of {{.Stats.DiskTotal}}</small><div class="meter"><i {{if gt .Stats.DiskPercent 89}}class="high" {{end}}style="width:{{.Stats.DiskPercent}}%"></i></div></div>
-    <a class="vital" href="/sites"><span>Websites</span><b>{{len .Sites}}</b><small>{{if .Offline}}{{.Offline}} suspended{{else if .Sites}}All active{{else}}None yet{{end}}</small></a>
-  </div>
-</div>
-
 <div class="cols">
 <div style="min-width:0">
-  {{if .Sites}}{{template "sitelist" .Sites}}{{else}}{{template "nosites"}}{{end}}
+  {{if .Sites}}<div class="sec-h"><h2>Websites</h2>{{if .Offline}}<span class="muted">{{.Offline}} suspended</span>{{end}}<a href="/sites">{{if gt (len .Sites) 8}}All {{len .Sites}} websites{{else}}Manage{{end}}</a></div>
+  {{if gt (len .Sites) 8}}{{template "sitelist" (slice .Sites 0 8)}}{{else}}{{template "sitelist" .Sites}}{{end}}{{else}}{{template "nosites"}}{{end}}
 </div>
 <aside style="min-width:0">
-  <div class="pk-box">
-    <div class="pk-box-h">Services <a href="/services">Manage</a></div>
-    <div class="pk-box-b tight">
-      {{$n := 0}}{{range .Services}}{{if and .Installed .Service}}{{$n = 1}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span>{{if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</div>{{end}}{{end}}
-      {{if eq $n 0}}<p class="muted" style="margin:8px 0">Nothing is installed yet. <a href="/services">Choose services</a></p>{{end}}
-    </div>
-  </div>
-  <div class="pk-box">
-    <div class="pk-box-h">Nginx and PHP security <a href="/security-updates">Details</a></div>
-    <div class="pk-box-b tight">
-      {{with .Stack}}{{range .Items}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span><span class="v">{{.Installed}}</span><span class="badge {{.Level}}">{{.Status}}</span></div>{{end}}
-      {{else}}<p class="muted" style="margin:8px 0">Checking the installed versions…</p>{{end}}
-    </div>
+  <div class="sec-h"><h2>Server</h2><a href="/monitoring">Monitoring</a></div>
+  <div class="pk-box gauges">
+    <div class="gauge"><span>Processor</span><b>{{.Stats.LoadAvg}}</b><small>load on {{.Stats.CPUCount}} core{{if ne .Stats.CPUCount 1}}s{{end}}</small></div>
+    <div class="gauge"><span>Memory</span><b>{{.Stats.MemPercent}}%</b><small>{{.Stats.MemUsed}} of {{.Stats.MemTotal}}</small><div class="meter"><i {{if gt .Stats.MemPercent 89}}class="high" {{end}}style="width:{{.Stats.MemPercent}}%"></i></div></div>
+    <div class="gauge"><span>Disk</span><b>{{.Stats.DiskPercent}}%</b><small>{{.Stats.DiskUsed}} of {{.Stats.DiskTotal}}</small><div class="meter"><i {{if gt .Stats.DiskPercent 89}}class="high" {{end}}style="width:{{.Stats.DiskPercent}}%"></i></div></div>
+    {{$on := 0}}{{$off := 0}}{{range .Services}}{{if and .Installed .Service}}{{if .Active}}{{$on = add $on 1}}{{else}}{{$off = add $off 1}}{{end}}{{end}}{{end}}
+    {{if or $on $off}}<details class="brief"{{if $off}} open{{end}}><summary><span class="nm">Services</span>{{if $off}}<span class="state off">{{$off}} stopped</span>{{else}}<span class="state on">All {{$on}} running</span>{{end}}{{icon "chevron"}}</summary>
+      {{range .Services}}{{if and .Installed .Service}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span>{{if .Active}}<span class="state on">Running</span>{{else}}<span class="state off">Stopped</span>{{end}}</div>{{end}}{{end}}
+      <a href="/services">Manage services</a></details>
+    {{else}}<p class="muted brief">No services yet. <a href="/services">Choose services</a></p>{{end}}
+    {{with .Stack}}<details class="brief"><summary><span class="nm">Nginx and PHP</span>{{if gt .Bad 0}}<span class="state off">{{.Bad}} to fix</span>{{else if gt .Warn 0}}<span class="state">{{.Warn}} to review</span>{{else}}<span class="state on">Up to date</span>{{end}}{{icon "chevron"}}</summary>
+      {{range .Items}}<div class="pk-stack-row"><span class="nm">{{.Name}}</span><span class="v">{{.Installed}}</span><span class="badge {{.Level}}">{{.Status}}</span></div>{{end}}
+      <a href="/security-updates">Security updates</a></details>{{end}}
   </div>
 </aside>
 </div>
+
+<div class="home-top">{{template "graphs" (dict "Domain" "" "Home" true "Memory" (print .Stats.MemUsed " of " .Stats.MemTotal))}}</div>
 {{end}}

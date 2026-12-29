@@ -4,26 +4,30 @@ function toggleTheme(){
   d.dataset.theme=cur; remember('hostq-theme',cur);
 }
 // "Website" in the top bar goes back to the website that was open last.
-(function(){
+function hqLastSite(){
   var last=document.body.dataset.site;
   if(last){ remember('hostq-site',last); return; }
   try{ last=localStorage.getItem('hostq-site'); }catch(e){}
   if(!last) return;
   var known=Array.prototype.some.call(document.querySelectorAll('.switch [data-domain]'),function(a){ return a.dataset.domain===last; });
   if(known) document.querySelectorAll('.seg-site').forEach(function(a){ a.href='/site?domain='+encodeURIComponent(last); });
-})();
+}
+hqLastSite();
 // Menu: narrow or wide on a computer, a sliding panel on a phone.
 function toggleNav(){
   var d=document.documentElement, mini=d.dataset.nav!=='mini';
   if(mini) d.dataset.nav='mini'; else delete d.dataset.nav;
   remember('hostq-nav',mini?'mini':'');
 }
+// The narrow menu has no room to unfold a group, so it becomes wide first.
+function unfoldNav(){ if(document.documentElement.dataset.nav==='mini'&&matchMedia('(min-width:901px)').matches) toggleNav(); }
 function openDrawer(){ document.documentElement.dataset.drawer='open'; var a=document.querySelector('.side .nav a.active')||document.querySelector('.side a'); if(a) a.focus(); }
-document.querySelectorAll('.seg.in-side a').forEach(function(a){ a.addEventListener('click',function(){
+document.addEventListener('click',function(e){
+  var a=e.target.closest('.seg.in-side a');
   // The list of websites is the place to choose one, so the menu must not cover it.
-  if(a.pathname==='/sites'||a.classList.contains('on')) return;
+  if(!a||a.pathname==='/sites'||a.classList.contains('on')) return;
   try{ sessionStorage.setItem('hostq-menu','1'); }catch(e){}
-}); });
+});
 // The raw tools of a website stay folded away until asked for.
 function closeDrawer(){ if(document.documentElement.dataset.drawer){ delete document.documentElement.dataset.drawer; document.querySelector('.burger').focus(); } }
 // Drop-down menus close when you click elsewhere or press Escape.
@@ -87,27 +91,20 @@ document.addEventListener('keydown',function(e){
   var rows = document.querySelectorAll('#paletteList .palette-row');
   if(k==='arrowdown'){ e.preventDefault(); paletteIndex=Math.min(rows.length-1,paletteIndex+1); highlightRow(); }
   else if(k==='arrowup'){ e.preventDefault(); paletteIndex=Math.max(0,paletteIndex-1); highlightRow(); }
-  else if(k==='enter'){ e.preventDefault(); if(rows[paletteIndex]) window.location = rows[paletteIndex].getAttribute('href'); }
+  else if(k==='enter'){ e.preventDefault(); if(rows[paletteIndex]) hqGo(rows[paletteIndex].href); }
 });
 document.addEventListener('input',function(e){
   if(e.target && e.target.id==='paletteInput') renderPalette(e.target.value);
 });
-// Websites: a row unfolds to show its tools, and stays open next time.
-(function(){
-  var KEY='hostq-open';
-  function saved(){ try{ return JSON.parse(localStorage.getItem(KEY))||[]; }catch(e){ return []; } }
-  function set(item,open){ item.classList.toggle('open',open); item.querySelector('.twist').setAttribute('aria-expanded',open); }
-  var items=document.querySelectorAll('.site-item'), list=saved();
-  items.forEach(function(i){ if(items.length===1||list.indexOf(i.dataset.domain)>=0) set(i,true); });
-  document.addEventListener('click',function(e){
-    var row=e.target.closest('.site-row');
-    if(!row||e.target.closest('a,.btn')) return;
-    var item=row.parentNode, open=!item.classList.contains('open'), d=item.dataset.domain;
-    set(item,open);
-    var l=saved().filter(function(x){ return x!==d; }); if(open) l.push(d);
-    remember(KEY,JSON.stringify(l.slice(-20)));
+// Websites: the arrow shows the tools of one website at a time.
+document.addEventListener('click',function(e){
+  var row=e.target.closest('.site-row');
+  if(!row||e.target.closest('a,.btn')) return;
+  var item=row.parentNode, open=!item.classList.contains('open');
+  document.querySelectorAll('.site-item').forEach(function(i){
+    i.classList.toggle('open',open&&i===item); i.querySelector('.twist').setAttribute('aria-expanded',open&&i===item);
   });
-})();
+});
 // Search boxes above lists: data-find holds the selector of the rows.
 document.addEventListener('input',function(e){
   var sel=e.target.getAttribute&&e.target.getAttribute('data-find'); if(!sel) return;

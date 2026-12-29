@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/DreamyMonk/hostQ/internal/certs"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -202,6 +204,7 @@ var fastcgiCacheDir = system.Env("HOSTQ_FASTCGI_CACHE", "/var/cache/nginx/hostq-
 // alone. Redis can also hold sessions and queues of other websites, so only
 // WordPress is asked to clear its own part of it.
 func (a *App) purgeSiteCache(site Site) (string, error) {
+	a.dropPicture(site.Domain)
 	done := []string{}
 	if stores := pageStores(site.Domain); system.FileExists(stores[0]) || system.FileExists(stores[1]) {
 		// Nginx starts each file with the address it belongs to. This runs as
@@ -282,34 +285,136 @@ type SiteSummary struct {
 	Level string // ok, info or bad
 	Title string
 	Lines []string
-	// Alerts are shown as bars of their own, each with a button.
-	Alerts []SiteAlert
+	Rows  []HealthRow
 	// Trouble offers Site Doctor.
 	Trouble bool
 }
 
-type SiteAlert struct {
-	Level       string // bad or warn
+// HealthRow is one line of the box "Website health": what was looked at and how it
+// is. Only a line that needs something has a button.
+type HealthRow struct {
+	Level       string // ok, warn, bad, or info for what nobody has looked at yet
 	Title, Text string
 	Tab, Label  string // the button opens this page of the website
+	Wait        bool   // the answer is on its way
 }
 
-func (a *App) summary(site Site, h SiteHealth) SiteSummary {
+// Attention counts the lines that need something.
+func (s SiteSummary) Attention() (n int) {
+	for _, r := range s.Rows {
+		if r.Level == "warn" || r.Level == "bad" {
+			n++
+		}
+	}
+	return n
+}
+
+// summary is what the overview says. tools is false for a customer who cannot open
+// the pages about updates and malware.
+func (a *App) summary(site Site, h SiteHealth, tools bool) SiteSummary {
 	m, _ := a.loadSiteMeta(site.Domain)
 	h.Paused = m.Paused
 	s := summarize(site, h, a.siteAnswer(site))
+	if tools && site.Enabled {
+		if root, ok := a.siteWP(site); ok {
+			s.Rows = append(s.Rows, updatesRow(a.wpWaiting(site, root)))
+		}
+		report, _ := a.loadScanReport(site.Domain)
+		s.Rows = append(s.Rows, malwareRow(report, time.Now()))
+	}
 	if warn := a.siteUse(site.Domain).Warnings(); len(warn) > 0 && site.Enabled {
 		for _, w := range warn {
-			s.Alerts = append(s.Alerts, SiteAlert{"warn", w, "", "usage", "Open usage"})
+			s.Rows = append(s.Rows, HealthRow{Level: "warn", Title: "Limits", Text: w, Tab: "usage", Label: "Open usage"})
 		}
 	}
 	if c := a.loadCF(site.Domain); !c.AttackUntil.IsZero() {
-		s.Alerts = append(s.Alerts, SiteAlert{"warn", "Under Attack mode is on until " + c.AttackUntil.Local().Format("15:04") + ".", "Visitors see a short check before the website opens.", "cloudflare", "Open Cloudflare"})
+		s.Rows = append(s.Rows, HealthRow{Level: "warn", Title: "Under Attack mode", Text: "On until " + c.AttackUntil.Local().Format("15:04") + ". Visitors see a short check before the website opens.", Tab: "cloudflare", Label: "Open Cloudflare"})
 	}
 	return s
 }
 
-const noBackupText = "If something breaks, there is nothing recent to go back to."
+// wpAsk lets one website at a time be asked for its updates.
+var wpAsk = make(chan struct{}, 1)
+
+// wpWaiting tells how many updates of WordPress, plugins and themes wait. Asking
+// takes WordPress seconds, so that happens in the background, and the answer is kept
+// for hours. Until then n is wpAsking, or wpSilent when WordPress cannot answer.
+func (a *App) wpWaiting(site Site, root string) (n int) {
+	count := func(s WPState) int {
+		if s.NewVersion != "" {
+			return s.Updates() + 1
+		}
+		return s.Updates()
+	}
+	if v, ok := a.cache.get(wpStateKey(site.Domain)); ok {
+		n = count(v.(WPState))
+		a.cache.set(wpWaitingKey(site.Domain), n, 6*time.Hour)
+		return n
+	}
+	if v, ok := a.cache.get(wpWaitingKey(site.Domain)); ok {
+		return v.(int)
+	}
+	if _, err := exec.LookPath("wp"); err != nil {
+		return wpSilent
+	}
+	a.cache.set(wpWaitingKey(site.Domain), wpAsking, 5*time.Minute)
+	go func() {
+		wpAsk <- struct{}{}
+		defer func() { <-wpAsk }()
+		if s, ok := a.wpState(site); ok && !s.Broken {
+			a.cache.set(wpWaitingKey(site.Domain), count(s), 6*time.Hour)
+		} else {
+			a.cache.set(wpWaitingKey(site.Domain), wpSilent, 10*time.Minute)
+		}
+	}()
+	return wpAsking
+}
+
+const wpAsking, wpSilent = -1, -2
+
+func wpWaitingKey(domain string) string { return "wpwaiting:" + domain }
+
+func updatesRow(n int) HealthRow {
+	switch {
+	case n == wpAsking:
+		return HealthRow{Level: "info", Title: "Updates", Text: "Asking WordPress…", Wait: true}
+	case n < 0:
+		return HealthRow{Level: "info", Title: "Updates", Text: "WordPress could not be asked.", Tab: "wordpress", Label: "Open"}
+	case n > 0:
+		return HealthRow{Level: "warn", Title: "Updates", Text: certs.Plural(n, "update") + " waiting in WordPress.", Tab: "wordpress", Label: "Review"}
+	}
+	return HealthRow{Level: "ok", Title: "Updates", Text: "WordPress, plugins and themes are up to date."}
+}
+
+// malwareRow is about the last scan, nil when there was none.
+func malwareRow(r *ScanReport, now time.Time) HealthRow {
+	if r == nil {
+		r = &ScanReport{}
+	}
+	when := ""
+	if t, err := time.Parse(time.RFC3339, r.When); err == nil {
+		switch days := int(now.Sub(t).Hours() / 24); {
+		case days < 1:
+			when = "today"
+		case days == 1:
+			when = "yesterday"
+		default:
+			when = fmt.Sprintf("%d days ago", days)
+		}
+	}
+	serious := r.Critical + r.High
+	switch {
+	case r.Failed != "" || when == "":
+		return HealthRow{Level: "info", Title: "Malware", Text: "Not scanned yet.", Tab: "security", Label: "Scan"}
+	case serious > 0:
+		return HealthRow{Level: "bad", Title: "Malware", Text: certs.Plural(serious, "suspicious file") + " found " + when + ".", Tab: "security", Label: "Look at them"}
+	case r.Medium > 0:
+		return HealthRow{Level: "warn", Title: "Malware", Text: certs.Plural(r.Medium, "file") + " worth a look, found " + when + ".", Tab: "security", Label: "Look at them"}
+	case r.Cut:
+		return HealthRow{Level: "info", Title: "Malware", Text: "Nothing found " + when + ", but not every file was checked.", Tab: "security", Label: "Open"}
+	}
+	return HealthRow{Level: "ok", Title: "Malware", Text: "Nothing found, scanned " + when + "."}
+}
 
 func summarize(site Site, h SiteHealth, code int) SiteSummary {
 	s := SiteSummary{Level: "ok", Title: site.Domain + " is online."}
@@ -325,26 +430,29 @@ func summarize(site Site, h SiteHealth, code int) SiteSummary {
 	case code == 403 || code == 404:
 		s.Lines = []string{"It has no front page yet."}
 	}
+	row := HealthRow{Level: "ok", Title: "HTTPS"}
 	switch {
 	case h.HasCert && h.CertDays < 0:
 		s.Level = "bad"
-		s.Alerts = append(s.Alerts, SiteAlert{"bad", "The HTTPS certificate has expired.", "Browsers warn visitors before they open this website.", "ssl", "Renew HTTPS"})
+		row = HealthRow{Level: "bad", Title: "HTTPS", Text: "The certificate has expired. Browsers warn visitors.", Tab: "ssl", Label: "Renew HTTPS"}
 	case h.HasCert && h.CertDays < 14:
-		s.Alerts = append(s.Alerts, SiteAlert{"warn", fmt.Sprintf("The HTTPS certificate ends in %d days.", h.CertDays), "It should have renewed by now.", "ssl", "Open HTTPS"})
+		row = HealthRow{Level: "warn", Title: "HTTPS", Text: "The certificate ends in " + certs.Plural(h.CertDays, "day") + " and should have renewed by now.", Tab: "ssl", Label: "Open HTTPS"}
 	case h.HasCert:
-		s.Lines = append(s.Lines, fmt.Sprintf("HTTPS is valid for %d more days and renews by itself.", h.CertDays))
+		row.Text = fmt.Sprintf("Valid for %d more days, renews by itself.", h.CertDays)
 	case site.SSL:
-		s.Lines = append(s.Lines, "HTTPS is on.")
+		row.Text = "On."
 	default:
-		s.Alerts = append(s.Alerts, SiteAlert{"bad", "No HTTPS yet.", "Browsers warn visitors that this website is not secure.", "ssl", "Install HTTPS"})
+		row = HealthRow{Level: "bad", Title: "HTTPS", Text: "Not set up. Browsers warn visitors that this website is not secure.", Tab: "ssl", Label: "Install HTTPS"}
 	}
+	s.Rows = append(s.Rows, row)
 	switch {
 	case h.LastBackup == "":
-		s.Alerts = append(s.Alerts, SiteAlert{"warn", "There is no backup yet.", noBackupText, "backups", "Open backups"})
+		row = HealthRow{Level: "warn", Title: "Backup", Text: "None yet, so there is nothing to go back to.", Tab: "backups", Label: "Open backups"}
 	case h.BackupOld:
-		s.Alerts = append(s.Alerts, SiteAlert{"warn", "The last backup is more than a week old.", noBackupText, "backups", "Open backups"})
+		row = HealthRow{Level: "warn", Title: "Backup", Text: "The last one is more than a week old: " + h.LastBackup + ".", Tab: "backups", Label: "Open backups"}
 	default:
-		s.Lines = append(s.Lines, "Last backup: "+h.LastBackup+".")
+		row = HealthRow{Level: "ok", Title: "Backup", Text: "Last one: " + h.LastBackup + "."}
 	}
+	s.Rows = append(s.Rows, row)
 	return s
 }

@@ -16,7 +16,7 @@
 
 {{define "sitestart"}}{{if and .Blank .Types (not .Site.App)}}<div class="pk-box"><div class="pk-box-h">This website is empty. What should it be?</div><div class="pk-box-b">{{template "typecards" .}}</div></div>{{end}}{{end}}
 
-{{define "sitetype"}}{{$s := .Site}}<div class="app-row"><div class="app-icon" style="background:var(--ink)">{{icon $s.TypeIcon}}</div><div class="app-meta"><b>{{$s.TypeName}}</b></div>
+{{define "sitetype"}}{{$s := .Site}}<div class="app-row"><div class="app-icon" style="background:var(--here);color:var(--here-ink)">{{icon $s.TypeIcon}}</div><div class="app-meta"><b>{{$s.TypeName}}</b></div>
   {{if $s.App}}<a class="btn mini" href="/site?domain={{$s.Domain}}&tab=app">Manage</a>{{else if ne $s.Type "static"}}<a class="btn mini" href="/site?domain={{$s.Domain}}&tab={{$s.Type}}">Manage</a>{{end}}
   <a class="btn mini" href="/site?domain={{$s.Domain}}&tab=type">Change type</a></div>{{end}}
 

@@ -25,10 +25,10 @@ var typeExamples = map[string]Site{
 // The menu of a website has only the pages of its type.
 func TestMenuFitsTheType(t *testing.T) {
 	want := map[string]string{
-		typeWordPress: "overview wordpress files sftp database backups domains cloudflare php cache cron nginx stats logs doctor security",
-		typePHP:       "overview files sftp database backups domains cloudflare php cache cron nginx stats logs doctor security",
-		typeStatic:    "overview files sftp backups domains cloudflare nginx stats logs doctor security",
-		typeNode:      "overview app files sftp database backups domains cloudflare cron nginx stats logs doctor security",
+		typeWordPress: "overview wordpress files database backups domains sftp cloudflare php cache cron nginx stats logs doctor security",
+		typePHP:       "overview files database backups domains sftp cloudflare php cache cron nginx stats logs doctor security",
+		typeStatic:    "overview files backups domains sftp cloudflare nginx stats logs doctor security",
+		typeNode:      "overview app files database backups domains sftp cloudflare cron nginx stats logs doctor security",
 	}
 	want[typePython] = want[typeNode]
 	for kind, site := range typeExamples {
@@ -116,8 +116,8 @@ func TestPagesFitTheType(t *testing.T) {
 		typeNode:      func(s *Site) { s.App, s.PHPVersion = "Node.js 24", "" },
 	}
 	for _, c := range []struct{ tab, text, types string }{
-		{"overview", "<b>Clear cache</b>", "wordpress php"},
-		{"overview", "<b>Restart the app</b>", "node"},
+		{"overview", "Clear cache</button>", "wordpress php"},
+		{"overview", "Restart the app</button>", "node"},
 		{"overview", `<span class="site-type">`, "wordpress php static node"},
 		{"overview", "Change type", "wordpress php static node"},
 		{"doctor", "Uploads, memory and time limits", "wordpress php"},

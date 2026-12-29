@@ -26,7 +26,7 @@
 {{if .NoCLI}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">{{if .Customer}}WordPress tools are not installed on this server. Ask your administrator to enable them.{{else}}WP-CLI is not installed on this server, so hostQ cannot manage WordPress.{{end}}</div></div>{{end}}
 {{if .HasWP}}{{$w := .WP}}
 <div class="pulse"><span class="wp-mark">{{icon "wordpress"}}</span><div class="grow"><b>WordPress{{with $w.Version}} {{.}}{{end}}</b>
-    <span>{{with $w.URL}}{{.}}{{end}}</span>{{if $w.NewVersion}}<span class="badge warn">{{$w.NewVersion}} available</span>{{else if not $w.Broken}}<span class="badge ok">{{icon "check"}} newest version</span>{{end}}</div>
+    {{with $w.URL}}<span>{{.}}</span>{{end}}{{if $w.NewVersion}}<span class="badge warn">{{$w.NewVersion}} available</span>{{else if not $w.Broken}}<span class="badge ok">{{icon "check"}} newest version</span>{{end}}</div>
   <div class="actions">
     <form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="wp-login">{{icon "external"}} Sign in</button></form>
     {{if or $w.NewVersion $w.Updates}}<form method="post" action="/site-tool" data-busy="Updating…" data-hint="This can take a few minutes." data-confirm="Update WordPress, all plugins and all themes of {{$d}}? Make a backup first if this website matters to you."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="btn" name="action" value="wp-update-all">{{icon "download"}} Update everything</button></form>{{end}}

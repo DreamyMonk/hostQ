@@ -11,7 +11,7 @@
 </div>
 
 {{if .Running}}<div class="pk-alert info">{{icon "refresh"}}<div class="grow"><b>Updating…</b> started {{.Started.Format "15:04:05"}}. This page refreshes every 5 seconds until it finishes.</div></div>
-<script>setTimeout(function(){ location.reload(); }, 5000);</script>{{end}}
+<script>(function(){ var t=setTimeout(function(){ hqGo(location.href,{quiet:true}); },5000); hqLeave(function(){ clearTimeout(t); }); })();</script>{{end}}
 {{if .JobErr}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>The last update failed:</b> {{.JobErr}}</div></div>{{end}}
 
 {{if not .Report.Supported}}

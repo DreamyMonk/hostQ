@@ -269,6 +269,7 @@ func (a *App) typeTool(r *http.Request, site Site, customer bool, action string)
 		}
 	})
 	a.cache.invalidate("sites", "answer:"+site.Domain)
+	a.dropPicture(site.Domain)
 	return res, err
 }
 

@@ -27,6 +27,8 @@ they are: installed panels look for them when they update.
 |---|---|
 | A page or its text | `internal/ui/templates/` |
 | Colours, spacing, icons | `internal/ui/static/panel.css`, `internal/ui/icons.go` |
+| The menu | `internal/panel/nav.go` |
+| How a page opens without loading everything again | `internal/ui/static/go.js` |
 | Which address leads to which function | `internal/panel/routes.go` |
 | A command such as `hostq rebuild` | `internal/panel/commands.go` |
 | The Nginx settings of a website | `internal/panel/sites.go` |
@@ -70,7 +72,7 @@ its own when it can work without `App`.
 | Start, commands, addresses | `run.go`, `commands.go`, `routes.go`, `version.go`, `types.go`, `front*.go`, `watchdog.go`, `lock_*.go`, `prio_*.go` |
 | Signing in | `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `twostep.go`, `ownaddress.go`, `paneltls.go`, `secretnote.go` |
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
-| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `siteapache.go`, `webrules.go`, `ssl.go`, `certrequest.go`, `sitetrash.go`, `pagestore.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
+| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `siteapache.go`, `webrules.go`, `ssl.go`, `certrequest.go`, `sitetrash.go`, `pagestore.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go`, `sitepicture.go` |
 | The type of a website (WordPress, PHP, static, Node.js, Python) and which pages it has | `sitetypes.go`, `nav.go` |
 | Websites that are an app in Node.js or Python | `siteapps.go` (the service, its port, Nginx), `apptab.go` (the page App settings), `appruntimes.go` (installing Node.js and Python) |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |

@@ -4,7 +4,7 @@
 </div>
 {{if .NoSwap}}{{template "noswap"}}{{end}}
 {{template "graphs" (dict "Domain" "")}}
-<div class="grid-2 srv">
+<div class="grid-2">
   <div class="pk-box"><div class="pk-box-h">Server details</div><div class="pk-box-b"><table class="kv"><tbody>{{range .Machine}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</tbody></table></div></div>
   <div class="pk-box"><div class="pk-box-h">Software</div><div class="pk-box-b"><table class="kv"><tbody>{{range .Software}}<tr><td>{{.Name}}</td><td>{{.Value}}</td></tr>{{end}}</tbody></table></div></div>
 </div>
@@ -19,7 +19,7 @@
 {{define "graphs"}}
 <div class="viz{{if .Home}} home{{end}}" id="viz" data-domain="{{.Domain}}"{{if .Home}} data-memory="{{.Memory}}"{{end}}>
   <div class="toolbar">
-    {{if .Home}}<span class="muted">Load {{.Load}} on {{.Cores}} core{{if ne .Cores 1}}s{{end}}</span><a href="/monitoring">All graphs</a>{{end}}
+    {{if .Home}}<b>Load over time</b><a href="/monitoring">All graphs</a>{{end}}
     <div class="viz-range" role="group" aria-label="Time range">
       <button class="btn" type="button" data-range="1h" aria-pressed="true">1 hour</button>
       <button class="btn" type="button" data-range="24h" aria-pressed="false">24 hours</button>
@@ -31,13 +31,13 @@
   <div class="viz-grid" id="viz-grid"></div>
 </div>
 <style>
-.viz{--s1:#257de0;--s2:#f47230;--grid:var(--card-line)}
-[data-theme="dark"] .viz{--s1:#338ced;--s2:#e76624}
-.viz-range{display:flex;padding:3px;border-radius:var(--r);background:var(--surface-2);border:1px solid var(--card-line)}
-.viz-range .btn{min-height:28px;padding:0 12px;border:0;box-shadow:none;background:none;color:var(--ink-muted);font-size:13px;border-radius:5px}
+.viz{--s1:#1f69f0;--s2:#f47230;--grid:var(--card-line)}
+[data-theme="dark"] .viz{--s1:#4a86ff;--s2:#e76624}
+.viz-range{display:flex;padding:2px;border:1px solid var(--edge);border-radius:10px;background:var(--surface-2)}
+.viz-range .btn{min-height:30px;border:0;padding:0 13px;background:none;color:var(--ink-muted);font-size:13.5px;border-radius:8px}
 .viz-range .btn:hover{color:var(--ink)}
 .viz-range .btn[aria-pressed="true"]{background:var(--card);color:var(--link);box-shadow:0 1px 2px rgba(18,32,51,.16)}
-.viz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.viz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:20px}
 @media(max-width:900px){.viz-grid{grid-template-columns:minmax(0,1fr)}}
 .viz-grid .card{margin:0;position:relative}
 .viz-grid h3{margin:0;font-size:13px}
@@ -143,8 +143,10 @@
       .then(function(){ if(mine===req) grid.style.opacity=1; });
   }
   root.querySelectorAll('[data-range]').forEach(function(b){ b.addEventListener('click',function(){ range=b.dataset.range; root.querySelectorAll('[data-range]').forEach(function(o){ o.setAttribute('aria-pressed',o===b); }); load(true); }); });
-  var rt; window.addEventListener('resize',function(){ clearTimeout(rt); rt=setTimeout(render,150); });
-  setInterval(load,60000); load(true);
+  var rt; function wide(){ clearTimeout(rt); rt=setTimeout(render,150); }
+  window.addEventListener('resize',wide);
+  var every=setInterval(load,60000); load(true);
+  hqLeave(function(){ window.removeEventListener('resize',wide); clearTimeout(rt); clearInterval(every); });
 })();
 </script>
 {{end}}

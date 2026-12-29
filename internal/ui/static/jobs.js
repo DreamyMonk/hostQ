@@ -2,7 +2,7 @@
 // form is sent as a job (see jobs.go), so no proxy timeout can cut it off and
 // the user may leave the page or reload it meanwhile.
 (function(){
-  var KEY='hostq-jobs', dock=null, NONCE=document.currentScript.nonce;
+  var KEY='hostq-jobs', dock=null, live={};
   function load(){ try{ return JSON.parse(sessionStorage.getItem(KEY))||[]; }catch(e){ return []; } }
   function save(l){ try{ sessionStorage.setItem(KEY,JSON.stringify(l)); }catch(e){} }
   function forget(id){ save(load().filter(function(j){ return j.id!==id; })); }
@@ -51,46 +51,30 @@
     var a=new URLSearchParams(location.search);
     return ['domain','site','tab','part','path','v'].every(function(k){ var x=a.get(k)||'', y=u.searchParams.get(k)||''; return x===y||(k==='tab'&&(x||'overview')===(y||'overview')); });
   }
-  function scripts(box){ return Array.prototype.map.call(box.querySelectorAll('script'),function(s){ return s.hasAttribute('data-keep')?s.textContent:null; }); }
-  function replacePage(html,u){
-    var d=new DOMParser().parseFromString(html,'text/html'), now=document.querySelector('.content'), next=d.querySelector('.content');
-    if(!now||!next) return false;
-    // Scripts do not run again, so a page with one that did more than define its
-    // functions is loaded in full.
-    var had=scripts(now); if(had.concat(scripts(next)).indexOf(null)>=0||!scripts(next).every(function(s){ return had.indexOf(s)>=0; })) return false;
-    var list=function(){ return Array.prototype.slice.call(document.querySelectorAll('.content button,.content input,.content select')); };
-    var at=list().indexOf(document.activeElement);
-    hqLast=[]; now.replaceWith(document.adoptNode(next)); hqPrepare(next);
-    var side=document.querySelector('.side-scroll'), side2=d.querySelector('.side-scroll'); if(side&&side2) side.innerHTML=side2.innerHTML;
-    document.title=d.title;
-    var out=u.searchParams.get('output'); u.searchParams.delete('output'); history.replaceState({},'',u.pathname+u.search+u.hash);
-    if(out) toast(out,hqBad.test(out)?'bad':'ok');
-    var f=at<0?null:list()[at]; if(f) f.focus({preventScroll:true});
-    return true;
-  }
   function show(reply,action,form){
     if(reply.location){
       var u=new URL(reply.location,location.href);
-      if(!form||!samePage(u)){ location.assign(reply.location); return; }
+      if(!form||!samePage(u)){ hqGo(reply.location); return; }
       fetch(u.href,{credentials:'same-origin',cache:'no-store'}).then(function(r){
         if(!r.ok||r.redirected) throw 0;
         return r.text();
       }).then(function(html){
         // The page is not asked for twice: it may hold a password that is shown once.
-        if(!replacePage(html,u)) show({html:html},u.pathname+u.search);
+        if(!hqSwap(html,u,{stay:true})) show({html:html},u.pathname+u.search);
       }).catch(function(){ location.assign(reply.location); });
       return;
     }
     if(action) history.replaceState(null,'',action);
     // The rules of this page stay in force, so the new page takes over its number.
     var html=reply.html, n=/<script nonce="([\w-]+)"/.exec(html);
-    if(n) html=html.split(n[1]).join(NONCE);
+    if(n) html=html.split(n[1]).join(hqNonce);
     document.open(); document.write(html); document.close();
   }
-  // follow polls until the job is done. form is null when the user has moved on.
+  // follow polls until the job is done. The form is gone when the user has moved on.
   function follow(job,form,ui){
-    var misses=0;
-    function stop(msg){ forget(job.id); unmark(form); ui.end(true,msg); }
+    var misses=0, me=live[job.id]={form:form};
+    function still(){ return me.form&&me.form.isConnected?me.form:null; }
+    function stop(msg){ forget(job.id); delete live[job.id]; unmark(still()); ui.end(true,msg); }
     function poll(){
       fetch('/api/job?id='+encodeURIComponent(job.id),{credentials:'same-origin',cache:'no-store'}).then(function(r){
         if(r.redirected){ stop('You were signed out. The job keeps running; sign in to see the result.'); return; }
@@ -100,7 +84,8 @@
       }).catch(function(){ if(++misses>60) stop('Lost contact with the panel. Reload the page to check the result.'); else setTimeout(poll,2000); });
     }
     function done(d){
-      forget(job.id);
+      forget(job.id); delete live[job.id];
+      var form=still();
       if(d.error){ unmark(form); ui.end(true,d.error); return; }
       if(form){ ui.close(); show(d,job.action,form); return; }
       ui.end(d.failed,d.failed?'This did not work.':'Finished.',function(){ show(d,job.action); });
@@ -123,16 +108,20 @@
       if(r.redirected){ location.assign('/login'); return; }
       if(!r.ok) return r.text().then(function(t){ throw new Error(t.trim()||'The panel answered with an error ('+r.status+').'); });
       return r.json().then(function(d){
-        if(d.done){ if(d.error) throw new Error(d.error); show(d,action,f); return; }
+        if(d.done){ if(d.error) throw new Error(d.error); if(f.isConnected) show(d,action,f); else card(job).end(d.failed,d.failed?'This did not work.':'Finished.',function(){ show(d,action); }); return; }
         job.id=d.id; save(load().concat(job)); follow(job,f,card(job));
       });
     }).catch(function(err){ unmark(f); toast(err instanceof TypeError?'Could not reach the panel. Check your connection, then check whether it finished before trying again.':err.message,'bad'); });
   });
 
-  load().forEach(function(job){
-    var f=job.page===here()?document.forms[job.form]:null;
-    if(f) mark(f,buttons(f)[job.btn]);
-    follow(job,f,card(job));
-  });
+  // On every page that opens: a job that was started here keeps its button busy.
+  window.hqJobs=function(){
+    load().forEach(function(job){
+      var f=job.page===here()?document.forms[job.form]:null, on=live[job.id];
+      if(f&&!f.dataset.running&&!(on&&on.form===f)) mark(f,buttons(f)[job.btn]);
+      if(on){ if(f) on.form=f; } else follow(job,f,card(job));
+    });
+  };
+  hqJobs();
   window.addEventListener('pageshow',function(e){ if(e.persisted) Array.prototype.forEach.call(document.forms,unmark); });
 })();

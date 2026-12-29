@@ -561,7 +561,7 @@ func TestMenus(t *testing.T) {
 	if n.Title != "PHP" || len(n.Switch) != 2 || n.Switch[1].Href != "/site?domain=b.com&tab=php" || !n.Switch[0].On || n.Switch[1].On {
 		t.Errorf("%+v", n.Switch)
 	}
-	if n := buildNav(map[string]any{"View": "wordpress", "Site": "a.com"}); n.Domain != "" || strconv.Itoa(len(n.Groups)) != "4" {
+	if n := buildNav(map[string]any{"View": "wordpress", "Site": "a.com"}); n.Domain != "" || strconv.Itoa(len(n.Groups)) != "5" {
 		t.Errorf("%+v", n)
 	}
 }

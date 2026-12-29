@@ -12,7 +12,7 @@
   {{range .Web.Redirects}}<tr><td class="mono" style="overflow-wrap:anywhere">{{.From}}</td><td class="mono" style="overflow-wrap:anywhere">{{.To}}</td><td class="right-col">
     <form method="post" action="/site-tool" data-confirm="Remove the redirect of {{.From}}?"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="from" value="{{.From}}"><button class="btn mini danger" name="action" value="web-redirect-remove">{{icon "x"}} Remove</button></form></td></tr>
   {{else}}<tr><td colspan="3" class="muted">No redirects yet.</td></tr>{{end}}</tbody></table>
-  <form method="post" action="/site-tool" style="padding:14px 16px"><input type="hidden" name="domain" value="{{$d}}">
+  <form method="post" action="/site-tool" style="padding:14px 12px"><input type="hidden" name="domain" value="{{$d}}">
     <div class="row"><div class="field"><label for="wr-from">Old address</label><input class="input mono" id="wr-from" name="from" placeholder="/old-page" required autocapitalize="none" autocomplete="off"></div>
       <div class="field"><label for="wr-to">New address</label><input class="input mono" id="wr-to" name="to" placeholder="/new-page" required autocapitalize="none" autocomplete="off"></div>
       <button class="btn primary" name="action" value="web-redirect-add" style="align-self:flex-end">{{icon "plus"}} Add redirect</button></div>

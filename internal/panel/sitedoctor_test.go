@@ -339,7 +339,7 @@ func TestPurgeKeepsOtherSites(t *testing.T) {
 func TestSummaryIsCalmForNewSites(t *testing.T) {
 	site := Site{Domain: "new.com", Enabled: true}
 	s := summarize(site, SiteHealth{BackupOld: true}, 200)
-	if s.Level != "ok" || s.Trouble || len(s.Alerts) != 2 || s.Alerts[0].Tab != "ssl" || s.Alerts[1].Tab != "backups" {
+	if s.Level != "ok" || s.Trouble || len(s.Rows) != 2 || s.Attention() != 2 || s.Rows[0].Tab != "ssl" || s.Rows[1].Tab != "backups" {
 		t.Errorf("%+v", s)
 	}
 	if s := summarize(site, SiteHealth{}, 502); s.Level != "bad" || !s.Trouble {

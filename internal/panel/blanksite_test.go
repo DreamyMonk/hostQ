@@ -38,3 +38,22 @@ func TestBlankSite(t *testing.T) {
 		t.Error("a site with index.php does not need a starter page")
 	}
 }
+
+// Websites that were made by an older hostQ keep the page they got then.
+func TestStarterPageIsKnown(t *testing.T) {
+	today := blankSitePage("shop.com")
+	older := strings.NewReplacer("--blue:#1f69f0", "--blue:#1a8bc4", "--blue:#6ea2ff", "--blue:#28aade").Replace(today)
+	if older == today {
+		t.Fatal("the colours of the starter page changed: teach olderBlankSite the ones before")
+	}
+	path := filepath.Join(t.TempDir(), "index.html")
+	for name, c := range map[string]struct {
+		page string
+		want bool
+	}{"today's": {today, true}, "the older": {older, true}, "a changed": {strings.Replace(today, "online", "open", 1), false}, "another": {"<title>shop.com</title>", false}} {
+		put(t, path, c.page)
+		if isBlankSitePage(path) != c.want {
+			t.Errorf("%s page: %v", name, !c.want)
+		}
+	}
+}

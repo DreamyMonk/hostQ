@@ -216,7 +216,7 @@ func wpSteps(action, name string) (steps [][]string, msg string, grows bool, err
 }
 
 func (a *App) wpTool(r *http.Request, site Site, customer bool, action string) (res toolResult, err error) {
-	defer a.cache.invalidate(wpStateKey(site.Domain))
+	defer a.cache.invalidate(wpStateKey(site.Domain), wpWaitingKey(site.Domain))
 	if action == "wp-refresh" {
 		return toolResult{msg: "Checked again."}, nil
 	}

@@ -64,6 +64,7 @@
   filter.addEventListener('input',function(){ Array.prototype.forEach.call(out.childNodes,show); });
   pause.addEventListener('click',function(){ paused=!paused; pause.textContent=paused?'Resume':'Pause'; state.textContent=paused?'Paused':'Live'; if(!paused){ run++; poll(); } });
   document.getElementById('lg-clear').addEventListener('click',function(){ out.textContent=''; });
+  hqLeave(function(){ run++; clearTimeout(timer); });
   restart();
 })();
 </script>

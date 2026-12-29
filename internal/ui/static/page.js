@@ -142,6 +142,14 @@ function closeModal(id){
 }
 function topModal(){ var l=Array.prototype.filter.call(document.querySelectorAll('.modal-bg.show'),function(m){ return m.id!=='palette'; }); l.sort(function(a,b){ return a.classList.contains('mid')-b.classList.contains('mid'); }); return l[l.length-1]; }
 function hqPrepare(root){
+// The first notices are shown, and red ones always. The others wait behind one line.
+root.querySelectorAll('.notices').forEach(function(box){
+  var later=Array.prototype.filter.call(box.children,function(n,i){ return i>1&&!n.classList.contains('bad'); });
+  if(later.length<2) return;
+  later.forEach(function(n){ n.classList.add('later'); });
+  var b=document.createElement('button'); b.type='button'; b.className='more'; b.textContent=later.length+' more notices';
+  b.addEventListener('click',function(){ box.classList.add('all'); b.remove(); }); box.appendChild(b);
+});
 root.querySelectorAll('.modal-bg').forEach(function(bg){
   var m=bg.querySelector('.modal'); if(!m.getAttribute('role')) m.setAttribute('role','dialog'); m.setAttribute('aria-modal','true');
   if(bg.classList.contains('persistent')||bg.id==='palette'||bg.id==='hq-confirm') return;

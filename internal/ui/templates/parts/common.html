@@ -2,7 +2,7 @@
 {{define "why"}}<button type="button" class="why" data-click="toggleWhy" data-self aria-expanded="false">Why?</button><div class="why-text" hidden>{{.}}</div>{{end}}
 
 {{/* copy puts one value on the clipboard. T is the value, N what it is. */}}
-{{define "copy"}}<button type="button" class="copy" data-click="copyText" data-arg="{{.T}}" data-self title="Copy the {{.N}}" aria-label="Copy the {{.N}}">{{icon "copy"}}</button>{{end}}
+{{define "copy"}}<span class="cp"><button type="button" class="copy" data-click="copyText" data-arg="{{.T}}" data-self title="Copy the {{.N}}" aria-label="Copy the {{.N}}">{{icon "copy"}}</button></span>{{end}}
 
 {{/* switch sends A when it is turned on and B when it is turned off. */}}
 {{define "switch"}}<form method="post" action="{{.To}}" class="sw-form"><input type="hidden" name="domain" value="{{.D}}"><button class="sw" role="switch" aria-checked="{{if .On}}true{{else}}false{{end}}" aria-label="{{.N}}" name="action" value="{{if .On}}{{.B}}{{else}}{{.A}}{{end}}"><i></i></button></form>{{end}}
@@ -18,3 +18,7 @@
 {{define "favicon"}}<span class="dom-fav" style="background:hsl({{.HeroHue}} 48% 38%)" aria-hidden="true">{{.HeroLetter}}</span>{{end}}
 
 {{define "sslstate"}}{{if .SSL}}<span class="sec-ok">{{icon "lock"}}Secured</span>{{else}}<a class="sec-none" href="/site?domain={{.Domain}}&tab=ssl">{{icon "lock"}}Set up HTTPS</a>{{end}}{{end}}
+
+{{/* picture is the front page of a website in small, see sitepicture.go. The letter lies
+under it until it is there. */}}
+{{define "picture"}}<span class="shot" style="background:hsl({{.HeroHue}} 48% 38%)" aria-hidden="true"><b>{{.HeroLetter}}</b><iframe src="/site-picture?domain={{.Domain}}" sandbox loading="lazy" tabindex="-1" scrolling="no" title=""></iframe></span>{{end}}

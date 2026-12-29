@@ -303,7 +303,7 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["LaravelOnSite"], data["Blank"] = siteLaravel, siteIsBlank(site.Root)
 		a.typeTab(r, site, data)
 		health := a.siteHealth(site)
-		data["Health"], data["Summary"] = health, a.summary(site, health)
+		data["Health"], data["Summary"] = health, a.summary(site, health, true)
 		if ips := certs.PublicIPs(); len(ips) > 0 {
 			data["IP"] = ips[0]
 		}

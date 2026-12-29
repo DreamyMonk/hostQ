@@ -122,7 +122,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 	_ = os.Remove(filepath.Join(a.nginxConfBackupDir(), domain))
 	a.removeApacheSite(domain)
 	_ = a.setSiteBackend(domain, "nginx")
-	for _, p := range []string{a.siteAliasesPath(domain), a.sitePHPIniPath(domain), a.extraNginxPath(domain), a.webRulesPath(domain), a.ownRulesPath(domain), a.wafHitsPath(domain), wafLog(domain), a.siteDBLinksPath(domain), a.cfPath(domain), a.movedCertPath(domain, "crt"), a.movedCertPath(domain, "key"), a.appInstallLog(domain)} {
+	for _, p := range []string{a.siteAliasesPath(domain), a.sitePHPIniPath(domain), a.extraNginxPath(domain), a.webRulesPath(domain), a.ownRulesPath(domain), a.wafHitsPath(domain), wafLog(domain), a.siteDBLinksPath(domain), a.cfPath(domain), a.movedCertPath(domain, "crt"), a.movedCertPath(domain, "key"), a.appInstallLog(domain), a.scanReportPath(domain), a.malfixReportPath(domain), a.picturePath(domain)} {
 		_ = os.Remove(p)
 	}
 	a.cache.invalidate("sites")

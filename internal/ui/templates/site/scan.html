@@ -12,7 +12,7 @@
     {{if .Scan.Cut}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Not everything was checked.</b> The scan stopped after {{.Scan.Took}}, because this website has very many files.</div></div>{{end}}
     {{if .Scan.More}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">The list shows the {{len .Scan.Findings}} most serious findings. There are {{.Scan.More}} more. Clean up these first, then scan again.</div></div>{{end}}
     <div class="grid">
-      <div class="stat"><div class="label">{{icon "alert"}} Critical</div><div class="val"><span class="bad">{{.Scan.Critical}}</span></div><div class="sub">RCE / known webshell</div></div>
+      <div class="stat"><div class="label">{{icon "alert"}} Critical</div><div class="val"><span{{if .Scan.Critical}} class="bad"{{end}}>{{.Scan.Critical}}</span></div><div class="sub">RCE / known webshell</div></div>
       <div class="stat"><div class="label">{{icon "alert"}} High</div><div class="val">{{.Scan.High}}</div><div class="sub">very suspicious patterns</div></div>
       <div class="stat"><div class="label">{{icon "info"}} Medium</div><div class="val">{{.Scan.Medium}}</div><div class="sub">worth a look</div></div>
       <div class="stat"><div class="label">{{icon "check"}} Scanned</div><div class="val">{{.Scan.Scanned}}</div><div class="sub">files in {{.Scan.Took}}</div></div>

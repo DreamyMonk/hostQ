@@ -34,7 +34,7 @@ func (p *asset) url() string { return "/assets/" + p.etag + "/" + p.name }
 
 var assets = []*asset{
 	newAsset("panel.css", "text/css; charset=utf-8", strings.TrimSpace(static("panel.css"))),
-	newAsset("panel.js", "text/javascript; charset=utf-8", script("frame.js", "page.js", "jobs.js")),
+	newAsset("panel.js", "text/javascript; charset=utf-8", script("frame.js", "page.js", "jobs.js", "go.js")),
 }
 
 // static reads a file that is part of the program.

@@ -86,6 +86,8 @@
     if(dirty){ e.preventDefault(); e.returnValue = ''; }
   });
 
+  hqFull=true; // the browser asks before unsaved text is lost, but only when a page is loaded in full
+  hqLeave(function(){ hqFull=false; });
   renderGutter();
   applyWrap();
   area.focus();

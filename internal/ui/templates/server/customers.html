@@ -34,7 +34,7 @@
   <form method="post" data-busy="Saving…"><input type="hidden" name="username" id="cs-user">
     {{template "custfields" (dict "P" "cs" "Sites" .Sites)}}
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-csites">Cancel</button><button class="btn primary" name="action" value="sites">Save</button></div></form></div></div>
-<script data-keep>
+<script>
 function editCustomer(b){
   var own=b.dataset.sites.split(' ');
   document.getElementById('cs-name').textContent=b.dataset.user; document.getElementById('cs-user').value=b.dataset.user;

@@ -69,19 +69,21 @@
 {{else if .Move.Connected}}<div class="card empty"><h3>No websites found</h3><p>{{.Move.Panel}} runs on the old server, but it has no websites.</p></div>{{end}}
 {{if .Running}}<script>
 (function(){
+  var t=0; hqLeave(function(){ clearTimeout(t); t=-1; });
+  function later(ms){ if(t!==-1) t=setTimeout(again,ms); }
   function again(){
     fetch('/move',{credentials:'same-origin',cache:'no-store'}).then(function(r){
       if(!r.ok||r.redirected) throw 0;
       return r.text();
     }).then(function(html){
       var d=new DOMParser().parseFromString(html,'text/html'), next=d.getElementById('mv-list'), now=document.getElementById('mv-list');
-      if(!next||!now) return;
+      if(!next||!now||t===-1) return;
       if(!d.querySelector('#mv-list button[value=stop]')){ location.assign('/move'); return; }
       now.replaceWith(document.adoptNode(next));
-      setTimeout(again,2000);
-    }).catch(function(){ setTimeout(again,4000); });
+      later(2000);
+    }).catch(function(){ later(4000); });
   }
-  setTimeout(again,2000);
+  later(2000);
 })();
 </script>{{end}}
 {{end}}

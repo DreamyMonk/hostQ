@@ -316,7 +316,7 @@ func TestInstallerCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := page()
-	for _, want := range []string{"This website is empty", ">Laravel<", "Upload your own PHP code", "No HTTPS yet.", "Install HTTPS", "There is no backup yet.", "Open backups"} {
+	for _, want := range []string{"This website is empty", ">Laravel<", "Upload your own PHP code", "Not set up. Browsers warn", "Install HTTPS", "None yet, so there is nothing", "Open backups"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("the overview lacks %q", want)
 		}

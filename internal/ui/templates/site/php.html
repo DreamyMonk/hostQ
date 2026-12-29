@@ -27,7 +27,7 @@
   {{if not .Customer}}<form method="post" action="/site-action" id="ini-text" hidden><input type="hidden" name="domain" value="{{$d}}">
     <div class="field"><label for="ini-raw">One setting=value per line. Lines that start with ; are comments.</label><textarea class="input mono" id="ini-raw" name="ini" rows="14" spellcheck="false">{{.PHPIniRaw}}</textarea></div>
     <button class="btn primary" name="action" value="php-save-full">Save settings</button></form>
-<script data-keep>
+<script>
 function iniMode(m){
   document.getElementById('ini-form').hidden=m==='text'; document.getElementById('ini-text').hidden=m!=='text';
   document.getElementById('ini-a').classList.toggle('active',m!=='text'); document.getElementById('ini-b').classList.toggle('active',m==='text');

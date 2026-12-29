@@ -14,6 +14,8 @@
   // The menu of a phone stays open while somebody changes between Website and Admin.
   try{ if(sessionStorage.getItem('hostq-menu')){ sessionStorage.removeItem('hostq-menu'); if(matchMedia('(max-width:900px)').matches) d.dataset.drawer='open'; } }catch(e){}
 })(document.documentElement);
+// A script inside a page names here what has to stop when the page is left, see go.js.
+var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
 </script>
 </head><body{{if .Nav}}{{if .Nav.Domain}} data-site="{{.Nav.Domain}}"{{end}}{{end}}>
 {{if eq .View "login"}}
@@ -26,11 +28,10 @@
     <a class="brand" href="/">{{template "logo" .}}</a>
     <div class="side-scroll">
 {{if not .Customer}}<nav class="seg in-side" aria-label="Area">{{template "seg" .}}</nav>{{end}}
-{{range .Nav.Groups}}    <div class="navgroup">{{.Name}}</div>
-    <nav class="nav" aria-label="{{.Name}}">{{range .Items}}
-      <a href="{{.Href}}" title="{{.Name}}"{{if .On}} class="active" aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Name}}</span>{{if .Count}}<span class="cnt{{if not .Bad}} up{{end}}">{{.Count}}</span>{{end}}</a>{{end}}
-    </nav>
-{{end}}    </div>
+{{range .Nav.Groups}}{{if .Name}}    <details class="navfold" name="nav"{{if .Open}} open{{end}}><summary title="{{.Name}}" data-click="unfoldNav">{{icon .Icon}}<span>{{.Name}}</span>{{if .Count}}<span class="cnt{{if not .Bad}} up{{end}}">{{.Count}}</span>{{end}}{{icon "chevron"}}</summary>
+    {{template "navlist" .}}</details>
+{{else}}    {{template "navlist" .}}
+{{end}}{{end}}    </div>
     <div class="side-foot"><span>{{if .Customer}}{{else}}hostQ {{.Version}}{{end}}</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu">{{icon "collapse"}}</button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
@@ -38,10 +39,10 @@
     <header class="topbar">
       <button type="button" class="iconbtn burger" data-click="openDrawer" aria-label="Open the menu" aria-controls="side">{{icon "menu"}}</button>
       <button type="button" class="pk-search" data-click="openPalette">{{icon "search"}}<span>Search</span><span class="kbd">Ctrl K</span></button>
-      {{template "switcher" .}}
+      <div data-part="switch">{{template "switcher" .}}</div>
       <div class="right">
-        {{if not .Customer}}<nav class="seg" aria-label="Area">{{template "seg" .}}</nav>{{else if and .SitesLeft (ne .View "c-siteadd")}}<a class="btn primary top-new" href="/sites/add{{with .Nav.Domain}}?site={{.}}{{end}}" title="Add website">{{icon "plus"}}<span>Add website</span></a>{{end}}
-        {{if .Updates}}<a class="iconbtn" href="/updates" title="{{.Updates}} hostQ update{{if gt .Updates 1}}s{{end}} available" aria-label="Updates">{{icon "download"}}<span class="n">{{.Updates}}</span></a>{{end}}
+        <div data-part="area">{{if not .Customer}}<nav class="seg" aria-label="Area">{{template "seg" .}}</nav>{{else if and .SitesLeft (ne .View "c-siteadd")}}<a class="btn primary top-new" href="/sites/add{{with .Nav.Domain}}?site={{.}}{{end}}" title="Add website">{{icon "plus"}}<span>Add website</span></a>{{end}}</div>
+        <div data-part="updates">{{if .Updates}}<a class="iconbtn" href="/updates" title="{{.Updates}} hostQ update{{if gt .Updates 1}}s{{end}} available" aria-label="Updates">{{icon "download"}}<span class="n">{{.Updates}}</span></a>{{end}}</div>
         <details class="menu bell" id="bell">
           <summary class="iconbtn" title="Recent activity" aria-label="Recent activity">{{icon "bell"}}<span class="dot" hidden></span></summary>
           <div class="menu-pop"><b>Recent activity</b><div id="bell-list" aria-live="polite"><p class="muted">Loading…</p></div>{{if not .Customer}}<hr><a href="/audit">{{icon "activity"}} Whole activity log</a>{{end}}</div>
@@ -49,11 +50,11 @@
         <button type="button" class="iconbtn" id="themeBtn" data-click="toggleTheme" title="Light or dark theme" aria-label="Light or dark theme">{{icon "moon"}}</button>
         <details class="menu">
           <summary class="pk-user"><span class="av">{{if .Customer}}{{printf "%.1s" .Customer}}{{else}}A{{end}}</span><span>{{if .Customer}}{{.Customer}}{{else}}Administrator{{end}}</span>{{icon "chevron"}}</summary>
-          <div class="menu-pop">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Password &amp; login</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
+          <div class="menu-pop" data-part="account">{{if .Customer}}<a href="/account{{with .Nav.Domain}}?site={{.}}{{end}}">{{icon "key"}} Password &amp; login</a>{{else}}<a href="/account">{{icon "key"}} Account and password</a><a href="/?news=1">{{icon "info"}} What's new</a><a href="/audit">{{icon "activity"}} Activity log</a>{{end}}<hr><a href="/logout">{{icon "logout"}} Sign out</a></div>
         </details>
       </div>
     </header>
-    <div class="content">
+    <div class="content" tabindex="-1">
       {{if .Nav.Domain}}{{else if .Customer}}
       {{else if ne .View "dashboard"}}<nav class="pk-crumb" aria-label="Breadcrumb"><a href="/">Home</a>{{if eq .View "siteadd" "moving"}}<span class="sep">›</span><a href="/sites">Websites</a>{{end}}</nav>{{end}}
       {{if eq .View "dashboard"}}{{template "dashboard" .}}
@@ -106,7 +107,7 @@
     <div class="palette-foot"><span><span class="kbd">↑↓</span> navigate</span><span><span class="kbd">↵</span> open</span><span><span class="kbd">esc</span> close</span></div>
   </div>
 </div>
-<div id="palette-data" hidden>
+<div id="palette-data" data-part="palette" hidden>
 {{if .Nav.Domain}}{{range .Nav.Groups}}{{range .Items}}<a data-cat="{{$.Nav.Domain}}" href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}{{end}}
 {{if .Customer}}  <a data-cat="Pages" data-icon="key" href="/account">Password &amp; Login</a>
 {{else}}  <a data-cat="Pages" data-icon="layout" href="/">Home</a>
@@ -143,6 +144,10 @@
 {{end}}
 </body></html>
 {{end}}
+
+{{define "navlist"}}<nav class="nav" aria-label="{{or .Name "Menu"}}">{{range .Items}}
+      <a href="{{.Href}}" title="{{.Name}}"{{if .On}} class="active" aria-current="page"{{end}}>{{icon .Icon}}<span>{{.Name}}</span>{{if .Count}}<span class="cnt{{if not .Bad}} up{{end}}">{{.Count}}</span>{{end}}</a>{{end}}
+    </nav>{{end}}
 
 {{define "seg"}}<a class="seg-site{{if .Nav.Domain}} on{{end}}" href="{{if .Nav.Domain}}/site?domain={{.Nav.Domain}}{{else}}/sites{{end}}"{{if .Nav.Domain}} aria-current="true"{{end}}>{{icon "globe"}} Website</a><a class="{{if not .Nav.Domain}}on{{end}}" href="/"{{if not .Nav.Domain}} aria-current="true"{{end}}>{{icon "server"}} Admin</a>{{end}}
 

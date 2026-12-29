@@ -17,9 +17,37 @@ type NavItem struct {
 	Bad                   bool // the count is about something dangerous
 }
 
+// A group without a name is always open. The others fold, so that the menu stays
+// short, and the one with the open page is unfolded.
 type NavGroup struct {
-	Name  string
-	Items []NavItem
+	Name, Icon string
+	Items      []NavItem
+}
+
+func (g NavGroup) Open() bool {
+	for _, i := range g.Items {
+		if i.On {
+			return true
+		}
+	}
+	return false
+}
+
+// Count is what a folded group has to tell.
+func (g NavGroup) Count() (n int) {
+	for _, i := range g.Items {
+		n += i.Count
+	}
+	return n
+}
+
+func (g NavGroup) Bad() bool {
+	for _, i := range g.Items {
+		if i.Bad && i.Count > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 type SiteLink struct {
@@ -152,17 +180,17 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 		return nil
 	}
 	site := []NavItem{item("overview", "Overview", "home")}
-	site = append(site, only(tools, item("wordpress", "WordPress", "wordpress"), item("app", "App settings", "nodejs"), item("files", "Files", "folder"), item("sftp", "SFTP & FTP", "upload"), item("database", "Databases", "database"))...)
+	site = append(site, only(tools, item("wordpress", "WordPress", "wordpress"), item("app", "App settings", "nodejs"), item("files", "Files", "folder"), item("database", "Databases", "database"))...)
 	site = append(site, item("backups", "Backups", "archive"))
-
-	settings := []NavItem{}
 	if admin || tools {
-		settings = append(settings, item("domains", "Domains & HTTPS", "globe"))
+		site = append(site, item("domains", "Domains & HTTPS", "globe"))
 	} else {
 		https := item("domains", "HTTPS", "lock")
 		https.Href = siteHref(domain, "ssl")
-		settings = append(settings, https)
+		site = append(site, https)
 	}
+
+	settings := only(tools, item("sftp", "SFTP & FTP", "upload"))
 	settings = append(settings, only(admin || tools, item("cloudflare", "Cloudflare", "cloudflare"))...)
 	settings = append(settings, only(tools, item("php", "PHP", "php"))...)
 	settings = append(settings, item("cache", "Caching", "layers"))
@@ -171,10 +199,11 @@ func siteNav(domain string, admin, tools bool) []NavGroup {
 
 	health := []NavItem{item("stats", "Statistics", "bar"), item("logs", "Logs", "activity")}
 	health = append(health, only(admin || tools, item("doctor", "Site Doctor", "doctor"), item("security", "Malware scan", "shield"))...)
-	return []NavGroup{{"Website", site}, {"Settings", settings}, {"Monitoring", health}}
+	return []NavGroup{{Items: site}, {"Settings", "sliders", settings}, {"Monitoring", "bar", health}}
 }
 
-// navFor leaves out the pages that do not fit the type of the website.
+// navFor leaves out the pages that do not fit the type of the website. Folding one
+// or two pages away would save nothing, so they join the pages above them.
 func navFor(groups []NavGroup, site Site, kept map[string]bool) []NavGroup {
 	foreign, out := foreignPages(site.Type()), []NavGroup{}
 	for _, g := range groups {
@@ -188,7 +217,11 @@ func navFor(groups []NavGroup, site Site, kept map[string]bool) []NavGroup {
 			}
 			items = append(items, item)
 		}
-		out = append(out, NavGroup{g.Name, items})
+		if len(out) > 0 && len(items) < 3 {
+			out[0].Items = append(out[0].Items, items...)
+			continue
+		}
+		out = append(out, NavGroup{g.Name, g.Icon, items})
 	}
 	return out
 }
@@ -207,7 +240,7 @@ func pageName(groups []NavGroup, key string) string {
 
 // customerNav is the menu of a customer who has no website yet.
 func customerNav() []NavGroup {
-	return []NavGroup{{"Account", []NavItem{
+	return []NavGroup{{Items: []NavItem{
 		{Key: "c-home", Name: "Start", Icon: "home", Href: "/"},
 		{Key: "c-account", Name: "Password & Login", Icon: "key", Href: "/account"},
 	}}}
@@ -215,10 +248,12 @@ func customerNav() []NavGroup {
 
 func adminNav(updates, bad int) []NavGroup {
 	return []NavGroup{
-		{"All websites", []NavItem{
+		{Items: []NavItem{
 			{Key: "dashboard", Name: "Home", Icon: "home", Href: "/"},
 			{Key: "sites", Name: "Websites", Icon: "globe", Href: "/sites"},
 			{Key: "customers", Name: "Customers", Icon: "users", Href: "/customers"},
+		}},
+		{"Website tools", "box", []NavItem{
 			{Key: "files", Name: "File Manager", Icon: "folder", Href: "/files?path=/"},
 			{Key: "databases", Name: "Databases", Icon: "database", Href: "/databases"},
 			{Key: "wordpress", Name: "WordPress", Icon: "wordpress", Href: "/wordpress"},
@@ -226,24 +261,24 @@ func adminNav(updates, bad int) []NavGroup {
 			{Key: "cron", Name: "Scheduled Tasks", Icon: "clock", Href: "/cron"},
 			{Key: "backupstorage", Name: "Backup Storage", Icon: "archive", Href: "/backup-storage"},
 		}},
-		{"Server", []NavItem{
+		{"Server", "server", []NavItem{
 			{Key: "monitoring", Name: "Monitoring", Icon: "bar", Href: "/monitoring"},
 			{Key: "performance", Name: "Performance", Icon: "cpu", Href: "/performance"},
 			{Key: "serverdoctor", Name: "Server Doctor", Icon: "doctor", Href: "/server-doctor"},
-			{Key: "alerts", Name: "Alerts", Icon: "mail", Href: "/alerts"},
-			{Key: "services", Name: "Services", Icon: "server", Href: "/services"},
+			{Key: "services", Name: "Services", Icon: "layers", Href: "/services"},
 			{Key: "php", Name: "PHP", Icon: "php", Href: "/php"},
 			{Key: "redis", Name: "Redis Cache", Icon: "redis", Href: "/redis"},
 		}},
-		{"Security", []NavItem{
+		{"Security", "shield", []NavItem{
 			{Key: "secsetup", Name: "Security setup", Icon: "check", Href: "/security-setup"},
-			{Key: "secupdates", Name: "Security Updates", Icon: "shield", Href: "/security-updates", Count: bad, Bad: true},
+			{Key: "secupdates", Name: "Security Updates", Icon: "download", Href: "/security-updates", Count: bad, Bad: true},
 			{Key: "firewall", Name: "Firewall", Icon: "sliders", Href: "/firewall"},
 			{Key: "attacks", Name: "Attacks", Icon: "alert", Href: "/attacks"},
 			{Key: "audit", Name: "Activity Log", Icon: "activity", Href: "/audit"},
 		}},
-		{"hostQ", []NavItem{
-			{Key: "updates", Name: "Updates", Icon: "download", Href: "/updates", Count: updates},
+		{"Panel", "settings", []NavItem{
+			{Key: "updates", Name: "Updates", Icon: "refresh", Href: "/updates", Count: updates},
+			{Key: "alerts", Name: "Alerts", Icon: "mail", Href: "/alerts"},
 			{Key: "account", Name: "Account & Access", Icon: "key", Href: "/account"},
 			{Key: "support", Name: "Send a report", Icon: "info", Href: "/support"},
 		}},

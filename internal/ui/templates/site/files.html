@@ -209,6 +209,9 @@
 (function(){
   var ctx=document.getElementById('ctxmenu');
   var currentRow=null;
+  // Listeners of the whole window go with this page.
+  var gone=new AbortController(), here={signal:gone.signal};
+  hqLeave(function(){ gone.abort(); if(currentXHR) currentXHR.abort(); });
   function rowFrom(el){ while(el && el.tagName!=='TR'){ el=el.parentElement; } return el; }
   document.getElementById('fm-rows').addEventListener('contextmenu',function(e){
     var tr=rowFrom(e.target);
@@ -224,8 +227,8 @@
   });
   document.addEventListener('click',function(e){
     if(!ctx.contains(e.target)) ctx.classList.remove('show');
-  });
-  document.addEventListener('keydown',function(e){ if(e.key==='Escape') ctx.classList.remove('show'); });
+  },here);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') ctx.classList.remove('show'); },here);
 
   window.fmAction=function(action, btn){
     var tr=currentRow;
@@ -235,8 +238,8 @@
     var name=tr.dataset.name, path=tr.dataset.path, kind=tr.dataset.kind, mode=tr.dataset.mode;
     var base="{{.Path}}";
     var parent=base.replace(/\/+$/,'');
-    if(action==='open'){ if(kind==='dir') window.location='/files?path='+encodeURIComponent(path); else window.location='/file-edit?path='+encodeURIComponent(path); return; }
-    if(action==='edit'){ if(kind==='file') window.location='/file-edit?path='+encodeURIComponent(path); return; }
+    if(action==='open'){ hqGo((kind==='dir'?'/files?path=':'/file-edit?path=')+encodeURIComponent(path)); return; }
+    if(action==='edit'){ if(kind==='file') hqGo('/file-edit?path='+encodeURIComponent(path)); return; }
     if(action==='download'){ if(kind==='file') window.location='/files?path='+encodeURIComponent(base)+'&download='+encodeURIComponent(path); return; }
     if(action==='delete'){
       hqConfirm('Delete '+name+'? This cannot be undone.','Delete',true).then(function(ok){ if(!ok) return;
@@ -509,7 +512,7 @@
       }
       currentXHR = null;
       closeModal('m-upload-progress');
-      if(xhr.responseURL){ window.location = xhr.responseURL; }
+      if(xhr.responseURL){ hqGo(xhr.responseURL); }
       else { window.location.reload(); }
     });
     xhr.addEventListener('error', function(){
@@ -532,7 +535,7 @@
     var f = e.target;
     if(!f || !f.classList || !f.classList.contains('js-upload')) return;
     if(startXHRUpload(f)){ e.preventDefault(); }
-  }, true);
+  }, {capture:true,signal:gone.signal});
 })();
 </script>
 {{end}}

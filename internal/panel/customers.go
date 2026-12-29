@@ -516,7 +516,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 		default:
 			tab = "overview"
 			health := a.siteHealth(site)
-			data["Health"], data["Summary"] = health, a.summary(site, health)
+			data["Health"], data["Summary"] = health, a.summary(site, health, toolErr == nil && c.Tools)
 			if toolErr == nil {
 				_, data["HasWP"] = a.siteWP(site)
 				data["Blank"] = siteIsBlank(site.Root)
@@ -535,6 +535,8 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			return
 		}
 		a.apiSiteLogs(w, r)
+	case "/site-picture":
+		a.sitePicture(w, r)
 	case "/api/activity":
 		a.apiActivity(w, r)
 	case "/api/job":

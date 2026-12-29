@@ -17,6 +17,7 @@ func (app *App) routes() *http.ServeMux {
 	mux.HandleFunc("/sites/add", app.requireAuth(app.siteAdd))
 	mux.HandleFunc("/move", app.requireAuth(app.moving))
 	mux.HandleFunc("/site", app.requireAuth(app.siteManager))
+	mux.HandleFunc("/site-picture", app.requireAuth(app.sitePicture))
 	mux.HandleFunc("/site-action", app.requireAuth(app.siteAction))
 	mux.HandleFunc("/site-tool", app.requireAuth(app.siteTool))
 	mux.HandleFunc("/site-doctor", app.requireAuth(app.siteDoctor))
