@@ -119,6 +119,24 @@ php_admin_value[opcache.validate_permission] = 1
 	return conf
 }
 
+// ownMemoryLine: clearing the memory with compiled PHP would slow down every website, and
+// its list has the names of all their files. PHP answers false, and changed files are
+// noticed within two seconds anyway.
+const ownMemoryLine = "php_admin_value[opcache.restrict_api] = /var/lib/hostq\n"
+
+var staleRe = regexp.MustCompile(`(?mi)^[ \t]*opcache\.validate_timestamps[ \t]*=[ \t]*"?(?:0|off|no|false)\b`)
+
+// seesNewFiles is false where the operator turned that off. Websites then have to clear
+// the memory themselves after each change.
+func seesNewFiles(v string) bool {
+	for _, path := range append(globServer(distro.Here.PHPSettings(v)+"/*.ini"), onServer(distro.Here.PHPMainConfig(v))) {
+		if data, _ := os.ReadFile(path); staleRe.Match(data) {
+			return false
+		}
+	}
+	return true
+}
+
 // poolFor adds the protections of a website to its pool.
 func (a *App) poolFor(m SiteMeta) string {
 	conf := poolConf(m.Domain, m.PHPVersion, m.User, poolWorkers(serverMemMB()), a.loadedExtensions(m)...)
@@ -130,6 +148,9 @@ func (a *App) poolFor(m SiteMeta) string {
 	}
 	temp := siteTempOf(m.User)
 	conf += "php_admin_value[upload_tmp_dir] = " + temp + "\nphp_admin_value[sys_temp_dir] = " + temp + "\nenv[TMPDIR] = " + temp + "\n"
+	if seesNewFiles(m.PHPVersion) {
+		conf += ownMemoryLine
+	}
 	if m.NoPrograms {
 		conf += noProgramsLine
 	}
@@ -249,6 +270,50 @@ func (a *App) writePool(m SiteMeta) error {
 	return nil
 }
 
+// refreshPools writes the PHP pools of several websites and makes each PHP version read
+// them once. A version that does not accept them keeps the old ones.
+func (a *App) refreshPools(metas []SiteMeta) {
+	type change struct {
+		m   SiteMeta
+		old []byte
+	}
+	todo := map[string][]change{}
+	for _, m := range metas {
+		if m.User == "" || !m.usesPHP() {
+			continue
+		}
+		path := poolPath(m.PHPVersion, m.Domain)
+		old, err := os.ReadFile(path)
+		if err != nil || string(old) == a.poolFor(m) || a.ensureUser(m) != nil {
+			continue
+		}
+		if err := system.WriteFileAtomic(path, []byte(a.poolFor(m)), confMode); err != nil {
+			log.Printf("%s: PHP settings: %v", m.Domain, err)
+			continue
+		}
+		todo[m.PHPVersion] = append(todo[m.PHPVersion], change{m, old})
+	}
+	for v, list := range todo {
+		unit := distro.Here.PHPUnit(v)
+		if err := testServiceConfig(unit); err != nil {
+			for _, c := range list {
+				_ = system.WriteFileAtomic(poolPath(v, c.m.Domain), c.old, confMode)
+			}
+			log.Printf("PHP %s keeps the old settings of the websites: %v", v, err)
+			continue
+		}
+		if out, err := exec.Command("systemctl", "reload-or-restart", unit).CombinedOutput(); err != nil {
+			log.Printf("PHP %s: %v", v, system.CommandError(out, err))
+		}
+		for _, c := range list {
+			for until := time.Now().Add(phpReloadWait); !system.PathTaken(phpSocket(v, c.m.User)) && time.Now().Before(until); {
+				time.Sleep(100 * time.Millisecond)
+			}
+			a.socketFor(c.m)
+		}
+	}
+}
+
 // dropPools removes a website's PHP pools, except the one of the version named.
 func (a *App) dropPools(domain, except string) {
 	path := func(v string) string { return onServer(poolPath(v, domain)) }
@@ -273,6 +338,11 @@ func (a *App) giveOwnUser(site Site, noPrograms bool) error {
 	if m.User != "" {
 		return nil
 	}
+	finished, err := workOnFiles(site.Domain)
+	if err != nil {
+		return err
+	}
+	defer finished()
 	top := filepath.Join(a.cfg.WebRoot, site.Domain)
 	if !strings.HasPrefix(site.Root, top+string(os.PathSeparator)) {
 		return fmt.Errorf("the website's files must be in %s first", top)

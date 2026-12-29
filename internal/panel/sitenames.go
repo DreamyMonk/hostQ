@@ -98,6 +98,11 @@ func cleanDocroot(docroot string) (string, bool) {
 // back with a later website of the same name. Backups and databases are kept.
 func (a *App) deleteSite(site Site) (string, error) {
 	domain := site.Domain
+	finished, busy := workOnFiles(domain)
+	if busy != nil {
+		return "", busy
+	}
+	defer finished()
 	if c := a.loadCF(domain); c.On() { // nobody would turn these off later
 		if !c.AttackUntil.IsZero() {
 			_, _ = a.cfAttackOff(domain, c)
@@ -123,6 +128,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 	a.cache.invalidate("sites")
 
 	err := testAndReloadNginx()
+	_ = os.RemoveAll(onServer(pageStore(domain)))
 	a.dropLogs(domain) // or they would show up in a later website of the same name
 	note := " Its databases and backups were kept."
 	folder := filepath.Join(a.cfg.WebRoot, domain)
@@ -132,7 +138,7 @@ func (a *App) deleteSite(site Site) (string, error) {
 		}
 	}
 	if a.inWebRoot(folder) {
-		if e := os.RemoveAll(folder); err == nil {
+		if e := a.throwAway(folder); err == nil {
 			err = e
 		}
 	}

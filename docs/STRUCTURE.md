@@ -70,7 +70,7 @@ its own when it can work without `App`.
 | Start, commands, addresses | `run.go`, `commands.go`, `routes.go`, `version.go`, `types.go`, `front*.go`, `watchdog.go`, `lock_*.go`, `prio_*.go` |
 | Signing in | `auth.go`, `sessionkey.go`, `account.go`, `adminallow.go`, `twostep.go`, `ownaddress.go`, `paneltls.go`, `secretnote.go` |
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
-| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `siteapache.go`, `webrules.go`, `ssl.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
+| Websites | `sites.go`, `blanksite.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `siteapache.go`, `webrules.go`, `ssl.go`, `certrequest.go`, `sitetrash.go`, `pagestore.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go` |
 | Websites that are an app in Node.js or Python | `siteapps.go` (the service, its port, Nginx), `apptab.go` (the page App), `appruntimes.go` (installing Node.js and Python) |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |
 | Moving websites from another server | `moving.go`, `movingcopy.go`, `movingpage.go` |
@@ -78,7 +78,7 @@ its own when it can work without `App`.
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go`, `modsecurity.go` |
 | Speed | `smartcache.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |
-| PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpservice.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
+| PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpservice.go`, `uploadlimit.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |
 | Backups, scheduled tasks | `backups.go`, `sitebackup.go`, `backupstorage.go`, `offsite.go`, `rclone.go`, `cron.go` |
 | Customers | `customers.go`, `managers.go`, `customertools.go`, `customersite.go`, `limits.go` |

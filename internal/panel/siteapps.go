@@ -308,8 +308,11 @@ func ensureAppNginx() error {
 
 // passOn is the part of a website that sends everything to another program here.
 func passOn(address string, app bool) string {
-	conf := `    location / {
-        proxy_pass http://` + address + `;
+	return "    location / {\n" + passOnRules(address, app) + "    }\n"
+}
+
+func passOnRules(address string, app bool) string {
+	conf := `        proxy_pass http://` + address + `;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -323,7 +326,7 @@ func passOn(address string, app bool) string {
         proxy_read_timeout 300s;
 `
 	}
-	return conf + "    }\n"
+	return conf
 }
 
 // ---- Turning an app on and off --------------------------------------------------------

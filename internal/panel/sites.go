@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/DreamyMonk/hostQ/internal/certs"
-	"github.com/DreamyMonk/hostQ/internal/distro"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
 )
@@ -385,11 +384,12 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	domain := strings.TrimSpace(r.FormValue("domain"))
-	action := r.FormValue("action")
+	action, unlock := r.FormValue("action"), func() {}
 	switch action {
-	case "backup", "wp-login", "purge-cache": // slow, and none of them changes the configuration
+	case "backup", "wp-login", "purge-cache", "permissions": // slow, and none of them changes the configuration
 	default:
-		defer a.lockConfig()()
+		unlock = a.lockConfig()
+		defer func() { unlock() }()
 		a.cache.invalidate("sites", "answer:"+domain)
 	}
 	site, ok := a.findSite(domain)
@@ -448,7 +448,11 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("nginx", "Switched "+domain+" back to Nginx.", a.setBackend(site, "nginx"))
 		return
 	case "permissions":
-		err := a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", fileModeOf(site))
+		finished, err := workOnFiles(domain)
+		if err == nil {
+			err = a.fixModes(filepath.Join(a.cfg.WebRoot, domain), "755", fileModeOf(site))
+			finished()
+		}
 		done("doctor", "Permissions fixed: folders 755, files 644, owned by the website.", err)
 		return
 	case "php-save-full":
@@ -494,6 +498,15 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		msg, err := a.deleteSite(site)
+		if errors.Is(err, errFilesBusy) {
+			done("overview", "", err)
+			return
+		}
+		unlock() // the files can take minutes, and nobody else has to wait for them
+		unlock = func() {}
+		if e := a.emptyTrashSoon(10 * time.Second); err == nil {
+			err = e
+		}
 		status := "success"
 		if err != nil {
 			msg, status = domain+" was removed from hostQ, but the cleanup failed: "+err.Error(), "failure"
@@ -706,10 +719,11 @@ func (a *App) siteNginx(w http.ResponseWriter, r *http.Request) {
 		}
 	case "flush":
 		tab = "cache"
-		_ = os.RemoveAll("/var/cache/nginx/hostq-fastcgi")
-		_ = os.MkdirAll("/var/cache/nginx/hostq-fastcgi", 0755)
-		_ = exec.Command("chown", "-h", distro.Here.WebUser+":"+distro.Here.WebUser, "/var/cache/nginx/hostq-fastcgi").Run()
-		_ = exec.Command("systemctl", "reload", "nginx").Run()
+		if err := clearAllPages(); err != nil {
+			output = "The stored pages were not cleared: " + err.Error()
+			a.audit("nginx.flush", "failure", domain)
+			break
+		}
 		output = "The stored pages of all websites were cleared."
 		a.audit("nginx.flush", "success", domain)
 	default:
@@ -815,7 +829,7 @@ func siteIdentity(domain string) (hue int, letter string) {
 
 // siteConfigVersion goes up when a release changes what every website's
 // configuration has to contain. The Websites page then offers to refresh them.
-const siteConfigVersion = "9"
+const siteConfigVersion = "10"
 
 // writeNginxSite changes a website's settings. The caller holds lockConfig.
 func (a *App) writeNginxSite(domain, root string, cache bool, phpVersion string) error {
@@ -883,6 +897,9 @@ func (a *App) applySite(m SiteMeta, ssl, relink bool) error {
 		return fmt.Errorf("the website works, but its settings were not recorded: %w", err)
 	}
 	a.tidyApache(m)
+	if !m.Cache {
+		_ = os.RemoveAll(onServer(pageStore(m.Domain)))
+	}
 	if m.User != "" {
 		a.dropPools(m.Domain, m.php())
 		if m.App == nil {
@@ -1008,7 +1025,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	cacheBlock := ""
 	if cache {
 		cacheBlock = `
-        fastcgi_cache HOSTQ_FASTCGI;
+        fastcgi_cache ` + pageZone(domain) + `;
         fastcgi_cache_key "$scheme$request_method$host$request_uri";
         open_file_cache off; # or a cleared page is served some seconds longer
         fastcgi_cache_valid 200 301 302 ` + itoa(m.cacheMinutes()) + `m;
@@ -1064,7 +1081,20 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if backend != "nginx" || !ownDotRuleRe.MatchString(extra) {
 		dotRule = "    location ~ /\\.(?!well-known(?:/|$)) { deny all; }\n"
 	}
-	accessLog := a.keepSession() + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
+	acme := ""
+	if !namesAcme(extra) && !namesAcme(own) {
+		otherwise := "        try_files $uri /index.php?$query_string;\n"
+		switch {
+		case backend == "apache":
+			otherwise = passOnRules(apacheAddress(m), false)
+		case backend == "app":
+			otherwise = passOnRules(appAddress(m.App.Port), true)
+		case m.NoPHP:
+			otherwise = "        try_files $uri =404;\n"
+		}
+		acme = acmeRules(otherwise)
+	}
+	accessLog := a.keepSession() + acme + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
 	accessLog += dotRule
 	web := a.loadWebRules(domain)
 	accessLog += guardRules(m, web, extra+own) + filterLines(web, extra+own) + wafLines(web, domain)
@@ -1152,9 +1182,12 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		siteBody = accessLog + "    root " + root + ";\n" + passOn(appAddress(m.App.Port), true)
 	}
 
-	cacheLabel := "off"
+	cacheLabel, store := "off", ""
 	if cache {
 		cacheLabel = "on"
+		if backend == "nginx" {
+			store = a.pageStoreLine(domain)
+		}
 	}
 
 	// Preserve SSL across rewrites: if a Let's Encrypt cert exists for the
@@ -1179,25 +1212,14 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	if hasSSL {
 		sslLabel = "on"
 		cert, key := a.siteCert(domain)
-		sslIncludes := ""
-		if _, err := os.Stat("/etc/letsencrypt/options-ssl-nginx.conf"); err == nil {
-			sslIncludes += "    include /etc/letsencrypt/options-ssl-nginx.conf;\n"
-		}
-		if _, err := os.Stat("/etc/letsencrypt/ssl-dhparams.pem"); err == nil {
-			sslIncludes += "    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;\n"
-		}
-		port80 = fmt.Sprintf(`server {
-%s    server_name %s www.%s%s;
-    return 301 https://$host$request_uri;
-}
-`, listenOn("80", v6), domain, domain, aliasSuffix)
+		port80 = toHTTPS(listenOn("80", v6), domain+" www."+domain+aliasSuffix)
 		port443 = fmt.Sprintf(`server {
 %s    server_name %s www.%s%s;
     ssl_certificate %s;
     ssl_certificate_key %s;
 %s%s}
-`, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, sslIncludes, siteBody)
+`, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, tlsLines(), siteBody)
 	}
-	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s%s",
-		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, port80, port443, fileServer, edgeMap)
+	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s%s%s",
+		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, store, port80, port443, fileServer, edgeMap)
 }

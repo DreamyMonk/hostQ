@@ -129,6 +129,9 @@ func TestWebsitesNeverGetThePanelsSession(t *testing.T) {
 	const rule = "if ($http_cookie ~ \"hostq_session=[^;][^;]\") { return 302 https://$host:9123/; }"
 	for _, ssl := range []bool{true, false} {
 		conf := a.renderSite(SiteMeta{Domain: "shop.com", Root: "/var/www/shop.com", PHPVersion: "8.3"}, ssl, ssl)
+		if ssl { // the block for HTTP only sends visitors on
+			conf = conf[strings.Index(conf, "listen 443"):]
+		}
 		if at := strings.Index(conf, rule); at < 0 || at > strings.Index(conf, "location") {
 			t.Error("a website gets the session of the panel:\n" + conf)
 		}

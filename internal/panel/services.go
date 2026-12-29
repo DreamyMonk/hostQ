@@ -264,6 +264,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 	if action == "install" {
 		a.withConfigLock(func() {
 			a.tuneNew(id)
+			roomForUploads()
 			letPagesFinish()
 			phpCarriesOn()
 		})

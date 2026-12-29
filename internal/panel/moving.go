@@ -402,7 +402,7 @@ func (a *App) goLive(domain string, force bool) (string, error) {
 	}
 	var jobErr error
 	var cert certs.Result
-	lookup := a.lookUpNames(domain)
+	wantCert := false
 	a.withConfigLock(func() {
 		meta, ok := a.siteMetaOf(domain)
 		if !ok {
@@ -412,15 +412,13 @@ func (a *App) goLive(domain string, force bool) (string, error) {
 		if jobErr = a.addMovedJobs(meta, s.Jobs); jobErr != nil {
 			return
 		}
-		if s.OwnCert() || a.certExists(domain) {
-			return
-		}
-		if s.Cert != "" {
-			cert = a.issueCert(domain, "", lookup)
-		}
+		wantCert = s.Cert != "" && !s.OwnCert() && !a.certExists(domain)
 	})
 	if jobErr != nil {
 		return "", jobErr
+	}
+	if wantCert {
+		cert = a.issueCert(domain, "", a.lookUpNames(domain))
 	}
 	if err := a.editMoveSite(domain, func(s *MoveSite) { s.State, s.At, s.Elsewhere = moveLive, time.Now(), "" }); err != nil {
 		return "", err

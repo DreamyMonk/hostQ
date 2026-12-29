@@ -207,6 +207,7 @@ func (a *App) rebuildSites(metas []SiteMeta, relink bool) []RebuildResult {
 		}
 	}
 	results := []RebuildResult{}
+	a.refreshPools(metas)
 	if a.rebuildTogether(metas, relink) == nil {
 		for _, m := range metas {
 			results = append(results, RebuildResult{Domain: m.Domain, OK: true})

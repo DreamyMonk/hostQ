@@ -134,6 +134,7 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 		step("No address is blocked any more", a.applyFilter(s, time.Now()))
 		dropPMAPools("")
 	})
+	step("The files of deleted websites are gone", a.emptyTrash())
 
 	gone := []string{
 		"/etc/systemd/system/hostq-panel.service", "/etc/systemd/system/hostq-panel.service.d",
@@ -141,7 +142,7 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 		"/opt/hostq", "/usr/local/bin/hostq-update", "/usr/local/bin/hostq", "/usr/local/bin/hostq-panel", "/usr/local/bin/hostq-panel.prev",
 	}
 	if all {
-		gone = append(gone, hostqCronFile, "/var/lib/hostq-cache", "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
+		gone = append(gone, hostqCronFile, "/var/lib/hostq-cache", acmeDir, "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
 	}
 	var err error
 	for _, path := range gone {

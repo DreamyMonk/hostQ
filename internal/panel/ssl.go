@@ -38,8 +38,8 @@ func (a *App) ssl(w http.ResponseWriter, r *http.Request) {
 // refuses the second one.
 var certbotMu sync.Mutex
 
-// certbotWait: a new certificate is made while every other change waits. A renewal can
-// be for all websites, and nobody waits for it.
+// certbotWait: somebody waits for a new certificate. A renewal can be for all websites,
+// and nobody waits for it.
 func certbotWait(args []string) time.Duration {
 	if len(args) > 0 && args[0] == "renew" {
 		return 10 * time.Minute
@@ -47,12 +47,17 @@ func certbotWait(args []string) time.Duration {
 	return 3 * time.Minute
 }
 
+// certbotRun starts Certbot; tests replace it.
+var certbotRun = func(ctx context.Context, args ...string) ([]byte, error) {
+	return exec.CommandContext(ctx, "certbot", args...).CombinedOutput()
+}
+
 func runCertbot(args ...string) (string, error) {
 	certbotMu.Lock()
 	defer certbotMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), certbotWait(args))
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "certbot", append(args, "--non-interactive")...).CombinedOutput()
+	out, err := certbotRun(ctx, append(args, "--non-interactive")...)
 	if ctx.Err() != nil {
 		return string(out) + "\nCertbot was stopped, because it did not finish in time.", ctx.Err()
 	}
@@ -76,7 +81,7 @@ func (a *App) sslAction(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case action == "issue" && domain != "":
 		lookup := a.lookUpNames(domain)
-		a.withConfigLock(func() { res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email")), lookup) })
+		res = a.issueCert(domain, strings.TrimSpace(r.FormValue("email")), lookup)
 	case action == "renew":
 		res = renewCert(domain)
 	case action == "delete" && domain != "":
@@ -127,7 +132,8 @@ func (a *App) lookUpNames(domain string) func(string) ([]string, error) {
 
 // issueCert requests a certificate and installs it in Nginx. Problems that are
 // certain to make Let's Encrypt refuse are caught first, because every refusal
-// counts towards its limit of five an hour.
+// counts towards its limit of five an hour. The caller does not hold lockConfig: other
+// changes go on while Let's Encrypt looks at the website.
 func (a *App) issueCert(domain, email string, lookup func(string) ([]string, error)) certs.Result {
 	res := certs.Result{Domain: domain, Title: "The certificate was not issued"}
 	if _, err := exec.LookPath("certbot"); err != nil {
@@ -135,7 +141,7 @@ func (a *App) issueCert(domain, email string, lookup func(string) ([]string, err
 		res.Steps = []string{"Install Certbot on the Services page, then try again."}
 		return res
 	}
-	args := []string{"--nginx", "--cert-name", domain, "--renew-with-new-domains", "--agree-tos"}
+	args := []string{"--renew-with-new-domains"}
 	if email != "" {
 		args = append(args, "--email", email)
 	} else if !letsEncryptAccount() {
@@ -149,27 +155,38 @@ func (a *App) issueCert(domain, email string, lookup func(string) ([]string, err
 		res.Reason, res.Steps = certs.Explain(domain, "NXDOMAIN", "")
 		return res
 	}
-	a.cache.invalidate("sites")
-	repair := a.removeBrokenNginxSSL(domain)
+	repair := ""
+	a.withConfigLock(func() {
+		a.cache.invalidate("sites")
+		repair = a.removeBrokenNginxSSL(domain)
+		a.showsAcme(domain)
+	})
 	names := certs.Hostnames(domain, a.loadAliases(domain), lookup)
-	for _, name := range names {
-		args = append(args, "-d", name)
-	}
-	out, err := runCertbot(args...)
+	out, err := a.requestCert(names, args...)
 	res.Log = repair + out
 	if err != nil {
 		res.Reason, res.Steps = certs.Explain(domain, out, certs.DescribeDNS(domain, ips, certs.PublicIPs()))
 		return res
 	}
-	res.OK = true
-	// Certbot edited the configuration. Write hostQ's own version of it, which
-	// has the same certificate and everything else a website needs.
-	a.cache.invalidate("sites", "certs")
-	if m, ok := a.siteMetaOf(domain); ok {
-		if err := a.applySite(m, true, false); err != nil {
-			res.Log += "\nhostQ kept Certbot's version of the configuration: " + err.Error()
+	gone := false
+	a.withConfigLock(func() {
+		a.cache.invalidate("sites", "certs")
+		m, ok := a.siteMetaOf(domain) // as it is now: others could change it meanwhile
+		if gone = !ok; ok {
+			err = a.applySite(m, true, false)
 		}
+	})
+	if gone {
+		res.Reason = "The website was deleted meanwhile."
+		return res
 	}
+	if err != nil {
+		res.Title, res.Log = "The certificate is there, but the website does not use it", res.Log+"\n"+err.Error()
+		res.Reason = "Nginx did not accept the new settings of the website."
+		res.Steps = []string{"Open Site Doctor of the website, then click Install SSL again. The certificate is kept."}
+		return res
+	}
+	res.OK = true
 	res.Title = "SSL is active"
 	res.Reason = "The certificate covers " + strings.Join(names, ", ") + " and renews itself."
 	return res

@@ -123,7 +123,7 @@ func TestSiteConfiguration(t *testing.T) {
 	if err := a.saveExtraNginx("one.com", "client_max_body_size 1g;\nlocation ~ /\\.git { return 404; }"); err != nil {
 		t.Fatal(err)
 	}
-	if c := a.renderSite(m, false, false); strings.Contains(c, "client_max_body_size") || strings.Contains(c, "well-known") {
+	if c := a.renderSite(m, false, false); strings.Contains(c, "client_max_body_size") || strings.Contains(c, "(?!well-known") {
 		t.Errorf("own rules doubled:\n%s", c)
 	}
 	addTestSite(t, a, SiteMeta{Domain: "two.com"})

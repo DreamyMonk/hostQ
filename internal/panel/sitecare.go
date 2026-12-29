@@ -203,14 +203,14 @@ var fastcgiCacheDir = system.Env("HOSTQ_FASTCGI_CACHE", "/var/cache/nginx/hostq-
 // WordPress is asked to clear its own part of it.
 func (a *App) purgeSiteCache(site Site) (string, error) {
 	done := []string{}
-	if info, err := os.Stat(fastcgiCacheDir); err == nil && info.IsDir() {
+	if stores := pageStores(site.Domain); system.FileExists(stores[0]) || system.FileExists(stores[1]) {
 		// Nginx starts each file with the address it belongs to. This runs as
 		// www-data, which owns the files.
 		names := []string{}
 		for _, h := range a.siteHosts(site.Domain) {
 			names = append(names, regexp.QuoteMeta(strings.ToLower(h)))
 		}
-		if _, err := asWebShell("/", "", `LC_ALL=C grep -rslaZE -- "$1" "$2" "$3" | xargs -0 -r rm -f --`, `^KEY: https?[A-Z]+(`+strings.Join(names, "|")+`)/`, fastcgiCacheDir, staticCacheDir); err != nil {
+		if _, err := asWebShell("/", "", `LC_ALL=C grep -rslaZE -- "$1" "$2" "$3" "$4" | xargs -0 -r rm -f --`, `^KEY: https?[A-Z]+(`+strings.Join(names, "|")+`)/`, stores[0], stores[1], staticCacheDir); err != nil {
 			return "", fmt.Errorf("the page cache was not cleared: %w", err)
 		}
 		done = append(done, "pages")

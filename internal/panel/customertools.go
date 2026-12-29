@@ -389,6 +389,7 @@ func (a *App) customerAddSite(c Customer, r *http.Request) (domain, note string,
 		if err != nil {
 			a.audit("customer.site-create", "failure", domain+" by "+c.Username+": "+err.Error())
 			_, _ = a.deleteSite(site)
+			go func() { _ = a.emptyTrash() }()
 			err = errors.New("the website was not made. Ask your hosting provider for help")
 		}
 	})

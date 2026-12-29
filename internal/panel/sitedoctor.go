@@ -346,10 +346,11 @@ func cleanable() []CleanItem {
 		add("System log older than the newest 100 MB", journal-100<<20, func() error { return run("journalctl", "--vacuum-size=100M") })
 	}
 	add("Installer packages that are already installed", folderSize("/var/cache/apt/archives"), func() error { return run("apt-get", "clean") })
-	add("Stored pages of all websites (they are made again)", folderSize(fastcgiCacheDir), func() error {
-		_, err := asWebShell("/", "", `find "$1" -type f -delete`, fastcgiCacheDir)
-		return err
-	})
+	stored := int64(0)
+	for _, dir := range allPageStores() {
+		stored += folderSize(dir)
+	}
+	add("Stored pages of all websites (they are made again)", stored, clearAllPages)
 	add("Downloads of WP-CLI and Composer", folderSize("/var/cache/hostq/web"), func() error {
 		_, err := asWebShell("/", "", `find "$1" -mindepth 1 -delete`, "/var/cache/hostq/web")
 		return err
@@ -450,14 +451,14 @@ func (a *App) doctorReport(site Site) DoctorReport {
 
 	// Limits.
 	ini := parseSitePHPIni(a.loadSitePHPIni(site.Domain))
-	if mb := sizeMB(ini["upload_max_filesize"]); site.PHPVersion == "" {
+	mb := sizeMB(ini["upload_max_filesize"])
+	if mb == 0 && site.PHPVersion != "" {
+		mb = serverUploadMB(site.PHPVersion)
+	}
+	if site.PHPVersion == "" {
 		// The limit of the web server is larger.
 	} else if mb >= 0 && mb < 32 {
-		text := "Uploads are limited to what the server's PHP allows, often only 2 MB."
-		if mb > 0 {
-			text = fmt.Sprintf("Uploads are limited to %d MB.", mb)
-		}
-		add(DoctorCheck{Level: "info", Title: "Small upload limit", Text: text + " Choose a preset below if you see \"exceeds the maximum upload size\"."})
+		add(DoctorCheck{Level: "info", Title: "Small upload limit", Text: uploadText(mb) + " Choose a preset below if you see \"exceeds the maximum upload size\"."})
 	} else {
 		good("Uploads of a normal size are allowed")
 	}
@@ -698,6 +699,11 @@ func (a *App) doctorFix(site Site, action, value string) (msg string, secrets ma
 		if !a.inWebRoot(base) || !a.staysInWebRoot(base) {
 			return "", nil, errors.New("the website folder is not inside the web root")
 		}
+		finished, err := workOnFiles(site.Domain)
+		if err != nil {
+			return "", nil, err
+		}
+		defer finished()
 		return "Permissions reset: folders 755, files 644, owned by the website.", nil, a.fixModes(base, "755", fileModeOf(site))
 	case "password":
 		for _, id := range wpAdmins(wp) {

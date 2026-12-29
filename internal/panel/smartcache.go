@@ -234,14 +234,22 @@ func (a *App) clearPages(site Site, paths []string) error {
 		return nil
 	}
 	re := pageMatcher(a.siteHosts(site.Domain), paths)
-	return siteuser.AsFileOwner(fastcgiCacheDir, func() {
-		_ = filepath.WalkDir(fastcgiCacheDir, func(p string, d fs.DirEntry, err error) error {
-			if err == nil && d.Type().IsRegular() && re.MatchString(storedKey(p)) {
-				_ = os.Remove(p)
-			}
-			return nil
-		})
-	})
+	for _, dir := range pageStores(site.Domain) {
+		if !system.FileExists(dir) {
+			continue
+		}
+		if err := siteuser.AsFileOwner(dir, func() {
+			_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() && re.MatchString(storedKey(p)) {
+					_ = os.Remove(p)
+				}
+				return nil
+			})
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ---- Notes from the websites -------------------------------------------------

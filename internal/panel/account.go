@@ -74,7 +74,7 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
 
     client_max_body_size 512m;
 
-    location / {
+%s    location / {
         # Checked, because the port is free for a moment while the panel starts
         # again: a website could take it and get the passwords.
         proxy_pass https://127.0.0.1:%s;
@@ -91,28 +91,17 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
         proxy_send_timeout 600s;
         proxy_buffering off;
     }
-`, port, filepath.Join(a.cfg.DataDir, panelCertFile), a.panelPrint(), proxyHeader, a.proxyProof())
+`, acmeRules("        return 404;\n"), port, filepath.Join(a.cfg.DataDir, panelCertFile), a.panelPrint(), proxyHeader, a.proxyProof())
 
 	var content string
 	if hasSSL {
-		sslIncludes := ""
-		if _, err := os.Stat("/etc/letsencrypt/options-ssl-nginx.conf"); err == nil {
-			sslIncludes += "    include /etc/letsencrypt/options-ssl-nginx.conf;\n"
-		}
-		if _, err := os.Stat("/etc/letsencrypt/ssl-dhparams.pem"); err == nil {
-			sslIncludes += "    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;\n"
-		}
 		content = fmt.Sprintf(`# hostQ panel proxy — auto-managed. Bind the panel UI to %s
-server {
-%s    server_name %s;
-    return 301 https://$host$request_uri;
-}
-server {
+%sserver {
 %s    server_name %s;
     ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;
 %s%s}
-`, hostname, listenOn("80", hasIPv6()), hostname, listenOn("443 ssl http2", ssl6), hostname, hostname, hostname, sslIncludes, body)
+`, hostname, toHTTPS(listenOn("80", hasIPv6()), hostname), listenOn("443 ssl http2", ssl6), hostname, hostname, hostname, tlsLines(), body)
 	} else {
 		content = fmt.Sprintf(`# hostQ panel proxy — auto-managed. Bind the panel UI to %s
 server {
@@ -185,17 +174,23 @@ func (a *App) refreshPanelVhost() {
 
 // setupPanelHostname writes the vhost, optionally runs certbot for SSL, and
 // persists the result. Errors are returned as the message so the caller can
-// surface them via the toast on /account.
+// surface them via the toast on /account. The caller does not hold lockConfig.
 func (a *App) setupPanelHostname(hostname, email string, withSSL bool) (string, error) {
 	hostname = strings.ToLower(strings.TrimSpace(hostname))
 	hostname = strings.TrimPrefix(hostname, "www.")
 	if !domainRe.MatchString(hostname) {
 		return "Invalid hostname", fmt.Errorf("bad hostname")
 	}
-	if owner := a.nameOwner(hostname, ""); owner != "" && owner != "the control panel" {
+	owner, err := "", error(nil)
+	a.withConfigLock(func() {
+		if owner = a.nameOwner(hostname, ""); owner == "" || owner == "the control panel" {
+			owner, err = "", a.applyPanelVhost(hostname, a.certExists(hostname))
+		}
+	})
+	if owner != "" {
 		return "Failed: " + hostname + " already belongs to " + owner + ". Use another name, such as panel." + hostname, fmt.Errorf("name in use")
 	}
-	if err := a.applyPanelVhost(hostname, a.certExists(hostname)); err != nil {
+	if err != nil {
 		return "Failed: Nginx did not accept the address: " + err.Error(), err
 	}
 	state := PanelHostState{Hostname: hostname, SSL: false, Email: email, Updated: time.Now().Format(time.RFC3339)}
@@ -204,7 +199,7 @@ func (a *App) setupPanelHostname(hostname, email string, withSSL bool) (string, 
 			_ = a.savePanelHostState(state)
 			return "Panel hostname set, but SSL needs a valid admin email — re-run with one filled in. HTTP works at http://" + hostname + "/ now.", nil
 		}
-		out, err := runCertbot("--nginx", "--cert-name", hostname, "-d", hostname, "-m", email, "--agree-tos", "--redirect")
+		out, err := a.requestCert([]string{hostname}, "-m", email)
 		if err != nil {
 			_ = a.savePanelHostState(state)
 			a.audit("panel.host-ssl", "failure", hostname)
@@ -213,7 +208,8 @@ func (a *App) setupPanelHostname(hostname, email string, withSSL bool) (string, 
 			return "The hostname works, but only without encryption, because the certificate failed. Keep using https://your-server-ip:port until this is fixed. " + reason + " " + strings.Join(steps, " "), err
 		}
 		// Write the vhost in our own shape again, over certbot's edits.
-		if err := a.applyPanelVhost(hostname, true); err != nil {
+		a.withConfigLock(func() { err = a.applyPanelVhost(hostname, true) })
+		if err != nil {
 			return "Failed: the certificate was issued, but Nginx did not accept it: " + err.Error(), err
 		}
 		state.SSL = true
@@ -276,13 +272,11 @@ func (a *App) accountAction(w http.ResponseWriter, r *http.Request) {
 	case "panel-host-set":
 		var msg string
 		var err error
-		a.withConfigLock(func() {
-			msg, err = a.setupPanelHostname(
-				r.FormValue("hostname"),
-				strings.TrimSpace(r.FormValue("email")),
-				r.FormValue("ssl") == "1",
-			)
-		})
+		msg, err = a.setupPanelHostname(
+			r.FormValue("hostname"),
+			strings.TrimSpace(r.FormValue("email")),
+			r.FormValue("ssl") == "1",
+		)
 		if err != nil {
 			w.Header().Set(resultHeader, "failed")
 		}

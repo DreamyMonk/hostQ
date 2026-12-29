@@ -92,6 +92,9 @@ func Main(version string) {
 	app.refreshDefaultAnswer()
 	ensureRealIP()
 	ensureStaticZip()
+	if err := ensureAcmeDir(); err != nil {
+		log.Printf("folder for certificates: %v", err)
+	}
 	ensureLoginLimit()
 	app.ensureFilter()
 	if err := app.ensureWAF(); err != nil {
@@ -107,6 +110,8 @@ func Main(version string) {
 	go app.watchFilter()
 	go app.watchWaves()
 	go app.watchWAF()
+	go app.watchUploads()
+	go func() { _ = app.emptyTrash() }()
 	go app.keepLocked()
 	go app.watchSiteRedis()
 	go func() {

@@ -39,6 +39,7 @@ cmd_selinux() {
 fcontext -a -f a -t httpd_sys_rw_content_t '/var/www(/.*)?'
 fcontext -a -f a -t httpd_sys_rw_content_t '/var/lib/hostq-cache(/.*)?'
 fcontext -a -f a -t httpd_sys_rw_content_t '/var/lib/hostq-pma(/.*)?'
+fcontext -a -f a -t httpd_sys_content_t '/var/lib/hostq-acme(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/var/lib/php/sessions(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/run/php(/.*)?'
 fcontext -a -f a -t httpd_var_run_t '/run/hostq-apache-[^/]+(/.*)?'

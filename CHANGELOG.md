@@ -40,7 +40,17 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - **One website cannot take every database connection.** The Tuner allows more of them
   when there are more websites, and each website gets at most two thirds. Press **Tune**
   again to use it.
-- **Security updates and slow DNS no longer hold up other changes** in the panel.
+- **Uploads of up to 64 MB** on every website, also on those that you have. PHP alone
+  allows 2 MB, which is less than many photos. A limit that you chose yourself stays, for
+  the server or for one website.
+- **Each website has its own page cache.** Before, all of them shared 512 MB, and a search
+  engine reading one website could push out the pages of the others. Press **Refresh all
+  websites** to use it on the ones you have.
+- **A plugin cannot clear the compiled PHP of all websites any more.** Some do that after
+  every change, and then every website was slow for a moment. Changed files still show
+  within two seconds. This too comes with **Refresh all websites**.
+- **Slow work no longer holds up other changes** in the panel: security updates, slow DNS,
+  new certificates, deleting a large website, and resetting its file permissions.
 - **A website keeps its own Linux user for good.** The button to share the common user
   again is gone.
 - **Valkey instead of Redis on new servers**, where the system offers it: Ubuntu 24.04
