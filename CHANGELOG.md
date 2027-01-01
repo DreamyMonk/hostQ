@@ -3,6 +3,16 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
+## Next version
+
+### Added
+
+- **Speed**, a new page for WordPress websites. **Check now** measures the front page
+  without a cache and shows which plugins take time, how much data every page loads, and
+  which caches are off. **Clean** makes a backup and deletes expired data and old versions
+  of pages. Three switches, all off, leave out the emoji script, make the requests of the
+  admin area less frequent, and keep only 10 versions of a page.
+
 ## v0.28.0
 
 ### Added

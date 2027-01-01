@@ -180,6 +180,35 @@ The file sends nothing over the network and holds no password. It leaves a note 
 `/var/lib/hostq-cache/`, in a folder that only its own website and hostQ can open. To switch
 it off by hand, put `define('HOSTQ_CACHE', false);` into `wp-config.php`.
 
+## Find what slows WordPress down
+
+Open a website, then **WordPress → Speed** and press **Check now**. hostQ makes the front
+page four times without the page cache and shows:
+
+- how long it took, and how much of that each plugin needed
+- how much data WordPress loads for every page, and the largest parts of it
+- expired data and old versions of pages that can go
+- which caches are off
+
+Only the front page is measured, so a plugin that is slow in the basket of a shop does not
+show. For the measuring, hostQ puts one file into `wp-content/mu-plugins/` and removes it
+after some seconds. It answers only hostQ. Visitors notice nothing.
+
+**Clean** makes a backup first. Then it deletes expired data, and old versions of pages
+except the newest 10 of each. Pages, comments and settings are not touched.
+
+**Your choice** has three switches. They are off until you turn them on:
+
+| Switch | What it does |
+|---|---|
+| No emoji script | Leaves out a script that only very old browsers need |
+| Fewer requests from the admin area | Open admin pages ask the server every two minutes. Notices come later, such as that somebody else edits the same page |
+| Keep 10 old versions of a page | WordPress otherwise keeps every version that was ever saved |
+
+They are in the file `wp-content/mu-plugins/hostq-speed.php`, which hostQ removes when all
+are off. hostQ does not combine or delay scripts and styles, because that often breaks
+shops and page builders.
+
 ## Smaller pictures (WebP)
 
 Off until you turn it on under **Caching** on the page of a website. hostQ then

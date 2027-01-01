@@ -82,6 +82,8 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 	back := "/site?domain=" + queryEscape(site.Domain) + "&tab=" + tab
 	if v := r.FormValue("part"); tab == "wordpress" && (v == "themes" || v == "users" || v == "tools") {
 		back += "&part=" + v
+	} else if strings.HasPrefix(action, "wp-speed-") {
+		back += "&part=speed"
 	}
 	who, status := site.Domain, "success"
 	if c, ok := customerOf(r); ok {

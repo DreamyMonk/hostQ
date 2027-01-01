@@ -21,6 +21,29 @@
     <div class="modal-foot"><button type="button" class="btn" data-click="closeModal" data-arg="m-wpadd">Cancel</button><button class="btn primary" name="action" value="wp-{{$k}}-install">Install</button></div></form></div></div>
 {{end}}
 
+{{define "wpspeed"}}{{$d := .D}}{{$r := .S.Report}}
+<div class="pk-box"><div class="pk-box-h">What takes time
+  <form method="post" action="/site-tool" style="margin-left:auto" data-busy="Measuring…" data-hint="This takes up to a minute."><input type="hidden" name="domain" value="{{$d}}"><button class="btn mini{{if $r.When.IsZero}} primary{{end}}" name="action" value="wp-speed-check">{{icon "refresh"}} {{if $r.When.IsZero}}Check now{{else}}Check again{{end}}</button></form></div><div class="pk-box-b">
+  {{if $r.When.IsZero}}<p class="muted">hostQ makes the front page a few times without any cache and looks which plugins take time. Nothing is changed.</p>
+  {{else}}{{if $r.Why}}<p>The front page could not be measured: {{$r.Why}}.</p>
+  {{else}}<p><b>{{$r.Took}}</b> to make the front page, with {{$r.Queries}} questions to the database. <span class="muted">That is without the page cache. Visitors who get a stored page do not wait for this.</span></p>
+  {{with $r.Slowest}}<div style="overflow-x:auto"><table><thead><tr><th>Plugin</th><th>Time</th><th>Part of the page</th></tr></thead><tbody>
+  {{range .}}<tr><td><strong>{{.Title}}</strong></td><td>{{.Took}}</td><td>{{$r.Share .}}%</td></tr>{{end}}
+  <tr><td class="muted">WordPress and the theme</td><td class="muted">{{$r.Rest}}</td><td></td></tr></tbody></table></div>
+  <p class="muted">Only the front page was measured. A plugin can take its time on other pages, such as the basket of a shop.</p>
+  {{else}}<p>No plugin takes time on the front page.</p>{{end}}{{end}}
+  <p class="muted" style="margin-bottom:0">Checked {{$r.When.Local.Format "2 Jan 2006, 15:04"}}.</p>{{end}}</div></div>
+
+{{if not $r.When.IsZero}}<div class="pk-box"><div class="pk-box-h">The database</div><div class="pk-box-b">
+  <div class="health-row {{if $r.AutoMuch}}warn{{else}}ok{{end}}"><span class="h-ic" aria-hidden="true">{{if $r.AutoMuch}}{{icon "alert"}}{{else}}{{icon "check"}}{{end}}</span><b>Settings</b><span>Every page loads {{$r.AutoSize}} of settings.{{if $r.AutoMuch}} That is a lot. The largest: {{range $i, $o := $r.AutoTop}}{{if $i}}, {{end}}<span class="mono">{{$o.Name}}</span> {{$o.Size}}{{end}}. The names often tell which plugin they belong to.{{end}}</span></div>
+  <div class="health-row {{if $r.Litter}}tip{{else}}ok{{end}}"><span class="h-ic" aria-hidden="true">{{if $r.Litter}}{{icon "info"}}{{else}}{{icon "check"}}{{end}}</span><b>Leftovers</b><span>{{if $r.Litter}}{{$r.Expired}} expired entries, and {{$r.Versions}} old versions of pages. The newest 10 versions of each page stay.{{else}}Nothing to clean.{{end}}</span>{{if $r.Litter}}<div class="h-act"><form method="post" action="/site-tool" data-busy="Cleaning…" data-hint="hostQ makes a backup first. This can take a few minutes." data-confirm="Clean the database of {{$d}}? hostQ makes a backup first. Then it deletes expired entries, and old versions of pages except the newest 10 of each."><input type="hidden" name="domain" value="{{$d}}"><button class="btn mini" name="action" value="wp-speed-clean">Clean</button></form></div>{{end}}</div></div></div>{{end}}
+
+<div class="pk-box"><div class="pk-box-h">Caches<a class="btn mini" style="margin-left:auto" href="/site?domain={{$d}}&tab=cache">Open Caching</a></div><div class="pk-box-b">
+  {{range .S.Caches}}<div class="health-row {{.Level}}"><span class="h-ic" aria-hidden="true">{{if eq .Level "ok"}}{{icon "check"}}{{else}}{{icon "info"}}{{end}}</span><b>{{.Title}}</b><span>{{.Text}}</span></div>{{end}}</div></div>
+
+<div class="pk-box"><div class="pk-box-h">Your choice</div>{{range .S.Switches}}<div class="doc-row"><div class="grow"><b>{{.Name}}</b><p>{{.Text}}</p></div>{{template "switch" (dict "To" "/site-tool" "D" $d "N" .Name "On" .On "A" (print "wp-speed-" .ID "-on") "B" (print "wp-speed-" .ID "-off"))}}</div>{{end}}</div>
+{{end}}
+
 {{define "t-wp"}}{{$d := .Site.Domain}}{{$p := .Part}}{{if .Site.App}}{{template "phponly" .}}{{else}}
 {{if .WPPass}}{{template "secret" (dict "Title" (print "New WordPress password for " .WPUser) "User" .WPUser "Pass" .WPPass)}}{{end}}
 {{if .NoCLI}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">{{if .Customer}}WordPress tools are not installed on this server. Ask your administrator to enable them.{{else}}WP-CLI is not installed on this server, so hostQ cannot manage WordPress.{{end}}</div></div>{{end}}
@@ -36,8 +59,10 @@
   <a href="/site?domain={{$d}}&tab=wordpress"{{if eq $p "plugins"}} class="active" aria-current="page"{{end}}>Plugins</a>
   <a href="/site?domain={{$d}}&tab=wordpress&part=themes"{{if eq $p "themes"}} class="active" aria-current="page"{{end}}>Themes</a>
   <a href="/site?domain={{$d}}&tab=wordpress&part=users"{{if eq $p "users"}} class="active" aria-current="page"{{end}}>Users</a>
-  <a href="/site?domain={{$d}}&tab=wordpress&part=tools"{{if eq $p "tools"}} class="active" aria-current="page"{{end}}>Tools</a></nav>
-{{if eq $p "plugins"}}{{template "wpitems" (dict "Kind" "plugin" "Part" $p "D" $d "Items" $w.Plugins)}}
+  <a href="/site?domain={{$d}}&tab=wordpress&part=tools"{{if eq $p "tools"}} class="active" aria-current="page"{{end}}>Tools</a>
+  <a href="/site?domain={{$d}}&tab=wordpress&part=speed"{{if eq $p "speed"}} class="active" aria-current="page"{{end}}>Speed</a></nav>
+{{if eq $p "speed"}}{{template "wpspeed" (dict "D" $d "S" .Speed "Customer" .Customer)}}
+{{else if eq $p "plugins"}}{{template "wpitems" (dict "Kind" "plugin" "Part" $p "D" $d "Items" $w.Plugins)}}
 {{else if eq $p "themes"}}{{template "wpitems" (dict "Kind" "theme" "Part" $p "D" $d "Items" $w.Themes)}}
 {{else if eq $p "users"}}<div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>
   {{range $w.Users}}<tr><td><strong>{{.Login}}</strong></td><td class="muted">{{.Email}}</td><td>{{.Roles}}</td>

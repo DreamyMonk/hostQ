@@ -347,6 +347,7 @@ func (a *App) watchSmart() {
 	for i := 0; ; i++ {
 		if i%1800 == 1799 { // once an hour: a backup that was put back can bring an old one
 			a.refreshSmartPlugins()
+			a.refreshSpeedPlugins()
 		}
 		if atomic.SwapInt32(&smartChanged, 0) == 1 || i%15 == 0 { // every half minute
 			sites = sites[:0]

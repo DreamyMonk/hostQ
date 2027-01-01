@@ -147,6 +147,10 @@ func (a *App) wpTab(site Site, data map[string]any) {
 	s, ok := a.wpState(site)
 	data["HasWP"], data["WP"], data["NoCLI"] = ok, s, !wpCLIInstalled()
 	part, _ := data["Part"].(string)
+	if part == "speed" && ok {
+		data["Speed"] = a.speedView(site, s.Path, data["Customer"] != nil)
+		return
+	}
 	if part != "themes" && part != "users" && part != "tools" {
 		part = "plugins"
 	}
@@ -247,6 +251,9 @@ func (a *App) wpTool(r *http.Request, site Site, customer bool, action string) (
 			return res, errors.New("the address must be one of this website's own names, for example https://" + site.Domain)
 		}
 		return toolResult{msg: "WordPress now uses " + u.String() + "."}, a.wpMove(root, u)
+	}
+	if strings.HasPrefix(action, "wp-speed-") {
+		return a.speedTool(site, root, customer, action)
 	}
 	name := r.FormValue("name")
 	steps, msg, grows, err := wpSteps(action, name)

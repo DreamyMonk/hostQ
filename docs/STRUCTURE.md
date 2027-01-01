@@ -79,7 +79,7 @@ its own when it can work without `App`.
 | Moving websites from another server | `moving.go`, `movingcopy.go`, `movingpage.go` |
 | Taking hostQ off a server | `uninstall.go` |
 | Keeping websites apart and safe | `separate.go`, `separatenew.go`, `guard.go`, `codelock.go`, `attackfilter.go`, `attackwave.go`, `attackspage.go`, `modsecurity.go`, `wafapache.go` |
-| Speed | `smartcache.go`, `cachehint.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `phplimits.go`, `swap.go` |
+| Speed | `smartcache.go`, `cachehint.go`, `wpspeed.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `phplimits.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |
 | PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpservice.go`, `uploadlimit.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |

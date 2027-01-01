@@ -13,6 +13,12 @@ var (
 	//go:embed hostq-cache.php
 	CachePlugin string // the WordPress plugin that empties the page cache
 
+	//go:embed hostq-speed.php
+	SpeedPlugin string // the WordPress plugin with the switches of the page Speed
+
+	//go:embed hostq-measure.php
+	MeasurePlugin string // is in a WordPress for some seconds to find slow plugins
+
 	//go:embed hostq-lock.php
 	LockPlugin string // the WordPress plugin of websites with locked code
 )

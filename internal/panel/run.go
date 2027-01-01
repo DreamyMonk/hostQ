@@ -126,6 +126,7 @@ func Main(version string) {
 	go app.watchSiteRedis()
 	go func() {
 		app.refreshSmartPlugins()
+		app.refreshSpeedPlugins()
 		app.watchSmart()
 	}()
 
