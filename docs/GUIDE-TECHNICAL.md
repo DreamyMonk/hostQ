@@ -40,7 +40,7 @@ Put these in front of the last `bash` to change what it does, for example
 | `HOSTQ_WITH_APACHE` | `false` | Also install Apache behind Nginx, for `.htaccess` |
 | `HOSTQ_ASSUME_YES` | `false` | Skip the confirmation (scripts, cloud-init) |
 | `PANEL_PUBLIC_PORT` | `8090` | Port for direct panel access |
-| `HOSTQ_VERSION` | latest | Install this release, such as `v0.27.0` (not with `install.sh` itself) |
+| `HOSTQ_VERSION` | latest | Install this release, such as `v0.28.0` (not with `install.sh` itself) |
 | `HOSTQ_SWAP_MB` | `2048` | Size of the swap file in MB; `0` for none |
 
 What it installs:

@@ -3,7 +3,7 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
-## Next version
+## v0.28.0
 
 ### Added
 

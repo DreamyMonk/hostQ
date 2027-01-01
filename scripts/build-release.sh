@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the finished programs of a release from what is committed:
 #
-#   bash scripts/build-release.sh v0.27.0 FOLDER
+#   bash scripts/build-release.sh v0.28.0 FOLDER
 #
 # The same source gives the same files, byte for byte, on every computer. So
 # anybody can check that the files of a release were made from its source:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetches the finished program of a release into a folder, and prints where it is:
 #
-#   bash scripts/hostq-binary.sh v0.27.0 FOLDER
+#   bash scripts/hostq-binary.sh v0.28.0 FOLDER
 #
 # BINARIES has the checksums. It is part of the signed release, so only call this
 # after the signature of the source was checked. It ends with 1 when there is no
