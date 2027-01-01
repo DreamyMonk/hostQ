@@ -71,7 +71,7 @@ so that other providers accept its messages. A mail service does that better.
 | Apache | Optional, behind Nginx, for websites that need `.htaccess`. Each of them has its own |
 | Moving | Fetches websites from another server with hostQ, CloudPanel or ISPConfig. The old server is only read |
 | Node.js and Python | Optional, for websites that are an app |
-| ModSecurity | Optional, on Debian and Ubuntu, with a list of what it found and a button to allow it |
+| ModSecurity | Optional, with a list of what it found and a button to allow it |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
 | Attack filter | Refuses harmful requests, blocks addresses that keep trying, and checks new visitors when a website gets too many at once. Off until you turn it on |
@@ -527,9 +527,12 @@ the server.
 
 ### ModSecurity
 
-An optional extra on Debian and Ubuntu, which you install under **Services**. Rocky Linux
-and AlmaLinux 10 have no package of it for Nginx. The attack filter looks only at
+An optional extra, which you install under **Services**. The attack filter looks only at
 addresses. ModSecurity also checks what visitors send in forms, against the rules of OWASP.
+
+Rocky Linux and AlmaLinux 10 have no package of it for Nginx, but one for Apache. There it
+works for websites that you switch to Apache, on the page **Web server**. They cannot use
+the page cache. The attack filter works for all websites.
 
 It is off for every website until you turn it on, on the page **Web server** of the website:
 
@@ -541,8 +544,8 @@ It is off for every website until you turn it on, on the page **Web server** of 
 Do not skip the first step. In our tests, the rules took saving a page in Elementor, custom
 CSS and an ordinary message in a contact form for attacks.
 
-It needs about 20 to 40 MB of memory for the whole server, and 1 to 3 milliseconds for each
-page. Pictures, styles and scripts are not checked, and neither is what is in uploads above
+It needs about 20 to 40 MB of memory for the whole server, or about 40 MB for each website
+on Rocky and Alma, and 1 to 3 milliseconds for each page. Pictures, styles and scripts are not checked, and neither is what is in uploads above
 1 MB. hostQ keeps the page and the kind of rule for 30 days, not what the visitor typed. It
 does not replace updates of WordPress and its plugins.
 

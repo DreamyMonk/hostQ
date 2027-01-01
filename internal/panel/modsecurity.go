@@ -1,7 +1,6 @@
 package panel
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"io"
@@ -32,8 +31,16 @@ var (
 	wafRulesPath = "/etc/nginx/hostq-modsecurity.rules"
 	wafModules   = "/etc/nginx/modules-enabled/*modsecurity*.conf"
 	wafOwasp     = "/usr/share/modsecurity-crs/rules"
-	wafLogDir    = "/var/log/hostq-modsecurity"
+	wafLogDir    = wafLogsOf(distro.Here)
 )
+
+// wafLogsOf gives Apache a folder among its own logs, where SELinux lets it write.
+func wafLogsOf(s distro.System) string {
+	if s.UsesDNF() {
+		return s.ApacheLogs + "/hostq-modsecurity"
+	}
+	return "/var/log/hostq-modsecurity"
+}
 
 const (
 	wafID       = "modsecurity" // on the page Services
@@ -52,7 +59,13 @@ modsecurity_rules_file /etc/nginx/hostq-modsecurity.rules;
 // upload would be in the memory of Nginx as a whole.
 const wafRules = `# hostQ managed. The rules that all websites share, see modsecurity.go.
 SecRuleEngine Off
-SecRequestBodyAccess On
+` + wafLimits + `SecAuditLogFormat JSON
+` + wafSkips + `Include /etc/modsecurity/crs/crs-setup.conf
+SecAction "id:900130,phase:1,nolog,pass,t:none,setvar:tx.crs_exclusions_wordpress=1"
+` + wafMethods + `Include /usr/share/modsecurity-crs/rules/*.conf
+`
+
+const wafLimits = `SecRequestBodyAccess On
 SecRequestBodyLimit 8388608
 SecRequestBodyNoFilesLimit 1048576
 SecRequestBodyLimitAction ProcessPartial
@@ -61,14 +74,14 @@ SecAuditEngine RelevantOnly
 SecAuditLogRelevantStatus "^$"
 SecAuditLogParts AHZ
 SecAuditLogType Serial
-SecAuditLogFormat JSON
-SecRule REQUEST_METHOD "@rx ^(?:GET|HEAD)$" "id:9900001,phase:1,pass,nolog,t:none,chain"
+`
+
+const wafSkips = `SecRule REQUEST_METHOD "@rx ^(?:GET|HEAD)$" "id:9900001,phase:1,pass,nolog,t:none,chain"
     SecRule REQUEST_URI "@rx ^(?!.*\.ph)[^?]*\.(?:css|js|jpe?g|png|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|mp3)(?:\?ver=[A-Za-z0-9._-]{0,40})?$" "t:none,ctl:ruleEngine=Off"
 SecRule REQUEST_HEADERS:Content-Length "@gt 1048576" "id:9900002,phase:1,pass,nolog,t:none,ctl:requestBodyAccess=Off"
-Include /etc/modsecurity/crs/crs-setup.conf
-SecAction "id:900130,phase:1,nolog,pass,t:none,setvar:tx.crs_exclusions_wordpress=1"
-SecAction "id:900200,phase:1,nolog,pass,t:none,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
-Include /usr/share/modsecurity-crs/rules/*.conf
+`
+
+const wafMethods = `SecAction "id:900200,phase:1,nolog,pass,t:none,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
 `
 
 // WAFAllow turns rules off for one page. A star in Page stands for a number.
@@ -84,17 +97,32 @@ var (
 
 // wafKinds says in plain words what a group of rules looks for.
 var wafKinds = map[int]string{
-	911: "Unusual kind of request", 913: "Program that looks for holes", 920: "Unusual request", 921: "Unusual request",
+	911: "Unusual kind of request", 913: "Program that looks for holes", 920: "Unusual request", 921: "Unusual request", 922: "Unusual request",
 	930: "Address of a file on the server", 931: "Address of a foreign program", 932: "Commands for the server",
 	933: "PHP code", 934: "Program code", 941: "Script or HTML", 942: "Database commands", 943: "Foreign session", 944: "Java code",
 }
 
-func wafAvailable() bool { return !distro.Here.UsesDNF() }
-func wafReady() bool     { return system.FileExists(wafConfPath) }
+func wafReady() bool {
+	if wafInApache() {
+		return wafApacheReady()
+	}
+	return system.FileExists(wafConfPath)
+}
+
+// wafEngine is the word of ModSecurity for what somebody chose.
+func wafEngine(mode string) string {
+	return map[string]string{"watch": "DetectionOnly", "block": "On"}[mode]
+}
 
 // ensureWAF writes the settings when ModSecurity is installed. It runs at the
 // start too, because a new hostQ can have better rules.
 func (a *App) ensureWAF() error {
+	if wafInApache() {
+		if !wafApacheReady() {
+			return nil
+		}
+		return os.MkdirAll(wafLogDir, 0700)
+	}
 	if found, _ := filepath.Glob(wafModules); len(found) == 0 || !system.FileExists(wafOwasp) {
 		return nil
 	}
@@ -132,12 +160,16 @@ func wafLog(domain string) string { return filepath.Join(wafLogDir, domain+".log
 
 // wafLines are for the server block of a website.
 func wafLines(web WebRules, domain string) string {
-	engine := map[string]string{"watch": "DetectionOnly", "block": "On"}[web.WAF]
-	if engine == "" || !wafReady() {
+	engine := wafEngine(web.WAF)
+	if engine == "" || wafInApache() || !wafReady() {
 		return ""
 	}
+	return "    modsecurity on;\n    modsecurity_rules 'SecRuleEngine " + engine + "\nSecAuditLog " + filepath.ToSlash(wafLog(domain)) + "\n" + wafExceptions(web) + "';\n"
+}
+
+// wafExceptions are the rules for what somebody allowed.
+func wafExceptions(web WebRules) string {
 	b := strings.Builder{}
-	b.WriteString("    modsecurity on;\n    modsecurity_rules 'SecRuleEngine " + engine + "\nSecAuditLog " + filepath.ToSlash(wafLog(domain)) + "\n")
 	for i, allow := range web.WAFAllow {
 		if checkWAFAllow(allow) != nil {
 			continue
@@ -149,7 +181,7 @@ func wafLines(web WebRules, domain string) string {
 		page := strings.NewReplacer(".", "[.]", "*", "[0-9]+").Replace(allow.Page)
 		b.WriteString(`SecRule REQUEST_FILENAME "@rx ^` + page + `$" "id:` + strconv.Itoa(9910000+i) + `,phase:1,pass,nolog,t:none` + off + "\"\n")
 	}
-	return b.String() + "';\n"
+	return b.String()
 }
 
 func checkWAFAllow(allow WAFAllow) error {
@@ -297,14 +329,23 @@ func readWAFLine(line []byte) (h WAFHit, ok bool) {
 	if json.Unmarshal(line, &entry) != nil {
 		return h, false
 	}
-	t := entry.Transaction
-	h.Page, _, _ = strings.Cut(t.Request.URI, "?")
+	t, ids := entry.Transaction, []string{}
+	for _, m := range t.Messages {
+		ids = append(ids, m.Details.RuleID)
+	}
+	page, _, _ := strings.Cut(t.Request.URI, "?")
+	return wafHit(page, t.Producer.Engine, ids)
+}
+
+// wafHit puts together what a log says about one request.
+func wafHit(page, engine string, ids []string) (h WAFHit, ok bool) {
+	h.Page = page
 	for i := 0; i < 2; i++ { // twice, for numbers next to each other
 		h.Page = wafNumberRe.ReplaceAllString(h.Page, "/*$1")
 	}
 	h.Page = system.Shorten(h.Page, 200)
-	for _, m := range t.Messages {
-		id, _ := strconv.Atoi(m.Details.RuleID)
+	for _, s := range ids {
+		id, _ := strconv.Atoi(s)
 		if id == 949110 {
 			ok = true
 		} else if wafKinds[id/1000] != "" && !hasInt(h.Rules, id) {
@@ -312,7 +353,7 @@ func readWAFLine(line []byte) (h WAFHit, ok bool) {
 		}
 	}
 	sort.Ints(h.Rules)
-	h.Blocked = t.Producer.Engine == "Enabled"
+	h.Blocked = strings.EqualFold(engine, "enabled")
 	return h, ok && len(h.Rules) > 0
 }
 
@@ -348,13 +389,9 @@ func (a *App) wafLook(now time.Time) {
 			continue
 		}
 		domain, found := strings.TrimSuffix(filepath.Base(path), ".log"), []WAFHit{}
-		lines := bufio.NewScanner(io.LimitReader(f, wafReadMax))
-		lines.Buffer(nil, 1<<20)
-		for lines.Scan() {
-			if h, ok := readWAFLine(lines.Bytes()); ok {
-				h.Last = now
-				found = append(found, h)
-			}
+		for _, h := range readWAFLog(io.LimitReader(f, wafReadMax)) {
+			h.Last = now
+			found = append(found, h)
 		}
 		_ = f.Truncate(0)
 		_ = f.Close()
@@ -408,14 +445,21 @@ func (a *App) forgetWAFHit(domain, page string) {
 }
 
 type WAFView struct {
-	Ready, Available bool
-	Mode             string
-	Hits             []WAFHit
-	Allowed          []WAFAllow
+	Ready   bool // it can be turned on for this website
+	Apache  bool // it is installed, but this website does not run on Apache
+	Mode    string
+	Hits    []WAFHit
+	Allowed []WAFAllow
 }
 
 func (a *App) wafView(domain string, web WebRules) WAFView {
-	v := WAFView{Ready: wafReady(), Available: wafAvailable(), Mode: web.WAF, Allowed: web.WAFAllow}
+	v := WAFView{Ready: wafReady(), Mode: web.WAF, Allowed: web.WAFAllow}
+	if v.Ready && !a.wafFits(domain) {
+		v.Ready, v.Apache = false, true
+	}
+	if !v.Ready { // whatever was chosen, nothing is checked now
+		v.Mode = ""
+	}
 	if v.Ready && v.Mode != "" {
 		v.Hits = a.loadWAFHits(domain)
 	}

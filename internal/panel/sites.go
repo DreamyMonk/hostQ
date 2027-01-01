@@ -458,7 +458,11 @@ func (a *App) siteAction(w http.ResponseWriter, r *http.Request) {
 		done("nginx", "Switched "+domain+" to Apache. Its .htaccess files work now.", a.setBackend(site, "apache"))
 		return
 	case "backend-nginx":
-		done("nginx", "Switched "+domain+" back to Nginx.", a.setBackend(site, "nginx"))
+		said := "Switched " + domain + " back to Nginx."
+		if wafInApache() && a.wafOn(domain) {
+			said += " ModSecurity does not check it any more, because that needs Apache on this server."
+		}
+		done("nginx", said, a.setBackend(site, "nginx"))
 		return
 	case "permissions":
 		finished, err := workOnFiles(domain)

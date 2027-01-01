@@ -74,7 +74,7 @@ func (a *App) listServices() []PackageInfo { return a.listManagedUnits() }
 func (a *App) sitesOn(id string) []string {
 	sites := []string{}
 	for _, m := range a.listSiteMeta() {
-		if id == "redis" && hasSiteRedis(m.Domain) || id == wafID && a.loadWebRules(m.Domain).WAF != "" {
+		if id == "redis" && hasSiteRedis(m.Domain) || id == wafID && a.wafOn(m.Domain) {
 			sites = append(sites, m.Domain)
 			continue
 		}
@@ -115,7 +115,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if def.Apt == "" {
-			output = def.Name + " is not managed by apt."
+			output = def.Name + " is not a package of the system."
 			break
 		}
 		if def.ID == "phpmyadmin" {
@@ -128,12 +128,21 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if def.ID == wafID {
-			if err := a.ensureWAF(); err != nil {
-				output = "Install failed: " + def.Name + " is installed, but Nginx does not accept its settings: " + err.Error()
+			err := a.ensureWAF()
+			if err == nil && wafInApache() { // it may have brought Apache along
+				if err = a.ensureApacheHybrid(); err == nil {
+					err = a.reloadWAFSites()
+				}
+			}
+			if err != nil {
+				output = "Install failed: " + def.Name + " is installed, but the web server does not accept its settings: " + err.Error()
 				a.audit("packages.install", "failure", id)
 				break
 			}
 			output = def.Name + " installed. It is off for every website until you turn it on, on the page Web server of the website."
+			if wafInApache() {
+				output = def.Name + " installed. You can turn it on for websites that run on Apache, on the page Web server of the website."
+			}
 			a.audit("packages.install", "success", id)
 			break
 		}
@@ -193,7 +202,7 @@ func (a *App) servicesAction(w http.ResponseWriter, r *http.Request) {
 		a.cache.invalidate("services", "php")
 	case "uninstall":
 		if def.Apt == "" && def.Runtime == "" {
-			output = def.Name + " is not managed by apt."
+			output = def.Name + " is not a package of the system."
 			break
 		}
 		if def.ID == "nginx" {

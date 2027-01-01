@@ -104,7 +104,7 @@ func (a *App) stackReport() stack.Report {
 			it.Note = "Contains every nginx.org fix up to " + stack.AdvisoryDate + "."
 		case it.Candidate != "":
 			it.Level, it.Status = "bad", "Security update available"
-			it.Note = "A newer package is available from your apt sources. Apply updates to install it."
+			it.Note = "A newer package is available from the package sources of this server. Apply updates to install it."
 		case stack.DistroNginxFixed(pkg):
 			it.Level, it.Status = "ok", "Patched by Ubuntu"
 			it.MinSafe = pkg
@@ -154,7 +154,7 @@ func (a *App) stackReport() stack.Report {
 			it.Note = "Update to " + stack.UpstreamVersion(it.Candidate) + ", which has the security fixes up to 17 Dec 2026."
 		default:
 			it.Level, it.Status = "bad", "Vulnerable"
-			it.Note = "Below " + min + " and no fixed package in your apt sources."
+			it.Note = "Below " + min + " and no fixed package in the package sources of this server."
 			if stack.OldPHPSource(stack.AptLists) {
 				it.Note = "Below " + min + ". This server still gets PHP from a source that was shut down on 20 Nov 2026. " +
 					"Apply updates: that changes it to the maintainer's new one, packages.sury.org, and installs the fixes."
@@ -170,14 +170,14 @@ func (a *App) stackReport() stack.Report {
 	// OpenSSL (TLS for both Nginx and PHP's openssl ext).
 	for _, pkg := range []string{"openssl"} {
 		if v := stack.DpkgVersion(pkg); v != "" {
-			it := stack.Item{Name: "OpenSSL", Installed: stack.UpstreamVersion(v), Package: v, MinSafe: "latest from apt"}
+			it := stack.Item{Name: "OpenSSL", Installed: stack.UpstreamVersion(v), Package: v, MinSafe: "the newest package"}
 			if c := stack.AptCandidate(pkg); c != "" && c != v {
 				it.Candidate = c
 				it.Level, it.Status = "warn", "Update available"
 				it.Note = "A newer OpenSSL package is available."
 			} else {
 				it.Level, it.Status = "ok", "Current"
-				it.Note = "Matches the newest package in your apt sources."
+				it.Note = "Matches the newest package of this server."
 			}
 			rep.Items = append(rep.Items, it)
 		}

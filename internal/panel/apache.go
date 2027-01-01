@@ -118,7 +118,7 @@ func (a *App) installApache() error {
 	if !apacheInstalled() {
 		def, _ := a.findPackageDef("apache")
 		if out, err := aptInstall(def.Apt); err != nil {
-			return fmt.Errorf("apt install failed: %s", system.Tail(string(out), 300))
+			return fmt.Errorf("the install failed: %s", system.Tail(string(out), 300))
 		}
 	}
 	return a.ensureApacheHybrid()
@@ -205,9 +205,17 @@ func (a *App) writeApacheSite(m SiteMeta) error {
 		if wp, ok := a.siteWP(Site{Domain: domain, Root: root}); ok && !a.loadWebRules(domain).UploadPHP {
 			conf = guardApache(conf, wp)
 		}
+		if m.User != "" {
+			conf = wafApache(a.loadWebRules(domain), domain) + conf
+		}
 		return conf
 	}
 	if m.User != "" {
+		if wafInApache() {
+			if err := a.ensureWAF(); err != nil {
+				return err
+			}
+		}
 		if err := a.ensurePool(m); err != nil {
 			return err
 		}

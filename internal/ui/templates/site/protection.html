@@ -40,5 +40,5 @@
   {{else}}<p class="muted">Nothing yet.</p>{{end}}
   {{if $w.Allowed}}<p><b>Allowed</b></p><div style="overflow-x:auto"><table><thead><tr><th>Page</th><th>What</th><th></th></tr></thead><tbody>
   {{range $w.Allowed}}<tr><td class="mono" style="overflow-wrap:anywhere;min-width:12em">{{.Page}}</td><td>{{.Means}}</td><td class="right-col"><form method="post" action="/site-tool"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="page" value="{{.Page}}"><button class="btn mini" name="action" value="web-waf-forget">Check again</button></form></td></tr>{{end}}</tbody></table></div>{{end}}{{end}}
-  {{else if $w.Available}}<p class="muted">It is not installed. You can install it on the page <a href="/services">Services</a>.</p>
-  {{else}}<p class="muted">Rocky Linux and AlmaLinux 10 do not offer it for Nginx. The attack filter above works here.</p>{{end}}</div>{{end}}{{end}}
+  {{else if $w.Apache}}<p class="muted">On Rocky Linux and AlmaLinux, it works only for websites that run on Apache. You can switch this website under <b>Web server</b> on this page. The attack filter above also works without Apache.</p>
+  {{else}}<p class="muted">It is not installed. You can install it on the page <a href="/services">Services</a>.</p>{{end}}</div>{{end}}{{end}}

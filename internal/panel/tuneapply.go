@@ -314,6 +314,9 @@ func (a *App) currentPlan() (tuner.Plan, error) {
 	}
 	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive(store().unit()) || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache(), OwnApache: len(siteApacheUsers()), OwnWorkers: a.ownWorkers(mem)}
 	in.Apps, in.AppsMB = a.appsHere()
+	if wafInApache() && wafReady() {
+		in.ApacheWAF = len(a.sitesOn(wafID))
+	}
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])

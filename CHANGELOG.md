@@ -15,6 +15,9 @@ What changes for you in each version. Releases before v0.26.0 are described on
 - **Caching in the health list of a WordPress website.** It says when the cache plugin of
   hostQ is missing, when WordPress does not use its Redis, and when the page cache or smart
   clearing is off. A button repairs it or turns it on. The X closes a hint for good.
+- **ModSecurity on Rocky Linux and AlmaLinux**, for websites that run on Apache. These
+  systems have no package of it for Nginx. Like on Debian and Ubuntu, it is optional and
+  off until you turn it on for a website.
 
 ### Fixed
 

@@ -266,6 +266,10 @@ func (a *App) webTool(r *http.Request, site Site, customer bool, action string) 
 			res.msg, err = a.setWave(now, action == "web-wave-on", time.Now())
 			return
 		}
+		if action == "web-waf" && r.FormValue("mode") != "" && !a.wafFits(site.Domain) {
+			err = errors.New("on this server, ModSecurity only works for websites that run on Apache")
+			return
+		}
 		old := a.loadWebRules(site.Domain)
 		next := old
 		if res.msg, err = changeWebRules(&next, r, action); err != nil {

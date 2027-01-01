@@ -40,6 +40,7 @@ type Input struct {
 	Redis, Apache bool
 	OwnRedis      int // websites with their own Redis
 	OwnApache     int // websites with their own Apache
+	ApacheWAF     int // how many of those have ModSecurity
 	OwnWorkers    int // how many visitors PHP answers at once for all websites with their own user
 	AppsMB        int // what the apps of websites may use
 	Apps          int // how many there are
@@ -100,6 +101,9 @@ func tierFor(mem int) tuneTier {
 // siteApacheMB is what the Apache of one website takes while few visitors come.
 const siteApacheMB = 12
 
+// apacheWAFMB is what the rules of ModSecurity add to it.
+const apacheWAFMB = 37
+
 // Make is deliberately careful: a visitor who waits a moment is better than
 // a database that the system kills.
 func Make(in Input) Plan {
@@ -120,7 +124,7 @@ func Make(in Input) Plan {
 	// The rest still has to work when they are allowed more than there is.
 	p.AppsMB = Min(in.AppsMB, in.MemMB/2)
 	if in.Apache {
-		p.ApacheMB, p.ApacheWorkers = t.apacheMB+in.OwnApache*siteApacheMB, t.apacheWorkers
+		p.ApacheMB, p.ApacheWorkers = t.apacheMB+in.OwnApache*siteApacheMB+in.ApacheWAF*apacheWAFMB, t.apacheWorkers
 	}
 	uses := append([]PHPUse{}, in.PHP...)
 	if len(uses) == 0 {

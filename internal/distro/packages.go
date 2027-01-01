@@ -14,14 +14,16 @@ import (
 
 // rhelNames has only what differs. Nothing means that no package is needed.
 var rhelNames = map[string]string{
-	"apache2":              "httpd",
-	"cron":                 "cronie",
-	"libapache2-mod-fcgid": "",
-	"openssl":              "openssl-libs", // what Nginx and PHP use of it
-	"phpmyadmin":           "phpMyAdmin",
-	"pure-ftpd-common":     "",
-	"ufw":                  "firewalld",
-	"valkey-server":        "valkey",
+	"apache2":                       "httpd",
+	"cron":                          "cronie",
+	"libapache2-mod-fcgid":          "",
+	"openssl":                       "openssl-libs", // what Nginx and PHP use of it
+	"libnginx-mod-http-modsecurity": "mod_security", // for Apache, there is none for Nginx
+	"modsecurity-crs":               "mod_security_crs",
+	"phpmyadmin":                    "phpMyAdmin",
+	"pure-ftpd-common":              "",
+	"ufw":                           "firewalld",
+	"valkey-server":                 "valkey",
 }
 
 // rhelPHP has the parts of PHP that are named otherwise by Remi.
