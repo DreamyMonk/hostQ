@@ -96,6 +96,7 @@ func (a *App) performance(w http.ResponseWriter, r *http.Request) {
 		data["Plan"], data["Budget"], data["Total"], data["Free"] = p, p.Budget(memoryNow()), tuner.SizeText(p.TotalMB()), tuner.SizeText(system.Max(p.FreeMB(), 0))
 		data["Mem"], data["Over"] = tuner.SizeText(p.MemMB), p.FreeMB() < 0
 		data["Tuned"], data["When"] = tuned, state.Applied
+		data["Limits"], data["Kept"] = a.limitsNow(p), a.loadPHPLimits()
 		data["Was"], data["Changed"] = tuner.SizeText(state.MemMB), tuned && state.changedSize(p.MemMB)
 	}
 	data["Report"] = a.takeTuneReport()
@@ -124,6 +125,21 @@ func (a *App) performanceAction(w http.ResponseWriter, r *http.Request) {
 	case "undo":
 		a.withConfigLock(func() { rep = a.untuneServer() })
 		msg = "The settings from before the tuning are back."
+	case "limits":
+		if _, tuned := a.tuneState(); !tuned {
+			err = errors.New("tune the server first")
+			break
+		}
+		var did []string
+		a.withConfigLock(func() { a.retunePHP(); did, err = a.shareLimits(false) })
+		if msg = "The PHP limits already fit."; len(did) > 0 {
+			msg = "PHP uses the new limits. " + limitsText(did) + "."
+		}
+	case "night-on", "night-off":
+		a.withConfigLock(func() { err = a.setNightLimits(action == "night-on") })
+		if msg = "hostQ changes the PHP limits only when you press the button."; action == "night-on" {
+			msg = "hostQ looks at the PHP limits every night between 3 and 5."
+		}
 	default:
 		err = errors.New("unknown action")
 	}
@@ -144,14 +160,25 @@ func (a *App) performanceAction(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/performance?output="+queryEscape(msg), http.StatusSeeOther)
 }
 
-// runTuneCLI is: hostq tune [--check | --undo]
+// runTuneCLI is: hostq tune [--check | --undo | --night on|off]
 func (a *App) runTuneCLI(args []string) error {
 	mode := ""
 	if len(args) > 0 {
 		mode = args[0]
 	}
+	if mode == "--night" && len(args) == 2 && (args[1] == "on" || args[1] == "off") {
+		if _, tuned := a.tuneState(); !tuned && args[1] == "on" {
+			return errors.New("tune the server first: " + distro.AsRoot("hostq tune"))
+		}
+		var err error
+		a.withConfigLock(func() { err = a.setNightLimits(args[1] == "on") })
+		if err == nil {
+			fmt.Println("Changing the PHP limits of websites at night is " + args[1] + ".")
+		}
+		return err
+	}
 	if len(args) > 1 || mode != "" && mode != "--check" && mode != "--undo" {
-		return errors.New("usage: hostq tune [--check | --undo]")
+		return errors.New("usage: hostq tune [--check | --undo | --night on|off]")
 	}
 	if mode == "--undo" {
 		var rep TuneReport
@@ -175,7 +202,13 @@ func (a *App) runTuneCLI(args []string) error {
 	}
 	fmt.Printf("  %-26s %s of %s\n", "Together", tuner.SizeText(p.TotalMB()), tuner.SizeText(p.MemMB))
 	if p.FreeMB() < 0 {
-		fmt.Println("\n  This is more than the server has. It will lean on swap when busy.")
+		fmt.Println("\n  This is more than the server has. It will lean on swap when all websites are busy.")
+	}
+	for i, row := range a.limitsNow(p).Rows {
+		if i == 0 {
+			fmt.Println("\n  PHP limits of websites:")
+		}
+		fmt.Printf("  %-34s %d now, %d after. %s\n", row.Domain, row.Now, row.Next, row.Note)
 	}
 	if mode == "--check" {
 		fmt.Println("\nNothing was changed. To apply this: " + distro.AsRoot("hostq tune"))

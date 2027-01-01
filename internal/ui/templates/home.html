@@ -16,7 +16,8 @@
 {{if .SetupNew}}<div class="pk-alert">{{icon "shield"}}<div class="grow"><b>Protect this server.</b> {{template "why" "Security setup goes through it step by step and shows what is already done."}}</div><a class="btn" href="/security-setup">Start</a></div>
 {{else if .Direct}}<div class="pk-alert">{{icon "lock"}}<div class="grow"><b>Give the panel its own address.</b> {{template "why" "With a hostname and a free certificate the browser stops warning, and you can close the setup port."}}</div><a class="btn" href="/account">Set it up</a></div>{{end}}
 {{if .NoSwap}}{{template "noswap"}}{{end}}
-{{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> {{template "why" "hostQ can divide the memory between PHP, the database and the rest, so that they all fit. Nothing changes until you press the button there."}}</div><a class="btn" href="/performance">Look at it</a></div>{{end}}
+{{if .Untuned}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Untuned}}</b> {{template "why" "hostQ can divide the memory between PHP, the database and the rest, so that they all fit. Nothing changes until you press the button there."}}</div><a class="btn" href="/performance">Look at it</a></div>
+{{else if .Limits}}<div class="pk-alert">{{icon "activity"}}<div class="grow"><b>{{.Limits}}</b> {{template "why" "Every website has a limit for how many visitors PHP answers at once. hostQ can share the memory again, so that busy websites get more. Nothing changes until you press the button there."}}</div><a class="btn" href="/performance#limits">Look at it</a></div>{{end}}
 </div>
 
 <div class="cols">

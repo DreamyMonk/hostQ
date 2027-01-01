@@ -293,10 +293,12 @@ type SiteSummary struct {
 // HealthRow is one line of the box "Website health": what was looked at and how it
 // is. Only a line that needs something has a button.
 type HealthRow struct {
-	Level       string // ok, warn, bad, or info for what nobody has looked at yet
+	Level       string // ok, warn, bad, info for what nobody has looked at yet, or tip
 	Title, Text string
 	Tab, Label  string // the button opens this page of the website
 	Wait        bool   // the answer is on its way
+	Do          string // with this the button does the work itself
+	Hint        string // what the X closes for good
 }
 
 // Attention counts the lines that need something.
@@ -321,6 +323,9 @@ func (a *App) summary(site Site, h SiteHealth, tools bool) SiteSummary {
 		}
 		report, _ := a.loadScanReport(site.Domain)
 		s.Rows = append(s.Rows, malwareRow(report, time.Now()))
+		if row, ok := a.cachingRow(site, m); ok {
+			s.Rows = append(s.Rows, row)
+		}
 	}
 	if warn := a.siteUse(site.Domain).Warnings(); len(warn) > 0 && site.Enabled {
 		for _, w := range warn {

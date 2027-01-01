@@ -1,8 +1,9 @@
 # Performance and memory
 
 hostQ can divide a server's memory between PHP, MariaDB, Redis, Nginx and
-itself, so that all of them at their limit still fit. This matters most on a
-server with 1 GB.
+itself, so that they fit together. With many websites on a small server, all limits
+together can still be more than there is. The page Performance shows the sum. This
+matters most on a server with 1 GB.
 
 ## Use it
 
@@ -12,6 +13,7 @@ In the panel: **Performance** in the menu. In the console:
 sudo hostq tune --check   # show the plan, change nothing
 sudo hostq tune           # apply it
 sudo hostq tune --undo    # go back
+sudo hostq tune --night on   # change the PHP limits of websites at night, see below
 ```
 
 - A **new server** is tuned by the installer (`HOSTQ_TUNE=false` skips this).
@@ -40,6 +42,34 @@ What is left goes to PHP workers, at about 56 MB each and at most 20 for each
 processor core. PHP versions with more websites get more of them. If a small
 server runs so much that not even one worker for each PHP version is left, the
 database pool shrinks first. If it still does not fit, hostQ says so.
+
+## PHP limits of websites
+
+A website with a user of its own, as every new one has, also has PHP workers of its own:
+2 to 5, depending on the memory. They only run while visitors come. That number is a
+limit: the next visitor waits a moment, and one busy website cannot stop the others.
+
+The page **Performance** compares these limits with what happened in the last seven days:
+
+- A website whose visitors had to wait in **five minutes or more** gets half as many again, as
+  long as there is memory and the database has a connection for each worker. It gets at
+  most eight for each processor core, because more would only wait for the same core.
+- When all limits together are more than the memory, websites that were quiet give some
+  back, down to two. A busy website never gets less than it has, and can always go back
+  up to the usual number.
+- After a limit was raised, only what happened with the new one counts, and the website
+  keeps it for at least a month.
+
+Nothing changes until you press **Use these limits**, or run `sudo hostq tune`. Home tells
+you when it would help. PHP then reads its settings again and gives running pages up to
+five seconds to finish. The database is not touched.
+
+If you want hostQ to do this by itself, press **Do this every night**. It is off until
+then. Between 3 and 5 at night it changes only these limits, only if a website needs
+it, and writes it in the activity log.
+
+To know this, hostQ asks Linux every ten seconds whether visitors wait for PHP. That takes
+a few milliseconds, the websites notice nothing, and nothing leaves the server.
 
 ## What it changes
 
@@ -119,6 +149,10 @@ Websites made before this version get these rules when you press **Refresh all
 websites** on the Websites page, or with `sudo hostq rebuild`.
 
 ### Smart clearing
+
+The overview of a WordPress website has a line **Caching** in its health list. It tells you
+when this is off or when its plugin is missing, with a button that puts it right. The X
+closes such a hint for good.
 
 With WordPress, pages can stay stored for up to six hours. It is on for new WordPress
 websites; for others, turn it on under **Caching**. hostQ then puts one small file into

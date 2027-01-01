@@ -27,8 +27,12 @@ func SiteRedisMB(memMB int) int {
 type PHPUse struct {
 	Version string
 	Sites   int
+	Own     int  // how many of them have workers of their own
 	Admin   bool // only phpMyAdmin uses it
 }
+
+// idle: every website has workers of its own, so nobody asks the shared ones.
+func (u PHPUse) idle() bool { return !u.Admin && u.Own > 0 && u.Own >= u.Sites }
 
 type Input struct {
 	MemMB, CPUs   int
@@ -38,6 +42,7 @@ type Input struct {
 	OwnApache     int // websites with their own Apache
 	OwnWorkers    int // how many visitors PHP answers at once for all websites with their own user
 	AppsMB        int // what the apps of websites may use
+	Apps          int // how many there are
 	// PeakConnections is the most database connections seen at once.
 	PeakConnections int
 }
@@ -46,6 +51,7 @@ type phpShare struct {
 	Version            string
 	Workers, OPcacheMB int
 	Admin              bool
+	Idle               bool // nobody uses these workers, so they take no memory
 }
 
 // Plan holds every value the tuner decides. All sizes are in MB.
@@ -59,6 +65,8 @@ type Plan struct {
 	TmpTableMB     int
 	RedoLogMB      int // 0 keeps MariaDB's own size
 	WorkerMB       int // what one PHP worker is expected to use
+	SiteWorkers    int // of the websites that have their own, as they are now
+	SiteRoom       int // how many of those fit beside everything else
 	PHP            []phpShare
 	RedisMB        int
 	OwnRedisMB     int // what websites with their own Redis may use together
@@ -121,7 +129,7 @@ func Make(in Input) Plan {
 	sort.Slice(uses, func(i, j int) bool { return uses[i].Version < uses[j].Version })
 	free := in.MemMB - p.ReserveMB - p.BufferPoolMB - p.DBOtherMB - p.RedisMB - p.OwnRedisMB - p.AppsMB - p.ApacheMB
 	for _, u := range uses {
-		s := phpShare{Version: u.Version, Workers: 1, OPcacheMB: t.opcache, Admin: u.Admin}
+		s := phpShare{Version: u.Version, Workers: 1, OPcacheMB: t.opcache, Admin: u.Admin, Idle: u.idle()}
 		if u.Admin {
 			s.OPcacheMB = Max(t.opcache/4, 16)
 		}
@@ -147,13 +155,19 @@ func Make(in Input) Plan {
 			free -= 32
 		}
 	}
-	workers := Min(free/p.WorkerMB, 20*in.CPUs)
+	// Websites with workers of their own come first. The shared ones keep at least half
+	// of the room while a website still needs them.
+	fit := Max(free/p.WorkerMB, 0)
+	workers := Min(Max(fit-in.OwnWorkers, (fit+1)/2), 20*in.CPUs)
 	// Everybody has one. The rest goes, one at a time, to whoever has the most
 	// websites for each worker. phpMyAdmin counts for little.
 	for given := len(uses); given < workers; given++ {
 		best, most := -1, 0.0
 		for i, u := range uses {
-			weight := math.Max(float64(u.Sites), 1)
+			if u.idle() {
+				continue
+			}
+			weight := math.Max(float64(u.Sites-u.Own), 1)
 			if u.Admin {
 				if weight = 0.5; p.PHP[i].Workers >= 3 && len(uses) > 1 {
 					continue
@@ -168,12 +182,20 @@ func Make(in Input) Plan {
 		}
 		p.PHP[best].Workers++
 	}
+	p.SiteWorkers, p.SiteRoom = in.OwnWorkers, Max(fit-p.sharedWorkers(), 0)
 	// Every PHP worker holds one connection, some hold two; commands and backups
 	// need a few as well.
 	p.MaxConnections = Max(30, 2*p.Workers()+15)
 	// Websites with their own user have workers of their own. Every connection can take
 	// memory, so a server that is full of them stops somewhere.
-	p.MaxConnections = Max(p.MaxConnections, Min(in.OwnWorkers+15, in.MemMB/16))
+	if in.OwnWorkers+in.Apps > 0 { // and room for a website that needs more later
+		need := in.OwnWorkers
+		if need > 0 {
+			need = Max(need, Min(p.SiteRoom, 20*in.CPUs))
+		}
+		// An app keeps some open all the time, usually up to ten.
+		p.MaxConnections = Max(p.MaxConnections, Min(need+10*in.Apps+15, in.MemMB/16))
+	}
 	if in.PeakConnections > 0 {
 		p.MaxConnections = Max(p.MaxConnections, in.PeakConnections+10)
 	}
@@ -203,8 +225,19 @@ func (p Plan) Workers() int {
 	return n
 }
 
+// sharedWorkers leaves out those that nobody uses.
+func (p Plan) sharedWorkers() int {
+	n := 0
+	for _, s := range p.PHP {
+		if !s.Idle {
+			n += s.Workers
+		}
+	}
+	return n
+}
+
 func (p Plan) PHPMB() int {
-	n := p.Workers() * p.WorkerMB
+	n := (p.sharedWorkers() + p.SiteWorkers) * p.WorkerMB
 	for _, s := range p.PHP {
 		n += s.OPcacheMB
 	}
@@ -494,12 +527,12 @@ func (p Plan) Budget(now map[string]int) []BudgetRow {
 		}
 		return SizeText((kb + 512) / 1024)
 	}
-	plural := "s"
-	if p.Workers() == 1 {
+	workers, plural := p.sharedWorkers()+p.SiteWorkers, "s"
+	if workers == 1 {
 		plural = ""
 	}
 	rows := []BudgetRow{
-		{Name: "PHP", Note: fmt.Sprintf("%d worker%s at once, about %d MB each", p.Workers(), plural, p.WorkerMB), LimitMB: p.PHPMB(), Color: "--c-purple", Now: used("php")},
+		{Name: "PHP", Note: fmt.Sprintf("%d worker%s at once, about %d MB each", workers, plural, p.WorkerMB), LimitMB: p.PHPMB(), Color: "--c-purple", Now: used("php")},
 		{Name: "MariaDB", Note: fmt.Sprintf("%s for data, %d connections", SizeText(p.BufferPoolMB), p.MaxConnections), LimitMB: p.DBMB(), Color: "--brand-2", Now: used("db")},
 	}
 	if p.OwnRedisMB > 0 {

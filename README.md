@@ -763,7 +763,7 @@ servers were of the same kind, in Bangalore, India.
 | `sudo hostq security` | Check Nginx, PHP and OpenSSL for known problems |
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
-| `sudo hostq tune` | Size PHP, MariaDB, Nginx and Redis for this server's memory. `--check` only shows the plan, `--undo` goes back. [More](docs/PERFORMANCE.md) |
+| `sudo hostq tune` | Size PHP, MariaDB, Nginx and Redis for this server's memory. `--check` only shows the plan, `--undo` goes back, `--night on` lets hostQ change the PHP limits of busy websites at night. [More](docs/PERFORMANCE.md) |
 | `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |

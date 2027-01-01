@@ -227,9 +227,14 @@ func fpmVersions() []string {
 // phpInUse finds the PHP versions that this server needs. When in doubt, a
 // version counts as needed.
 func (a *App) phpInUse() []tuner.PHPUse {
-	sites := map[string]int{}
+	sites, own := map[string]int{}, map[string]int{}
 	for _, s := range a.listSites() {
 		sites[s.PHPVersion]++
+	}
+	for _, m := range a.listSiteMeta() {
+		if m.User != "" {
+			own[m.php()]++
+		}
 	}
 	admin := map[string]bool{}
 	for _, pattern := range []string{"/etc/nginx/nginx.conf", "/etc/nginx/conf.d/*", "/etc/nginx/snippets/*", "/etc/nginx/sites-enabled/*", distro.Here.ApacheDir + "/conf-enabled/*", distro.Here.ApacheDir + "/sites-enabled/*"} {
@@ -263,7 +268,7 @@ func (a *App) phpInUse() []tuner.PHPUse {
 			}
 		}
 		if sites[v] > 0 || admin[v] {
-			out = append(out, tuner.PHPUse{Version: v, Sites: sites[v], Admin: sites[v] == 0})
+			out = append(out, tuner.PHPUse{Version: v, Sites: sites[v], Own: own[v], Admin: sites[v] == 0})
 		}
 	}
 	if len(out) == 0 {
@@ -308,7 +313,7 @@ func (a *App) currentPlan() (tuner.Plan, error) {
 		return tuner.Plan{}, errors.New("the size of this server's memory could not be read")
 	}
 	in := tuner.Input{MemMB: mem, CPUs: runtime.NumCPU(), PHP: a.phpInUse(), Redis: hasRedis() && (unitActive(store().unit()) || len(siteRedisUsers()) == 0), OwnRedis: len(siteRedisUsers()), Apache: hasApache(), OwnApache: len(siteApacheUsers()), OwnWorkers: a.ownWorkers(mem)}
-	_, in.AppsMB = a.appsHere()
+	in.Apps, in.AppsMB = a.appsHere()
 	if out, err := tuneRun(mysqlBin(), "-N", "-B", "-e", "SHOW GLOBAL STATUS LIKE 'Max_used_connections'"); err == nil {
 		if f := strings.Fields(out); len(f) == 2 {
 			in.PeakConnections, _ = strconv.Atoi(f[1])
@@ -737,6 +742,8 @@ func (a *App) tuneServer() (TuneReport, error) {
 	if err := a.saveTuneState(state); err != nil {
 		return rep, fmt.Errorf("the server is tuned, but hostQ could not remember it: %w", err)
 	}
+	did, err := a.shareLimits(false)
+	rep.add("PHP limits of the websites", len(did) > 0, err)
 	a.keepTuneBackups(5)
 	a.cache.invalidate()
 	return rep, nil
@@ -784,6 +791,7 @@ func (a *App) untuneServer() TuneReport {
 	if !rep.Failed {
 		_ = os.Remove(a.tuneStatePath())
 	}
+	a.dropPHPLimits()
 	a.keepTuneBackups(5)
 	a.cache.invalidate()
 	return rep

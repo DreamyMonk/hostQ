@@ -62,6 +62,8 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 		tab, work = "nginx", a.guardTool
 	case strings.HasPrefix(action, "smart-"):
 		tab, work = "cache", a.smartTool
+	case action == "hint-hide":
+		tab, work = "overview", a.hintTool
 	case strings.HasPrefix(action, "pic-"):
 		tab, work = "cache", a.webpTool
 	case strings.HasPrefix(action, "redis-"):

@@ -154,7 +154,9 @@ func (a *App) setSmart(site Site, on bool) error {
 		if !ok {
 			return errors.New("the website was not found")
 		}
-		m.Smart = on
+		if m.Smart = on; on { // if the plugin goes missing once more, that is news
+			m.Hidden = without(m.Hidden, hintPlugin)
+		}
 		err = a.saveSiteMeta(m)
 	}
 	if !on || err != nil {
@@ -343,6 +345,9 @@ func (a *App) watchSmart() {
 	warm := map[string]time.Time{}
 	sites := []Site{}
 	for i := 0; ; i++ {
+		if i%1800 == 1799 { // once an hour: a backup that was put back can bring an old one
+			a.refreshSmartPlugins()
+		}
 		if atomic.SwapInt32(&smartChanged, 0) == 1 || i%15 == 0 { // every half minute
 			sites = sites[:0]
 			known := map[string]bool{"ready": true}

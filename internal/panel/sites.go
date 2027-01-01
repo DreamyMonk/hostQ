@@ -49,6 +49,7 @@ func (a *App) dashboard(w http.ResponseWriter, r *http.Request) {
 		"Stack":    stackPeek(a),
 		"NoSwap":   swapMissing(),
 		"Untuned":  a.tuneNotice(),
+		"Limits":   a.limitNotice(),
 		"Crashes":  len(crashList()),
 		"News":     a.showNews(r, oldConfigs(sites)),
 		"SetupNew": !a.loadWelcome().Setup,

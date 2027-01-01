@@ -3,6 +3,26 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
+## Next version
+
+### Added
+
+- **A hint when a website needs more PHP.** hostQ sees when a website keeps reaching its
+  limit, or when the limits of all websites are more than the memory. **Performance** shows
+  better limits, and one button uses them.
+- **PHP limits at night**, off until you turn it on. Between 3 and 5 at night, hostQ
+  changes only these limits, and only if a website needs it. The database is never touched.
+- **Caching in the health list of a WordPress website.** It says when the cache plugin of
+  hostQ is missing, when WordPress does not use its Redis, and when the page cache or smart
+  clearing is off. A button repairs it or turns it on. The X closes a hint for good.
+
+### Fixed
+
+- hostQ noticed a missing cache plugin only on the page **Caching**. An old or changed one
+  is now replaced within an hour, not only when the panel starts.
+- **Performance** counted only the PHP workers that websites share, not those of websites
+  with a user of their own. The sum was too low on servers with many websites.
+
 ## v0.27.0
 
 ### Added

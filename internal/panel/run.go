@@ -119,6 +119,8 @@ func Main(version string) {
 	go app.watchWaves()
 	go app.watchWAF()
 	go app.watchUploads()
+	go app.watchWaits()
+	go app.watchPHPLimits()
 	go func() { _ = app.emptyTrash() }()
 	go app.keepLocked()
 	go app.watchSiteRedis()

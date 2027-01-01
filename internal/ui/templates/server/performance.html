@@ -8,7 +8,7 @@
 {{if .Changed}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>The memory changed from {{.Was}} to {{.Mem}}.</b> Tune again to use the new size.</div></div>
 {{else if .Tuned}}<div class="pk-alert ok">{{icon "check"}}<div class="grow"><b>Tuned for {{.Mem}}.</b> {{.When.Format "Jan 02, 2006 15:04"}}</div></div>
 {{else}}<div class="pk-alert">{{icon "info"}}<div class="grow"><b>Not tuned yet.</b> Below is what hostQ would set. Nothing changes until you press the button.</div></div>{{end}}
-{{if .Over}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>This is more than the server has.</b> It works, but leans on swap when it is busy. Fewer PHP versions, no Redis, or a larger server helps.</div></div>{{end}}
+{{if .Over}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>All limits together are {{.Limits.OverMB}} MB more than the server has.</b> That is fine until many websites are busy at the same time. Then the server becomes slow. {{if .Limits.Helps}}Sharing the PHP limits again helps, see below.{{else}}Fewer PHP versions, no Redis, or a larger server helps.{{end}}</div></div>{{end}}
 
 <div class="pk-box"><div class="pk-box-h">Memory budget</div><div class="pk-box-b">
   <p style="margin:0 0 10px"><b>{{.Total}}</b> of {{.Mem}} when everything is at its limit{{if not .Over}}, {{.Free}} to spare{{end}}</p>
@@ -18,9 +18,20 @@
   {{range .Budget}}<tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var({{.Color}})"></span><b>{{.Name}}</b></td><td>{{.LimitMB}} MB</td><td>{{.Now}}</td><td class="muted">{{.Note}}</td></tr>{{end}}
 </tbody></table></div></div>
 
+{{if .Tuned}}<div class="pk-box" id="limits"><div class="pk-box-h">PHP limits of websites{{if .Limits.Changes}}<form method="post" action="/performance" style="margin-left:auto" data-busy="Sharing…" data-confirm="Use the new limits? PHP reads its settings again and finishes the pages that it is making. The database is not touched."><button class="btn primary mini" name="action" value="limits">Use these limits</button></form>{{end}}</div>
+{{if .Limits.Rows}}<div style="overflow-x:auto"><table><thead><tr><th>Website</th><th>Now</th><th>Better</th><th>Visitors waited</th><th></th></tr></thead><tbody>
+  {{range .Limits.Rows}}<tr><td><a href="/site?domain={{.Domain}}"><b>{{.Domain}}</b></a></td><td>{{.Now}}</td><td>{{if ne .Now .Next}}<b>{{.Next}}</b>{{else}}{{.Next}}{{end}}</td><td>{{if .Full}}in {{.Full}} minute{{if ne .Full 1}}s{{end}} of 7 days{{else}}no{{end}}</td><td class="muted">{{.Note}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+<div class="pk-box-b">
+  <p style="margin:0 0 12px">{{if .Limits.Rows}}{{if .Limits.Same}}{{.Limits.Same}} other website{{if ne .Limits.Same 1}}s stay as they are{{else}} stays as it is{{end}}. {{end}}{{else}}Every website has a limit that fits. {{end}}<span class="muted">The limit is how many visitors PHP answers at once for one website. The next one waits a moment.</span></p>
+  {{if ge .Limits.Shared 5}}<p style="margin:0 0 12px">Websites without a user of their own share their PHP, and visitors had to wait there in {{.Limits.Shared}} minutes of the last 7 days. Give a busy one its own user on its page <b>Web server</b>.</p>{{end}}
+  <form method="post" action="/performance" class="actions">{{if .Kept.Night}}<button class="btn" name="action" value="night-off">Turn off at night</button>{{else}}<button class="btn" name="action" value="night-on">Do this every night</button>{{end}}<span class="muted" style="font-size:13px">{{if .Kept.Night}}On. Between 3 and 5 at night, hostQ changes only these limits, and only if a website needs it.{{else}}Off. If you turn it on, hostQ changes only these limits, between 3 and 5 at night. The database is never touched.{{end}}</span></form>
+  {{if .Kept.Did}}<p class="muted" style="margin:12px 0 0;font-size:13px">Last change, {{.Kept.When.Format "Jan 02, 15:04"}}: {{if gt (len .Kept.Did) 3}}<details style="display:inline-block;vertical-align:top"><summary>{{.Kept.Text}}</summary>{{range .Kept.Did}}{{.}}<br>{{end}}</details>{{else}}{{.Kept.Text}}{{end}}</p>{{end}}
+</div></div>{{end}}
+
 <div class="pk-box"><div class="pk-box-h">PHP versions <a href="/php">Choose for each website</a></div>
-<table><thead><tr><th>Version</th><th>Workers</th><th>Compiled code</th><th></th></tr></thead><tbody>
-  {{range .Plan.PHP}}<tr><td><b>PHP {{.Version}}</b></td><td>{{.Workers}}</td><td>{{.OPcacheMB}} MB</td><td class="muted">{{if .Admin}}Only for phpMyAdmin{{else}}Used by websites{{end}}</td></tr>{{end}}
+<table><thead><tr><th>Version</th><th>Shared workers</th><th>Compiled code</th><th></th></tr></thead><tbody>
+  {{range .Plan.PHP}}<tr><td><b>PHP {{.Version}}</b></td><td>{{if .Idle}}0{{else}}{{.Workers}}{{end}}</td><td>{{.OPcacheMB}} MB</td><td class="muted">{{if .Admin}}Only for phpMyAdmin{{else if .Idle}}Every website has workers of its own{{else}}Used by websites{{end}}</td></tr>{{end}}
 </tbody></table>
 <div class="pk-box-b"><p class="muted" style="margin:0">Versions that nothing uses are switched off. They start by themselves when a website needs them.</p></div></div>
 
@@ -28,7 +39,7 @@
   <li>Nginx compresses styles, scripts and data, not only pages, and takes more visitors at once.</li>
   <li>If memory still runs out, the system ends a PHP worker before the database.</li>
   <li>Settings that you made yourself in the files of PHP, MariaDB, Nginx, Redis or Linux stay as they are.</li>
-  <li>It never runs by itself. After you change the size of the server, come back here.</li>
+  <li>It never runs by itself, except the PHP limits at night if you turn that on. After you change the size of the server, come back here.</li>
 </ul></div></div>
 {{end}}
 {{if .Report}}<details class="up-rel pk-box"><summary><b>Details of the last run</b></summary><pre class="pk-log">{{range .Report}}{{.}}

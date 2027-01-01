@@ -60,23 +60,13 @@ func poolPath(phpVersion, domain string) string {
 }
 
 // poolWorkers is how many visitors PHP answers at once for one separated website.
-// Each website has its own limit, so that none can take the place of another.
+// Each website has its own limit, so that none can take the place of another. This is the
+// usual one, see phplimits.go for the others.
 func poolWorkers(memMB int) int {
 	if memMB <= 0 {
 		return 5
 	}
 	return system.Min(system.Max(memMB/450, 2), 5)
-}
-
-// ownWorkers is that for all of them together.
-func (a *App) ownWorkers(memMB int) int {
-	n := 0
-	for _, m := range a.listSiteMeta() {
-		if m.User != "" {
-			n += poolWorkers(memMB)
-		}
-	}
-	return n
 }
 
 // sharedLimitRe finds the limit that an earlier beta set for all websites
@@ -139,7 +129,7 @@ func seesNewFiles(v string) bool {
 
 // poolFor adds the protections of a website to its pool.
 func (a *App) poolFor(m SiteMeta) string {
-	conf := poolConf(m.Domain, m.PHPVersion, m.User, poolWorkers(serverMemMB()), a.loadedExtensions(m)...)
+	conf := poolConf(m.Domain, m.PHPVersion, m.User, a.loadPHPLimits().of(m.Domain, serverMemMB()), a.loadedExtensions(m)...)
 	if run := m.phpUser(); run != m.User {
 		conf = strings.Replace(conf, "\nuser = "+m.User+"\ngroup = "+m.User+"\n", "\nuser = "+run+"\ngroup = "+run+"\n", 1)
 	}
