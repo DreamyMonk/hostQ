@@ -86,6 +86,7 @@ func Main(version string) {
 	app.backfillSiteMeta()
 	app.seedConfBackups()
 	app.nginxStartupHeal()
+	app.ensureTunnel()
 	app.refreshPanelVhost()
 	app.recheckRules()
 	closePHPFolder()

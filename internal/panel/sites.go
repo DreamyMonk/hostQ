@@ -1229,7 +1229,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 	port80 := fmt.Sprintf(`server {
 %s    server_name %s www.%s%s;
 %s}
-`, listenOn("80", v6), domain, domain, aliasSuffix, siteBody)
+`, listenOn("80", v6)+a.tunnelListen(false), domain, domain, aliasSuffix, siteBody)
 	port443 := ""
 	if hasSSL {
 		sslLabel = "on"
@@ -1240,7 +1240,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
     ssl_certificate %s;
     ssl_certificate_key %s;
 %s%s}
-`, listenOn("443 ssl http2", ssl6), domain, domain, aliasSuffix, cert, key, tlsLines(), siteBody)
+`, listenOn("443 ssl http2", ssl6)+a.tunnelListen(true), domain, domain, aliasSuffix, cert, key, tlsLines(), siteBody)
 	}
 	return fmt.Sprintf("# hostQ managed - %s\n# hostQ config: %s\n# hostQ backend: %s\n# hostQ php: %s\n# hostQ fastcgi cache: %s\n# hostQ ssl: %s\n%s%s%s%s%s",
 		domain, siteConfigVersion, backend, phpVersion, cacheLabel, sslLabel, store, port80, port443, fileServer, edgeMap)

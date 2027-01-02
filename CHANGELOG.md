@@ -21,6 +21,10 @@ What changes for you in each version. Releases before v0.26.0 are described on
   online payments. What works there you put live: only the code, or everything with pages and
   settings. hostQ makes a backup first, tells you which orders, comments and users would be
   lost, and puts the website back if it does not work afterwards. Only for the administrator.
+- **Cloudflare Tunnel**, for servers without open ports 80 and 443, for example behind NAT.
+  One switch on the page **Firewall**, or `sudo hostq tunnel on`, gives Nginx a door for
+  cloudflared. hostQ still sees the real visitors in logs, limits and blocks, and no website
+  on the server can use that door to pretend to be somebody else. Off until you turn it on.
 
 ### Changed
 

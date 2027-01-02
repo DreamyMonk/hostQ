@@ -147,7 +147,7 @@ func (a *App) runUninstall(args []string, in io.Reader, out io.Writer) error {
 		}
 	}
 	if all {
-		gone = append(gone, a.noWebsitePath(), hostqCronFile, "/var/lib/hostq-cache", acmeDir, "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
+		gone = append(gone, tunnelConf, tunnelUnit, a.noWebsitePath(), hostqCronFile, "/var/lib/hostq-cache", acmeDir, "/var/lib/hostq-redis", appRunDir, nodeBase, distro.Here.ApacheDir+"/hostq-sites", "/var/cache/hostq", serverBackups)
 	}
 	var err error
 	for _, path := range gone {

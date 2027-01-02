@@ -117,8 +117,9 @@ func (a *App) noWebsiteConf() string {
 		answer := "        " + pageOff.inNginx("503", domain, len(domain)) + "\n"
 		if cert := ownCertificate(string(data)); cert != nil {
 			https = true
-			listen += listenOn("443 ssl http2", tls6) + "    ssl_certificate " + cert[0] + ";\n    ssl_certificate_key " + cert[1] + ";\n" + tlsLines()
+			listen += listenOn("443 ssl http2", tls6) + "    ssl_certificate " + cert[0] + ";\n    ssl_certificate_key " + cert[1] + ";\n" + tlsLines() + a.tunnelListen(true)
 		} else {
+			listen += a.tunnelListen(false)
 			noTLS += noWebsiteServer("HTTPS", all, answer)
 		}
 		out += "# " + domain + " is suspended\n" + noWebsiteServer(listen, all, answer)
@@ -135,6 +136,9 @@ func (a *App) noWebsiteConf() string {
 		if noTLS != "" {
 			out += "# Websites without HTTPS\n" + strings.ReplaceAll(noTLS, "HTTPS", listen+own)
 		}
+	}
+	if l := a.tunnelListen(false); l != "" {
+		out += "# An address without a website, through the tunnel\n" + noWebsiteServer(strings.Replace(l, " ssl;", " ssl default_server;", 1), "_", defaultAnswer(a.cfg.Addr)+"\n")
 	}
 	if out == "" {
 		return ""

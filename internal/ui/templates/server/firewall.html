@@ -17,6 +17,8 @@
 
 {{template "ufwcard" .UFW}}
 
+{{template "tunnelcard" .Tunnel}}
+
 <div class="card">
   <h2>{{icon "shield"}} Fail2ban</h2>
   <div class="row" style="gap:12px;margin-top:4px">
@@ -115,5 +117,26 @@
     </form>
   </div></div>
   {{else}}<p class="muted" style="margin:0">The firewall is not installed on this server.</p>{{end}}
+</div>
+{{end}}
+
+{{define "tunnelcard"}}
+<div class="card" id="tunnel">
+  <div class="toolbar" style="margin:0 0 6px">
+    <h2 style="margin:0">Cloudflare Tunnel {{if .On}}<span class="badge ok">{{icon "check"}} on</span>{{end}}</h2>
+    <form method="post" action="/firewall" data-busy="Changing every website…"{{if .On}} data-confirm="Turn the tunnel off? Websites that are only reached through it go offline."{{end}}>{{if .On}}<button class="btn" name="action" value="tunnel-off">Turn off</button>{{else}}<button class="btn" name="action" value="tunnel-on">Turn on</button>{{end}}</form>
+  </div>
+  {{if not .On}}<p class="muted" style="margin:0">For a server without open ports 80 and 443, for example behind NAT. The program cloudflared brings the visitors, and hostQ still sees who they are. You need cloudflared on this server and a domain at Cloudflare. Without a tunnel, leave this off.</p>
+  {{else}}
+  {{if not .Installed}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>cloudflared is not running as a service on this server.</b> Create a tunnel at Cloudflare under Zero Trust, Networks, Tunnels. It shows the command that installs it. In Docker it cannot reach hostQ.</div></div>
+  {{else if not .Running}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>cloudflared is installed, but it does not run.</b> Look at it with <span class="mono">systemctl status cloudflared</span>.</div></div>{{end}}
+  <p>Give every website the same service in your tunnel, and turn on <b>No TLS Verify</b> for it:</p>
+  <p style="margin:0 0 12px"><span class="mono">{{.Service}}</span> {{template "copy" (dict "T" .Service "N" "address")}}</p>
+  <p class="muted">In the form of Cloudflare, choose the type <b>UNIX+TLS</b> and enter <span class="mono">{{slice .Service 9}}</span>. With a file config.yml it is:</p>
+  <pre class="mono" style="overflow-x:auto;margin:0">  - hostname: {{.Example}}
+    service: {{.Service}}
+    originRequest:
+      noTLSVerify: true</pre>
+  <p class="muted" style="margin:12px 0 0">Only root and cloudflared can use this address, so no website can pretend that its visitor is somebody else. Certificates work as usual: install HTTPS for a website after it is in the tunnel.</p>{{end}}
 </div>
 {{end}}

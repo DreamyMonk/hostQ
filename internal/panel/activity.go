@@ -106,6 +106,8 @@ var activityWords = map[string]string{
 	"site.purge-cache":        "Cache cleared",
 	"site.redis-off":          "Redis off",
 	"site.redis-on":           "Redis on",
+	"tunnel.on":               "Cloudflare Tunnel turned on",
+	"tunnel.off":              "Cloudflare Tunnel turned off",
 	"site.refresh-all":        "All websites refreshed",
 	"site.rules":              "Nginx rules",
 	"site.separate":           "Website separated",

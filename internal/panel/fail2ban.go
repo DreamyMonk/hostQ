@@ -152,6 +152,7 @@ func (a *App) firewall(w http.ResponseWriter, r *http.Request) {
 		"Title":  "Firewall",
 		"UFW":    ufwState(),
 		"State":  state,
+		"Tunnel": a.tunnelView(),
 		"Output": r.URL.Query().Get("output"),
 	})
 }
@@ -234,6 +235,10 @@ func (a *App) startFail2ban(action string) string {
 func (a *App) firewallAction(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.FormValue("action"), "ufw-") {
 		http.Redirect(w, r, "/firewall?output="+queryEscape(a.ufwAction(r)), http.StatusSeeOther)
+		return
+	}
+	if action := r.FormValue("action"); action == "tunnel-on" || action == "tunnel-off" {
+		http.Redirect(w, r, "/firewall?output="+queryEscape(a.tunnelAction(action)), http.StatusSeeOther)
 		return
 	}
 	output := ""

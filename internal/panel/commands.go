@@ -153,6 +153,12 @@ func (app *App) command(name string, args []string) {
 			fmt.Println(err)
 			os.Exit(1)
 		}
+	case "tunnel":
+		// Explicit only: websites through a Cloudflare Tunnel, without open ports.
+		if err := app.runTunnelCLI(args); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 	case "add-swap":
 		// Explicit only: `hostq add-swap [MB]`, 2048 by default.
 		if err := runAddSwap(args); err != nil {

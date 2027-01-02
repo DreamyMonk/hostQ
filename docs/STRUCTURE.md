@@ -86,7 +86,7 @@ its own when it can work without `App`.
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |
 | Backups, scheduled tasks | `backups.go`, `sitebackup.go`, `backupkeep.go`, `backupstorage.go`, `offsite.go`, `rclone.go`, `cron.go` |
 | Customers | `customers.go`, `managers.go`, `customertools.go`, `customersite.go`, `limits.go` |
-| Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `realip.go` |
+| Cloudflare | `cloudflare.go`, `cloudflaredns.go`, `realip.go`, `tunnel.go` (websites without open ports) |
 | Doctors and alerts | `sitedoctor.go`, `serverdoctor.go`, `alerts.go`, `crashes.go`, `diagnostics.go` |
 | Security of the server | `stackcheck.go`, `secupdates.go`, `security.go`, `scanner.go`, `fail2ban.go`, `ufw.go`, `firewalld.go` |
 | The server | `services.go`, `packages.go`, `serverinfo.go`, `stats*.go`, `metrics.go`, `logcap.go` |

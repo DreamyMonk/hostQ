@@ -30,6 +30,7 @@ import (
 	"github.com/DreamyMonk/hostQ/internal/oldserver"
 	"github.com/DreamyMonk/hostQ/internal/siteuser"
 	"github.com/DreamyMonk/hostQ/internal/system"
+	"github.com/DreamyMonk/hostQ/internal/web"
 )
 
 // A test copy is a second WordPress with the files and the data of a live one, for trying
@@ -500,7 +501,7 @@ func (a *App) leadsHere(domain string) bool {
 	}
 	own := certs.PublicIPs()
 	for _, ip := range ips {
-		if system.Has(own, ip) {
+		if system.Has(own, ip) || a.tunnelOn() && web.IsCloudflare(ip) {
 			return true
 		}
 	}
@@ -1110,6 +1111,7 @@ type CopyView struct {
 	Gone        bool   // the live website is no longer there
 	Test        TestCopy
 	SSL, DNS    bool
+	Tunnel      bool
 	IPs         []string
 	News        liveNews
 	Suggest     string
@@ -1117,7 +1119,7 @@ type CopyView struct {
 }
 
 func (a *App) copyView(site Site) CopyView {
-	v := CopyView{Live: site.Domain, IPs: certs.PublicIPs()}
+	v := CopyView{Live: site.Domain, IPs: certs.PublicIPs(), Tunnel: a.tunnelOn()}
 	m, ok := a.loadSiteMeta(site.Domain)
 	if v.Here = ok && m.Test != nil; v.Here {
 		v.Live = m.Test.Of

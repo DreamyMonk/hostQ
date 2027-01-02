@@ -101,13 +101,13 @@ func (a *App) panelProxyVhost(hostname string, hasSSL, ssl6 bool) string {
     ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;
 %s%s}
-`, hostname, toHTTPS(listenOn("80", hasIPv6()), hostname), listenOn("443 ssl http2", ssl6), hostname, hostname, hostname, tlsLines(), body)
+`, hostname, toHTTPS(listenOn("80", hasIPv6()), hostname), listenOn("443 ssl http2", ssl6)+a.tunnelListen(true), hostname, hostname, hostname, tlsLines(), body)
 	} else {
 		content = fmt.Sprintf(`# hostQ panel proxy — auto-managed. Bind the panel UI to %s
 server {
 %s    server_name %s;
 %s}
-`, hostname, listenOn("80", hasIPv6()), hostname, body)
+`, hostname, listenOn("80", hasIPv6())+a.tunnelListen(false), hostname, body)
 	}
 	return content
 }

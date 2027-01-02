@@ -680,6 +680,21 @@ The SSL mode and Under Attack mode count for the whole domain at Cloudflare, als
 for its other websites. Customers with website tools can connect their own token. If you
 connected a subdomain for them, they can change only that part.
 
+### Cloudflare Tunnel
+
+For a server without open ports 80 and 443, for example a small VPS behind NAT. You need
+cloudflared on the server itself (not in Docker) and a domain at Cloudflare.
+
+1. Turn it on under **Firewall, Cloudflare Tunnel**, or with `sudo hostq tunnel on`.
+2. In your tunnel, give every website the service `unix+tls:/run/nginx-tunnel/web.sock`, and
+   turn on **No TLS Verify**. In the form of Cloudflare the type is **UNIX+TLS**.
+3. Install HTTPS for the website in hostQ as usual.
+
+The address is a socket and not a port. Only root and cloudflared can open it, so hostQ can
+believe what comes through it: logs, limits and blocked addresses are about the real visitor.
+With a port on 127.0.0.1, every website on the server could pretend to be another visitor.
+The address of the panel, if it has one, can go through the tunnel too.
+
 hostQ contacts Cloudflare only for websites that somebody connected. It also
 tells Nginx to take the visitor's address from Cloudflare's servers, so logs and
 blocked addresses are about the visitor. That part needs no token.
@@ -800,6 +815,7 @@ servers were of the same kind, in Bangalore, India.
 | `sudo hostq security-update` | Install those security fixes |
 | `sudo hostq install-apache` | Add Apache behind Nginx |
 | `sudo hostq tune` | Size PHP, MariaDB, Nginx and Redis for this server's memory. `--check` only shows the plan, `--undo` goes back, `--night on` lets hostQ change the PHP limits of busy websites at night. [More](docs/PERFORMANCE.md) |
+| `sudo hostq tunnel [on, off]` | Turn the door for a Cloudflare Tunnel on or off. Without a word it shows what to enter at Cloudflare |
 | `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |

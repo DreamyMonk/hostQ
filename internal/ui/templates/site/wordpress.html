@@ -49,7 +49,7 @@
   <p class="muted">A second website with the same files and data. Try updates, a new theme or a new plugin there. When you like the result, put it live. Until then, {{.Live}} does not change.</p>
   <form method="post" action="/site-tool" data-busy="Making the test copy…" data-hint="hostQ copies all files and the database. A large website takes some minutes."><input type="hidden" name="domain" value="{{$d}}">
     <div class="field"><label for="cp-n">Name of the copy</label><input class="input mono" id="cp-n" name="name" value="{{.Suggest}}" autocapitalize="none" autocomplete="off" required>
-      <span class="muted" style="font-size:13px">{{with .IPs}}This name has to lead to this server. Where you manage your domain, add an A record for it with {{index . 0}}.{{else}}This name has to lead to this server.{{end}}</span></div>
+      <span class="muted" style="font-size:13px">{{if .Tunnel}}Add this name to your Cloudflare Tunnel, or an A record for it at your domain.{{else}}{{with .IPs}}This name has to lead to this server. Where you manage your domain, add an A record for it with {{index . 0}}.{{else}}This name has to lead to this server.{{end}}{{end}}</span></div>
     <button class="btn primary" name="action" value="wp-copy-make">{{icon "plus"}} Make the copy</button></form></div>
 <div class="pk-box" style="max-width:760px"><div class="pk-box-h">What is different in the copy</div><div class="pk-box-b"><p>It asks every visitor for a password, and search engines cannot see it.</p><p>It sends no emails, and planned tasks do not run. Customers never hear from it.</p><p style="margin-bottom:0">A shop in it takes no online payments. Only bank transfer, cheque and cash on delivery are left for test orders.</p></div></div>
 {{else}}
@@ -59,7 +59,7 @@
   <div class="pk-box-b"><p>The copy of {{.Live}} from {{.Test.When.Local.Format "2 Jan 2006, 15:04"}}.{{if not .Test.PutLive.IsZero}} It was last put live on {{.Test.PutLive.Local.Format "2 Jan 2006, 15:04"}}.{{end}} Your browser asks for this login when you open it:</p>
   {{template "login-rows" (dict "User" .Test.User "Pass" .Test.Password)}}
   <p class="muted" style="margin:10px 0 0">It sends no emails, runs no planned tasks and takes no online payments.</p></div></div>
-{{if not .DNS}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Name}} does not lead anywhere yet.</b> Where you manage your domain, add an A record for it{{with .IPs}} with {{index . 0}}{{end}}.</div></div>
+{{if not .DNS}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Name}} does not lead anywhere yet.</b> {{if .Tunnel}}Add it to your Cloudflare Tunnel, or add an A record for it{{else}}Where you manage your domain, add an A record for it{{end}}{{with .IPs}} with {{index . 0}}{{end}}.</div></div>
 {{else if not .SSL}}<div class="pk-alert warn">{{icon "lock"}}<div class="grow"><b>The copy has no HTTPS yet.</b> Your browser would send its password unprotected.</div><a class="btn" href="/site?domain={{.Name}}&tab=ssl">Set up HTTPS</a></div>{{end}}
 {{if .Gone}}<div class="pk-alert info">{{icon "info"}}<div class="grow">{{.Live}} is no longer on this server, so there is nothing to put the copy into.</div></div>
 {{else}}<div class="pk-box"><div class="pk-box-h">Put it live</div>
