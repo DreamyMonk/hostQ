@@ -3,8 +3,8 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='1560 139 412 412'%3E%3Cpath fill='%230a74ff' d='M1574 338a192.5 174 0 1 1 385 0a192.5 174 0 1 1-385 0ZM1656 336.5a110 107.5 0 1 0 220 0a110 107.5 0 1 0-220 0ZM1738 371H1820L1958 526H1870Z'/%3E%3C/svg%3E">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>hostQ — Performance</title>
-<link rel="stylesheet" href="assets/58fa8d6d7a5ec703/panel.css">
-<script nonce="O6vQmm0MH52StCMMPtQgTyIaAtwhTY5hqUbXQwaHFGo">
+<link rel="stylesheet" href="assets/9c3b541c7496ad8d/panel.css">
+<script nonce="_-z6f0to8H1xMTBr8peHfi-Jr0z2EVKJtP1xZFpCPKg">
 
 (function(d){
   var get=function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
@@ -62,7 +62,7 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
       <a href="#" data-demo="1" title="Send a report"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>Send a report</span></a>
     </nav></details>
     </div>
-    <div class="side-foot"><span>hostQ v0.27.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
+    <div class="side-foot"><span>hostQ v0.28.0</span><button type="button" data-click="toggleNav" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button></div>
   </aside>
   <div class="scrim" data-click="closeDrawer"></div>
   <main class="main">
@@ -100,19 +100,28 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
 
 <div class="pk-alert ok"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><div class="grow"><b>Tuned for 961 MB.</b> Dec 27, 2026 17:09</div></div>
 
-
+<div class="pk-alert warn"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg><div class="grow"><b>All limits together are 79 MB more than the server has.</b> That is fine until many websites are busy at the same time. Then the server becomes slow. Fewer PHP versions, no Redis, or a larger server helps.</div></div>
 
 <div class="pk-box"><div class="pk-box-h">Memory budget</div><div class="pk-box-b">
-  <p style="margin:0 0 10px"><b>928 MB</b> of 961 MB when everything is at its limit, 33 MB to spare</p>
-  <div aria-hidden="true" style="display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-2)"><div title="PHP" style="width:48%;background:var(--c-purple)"></div><div title="MariaDB" style="width:22%;background:var(--brand-2)"></div><div title="Redis of websites" style="width:1%;background:var(--c-salmon)"></div><div title="Apache" style="width:3%;background:var(--c-cyan)"></div><div title="System, Nginx and hostQ" style="width:20%;background:var(--ink-muted)"></div></div>
+  <p style="margin:0 0 10px"><b>1.0 GB</b> of 961 MB when everything is at its limit</p>
+  <div aria-hidden="true" style="display:flex;gap:2px;height:14px;border-radius:4px;overflow:hidden;background:var(--surface-2)"><div title="PHP" style="width:55%;background:var(--c-purple)"></div><div title="MariaDB" style="width:20%;background:var(--brand-2)"></div><div title="Redis of websites" style="width:1%;background:var(--c-salmon)"></div><div title="Apache" style="width:2%;background:var(--c-cyan)"></div><div title="System, Nginx and hostQ" style="width:19%;background:var(--ink-muted)"></div></div>
 </div>
 <div style="overflow-x:auto"><table><thead><tr><th>Part</th><th>At most</th><th>Now</th><th>What that means</th></tr></thead><tbody>
-  <tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-purple)"></span><b>PHP</b></td><td>464 MB</td><td>1 MB</td><td class="muted">6 workers at once, about 56 MB each</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--brand-2)"></span><b>MariaDB</b></td><td>218 MB</td><td>14 MB</td><td class="muted">128 MB for data, 30 connections</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-salmon)"></span><b>Redis of websites</b></td><td>16 MB</td><td>3 MB</td><td class="muted">for those that have their own</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-cyan)"></span><b>Apache</b></td><td>30 MB</td><td>not running</td><td class="muted">50 requests at once</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--ink-muted)"></span><b>System, Nginx and hostQ</b></td><td>200 MB</td><td>40 MB</td><td class="muted">hostQ itself uses 24 MB</td></tr>
+  <tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-purple)"></span><b>PHP</b></td><td>576 MB</td><td>47 MB</td><td class="muted">8 workers at once, about 56 MB each</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--brand-2)"></span><b>MariaDB</b></td><td>218 MB</td><td>15 MB</td><td class="muted">128 MB for data, 30 connections</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-salmon)"></span><b>Redis of websites</b></td><td>16 MB</td><td>3 MB</td><td class="muted">for those that have their own</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--c-cyan)"></span><b>Apache</b></td><td>30 MB</td><td>not running</td><td class="muted">50 requests at once</td></tr><tr><td><span aria-hidden="true" style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:8px;background:var(--ink-muted)"></span><b>System, Nginx and hostQ</b></td><td>200 MB</td><td>42 MB</td><td class="muted">hostQ itself uses 28 MB</td></tr>
 </tbody></table></div></div>
 
+<div class="pk-box" id="limits"><div class="pk-box-h">PHP limits of websites</div>
+
+<div class="pk-box-b">
+  <p style="margin:0 0 12px">Every website has a limit that fits. <span class="muted">The limit is how many visitors PHP answers at once for one website. The next one waits a moment.</span></p>
+  
+  <form method="post" action="/performance" class="actions"><button class="btn" name="action" value="night-on">Do this every night</button><span class="muted" style="font-size:13px">Off. If you turn it on, hostQ changes only these limits, between 3 and 5 at night. The database is never touched.</span></form>
+  
+</div></div>
+
 <div class="pk-box"><div class="pk-box-h">PHP versions <a href="php.html">Choose for each website</a></div>
-<table><thead><tr><th>Version</th><th>Workers</th><th>Compiled code</th><th></th></tr></thead><tbody>
-  <tr><td><b>PHP 8.4</b></td><td>6</td><td>128 MB</td><td class="muted">Used by websites</td></tr>
+<table><thead><tr><th>Version</th><th>Shared workers</th><th>Compiled code</th><th></th></tr></thead><tbody>
+  <tr><td><b>PHP 8.4</b></td><td>0</td><td>128 MB</td><td class="muted">Every website has workers of its own</td></tr>
 </tbody></table>
 <div class="pk-box-b"><p class="muted" style="margin:0">Versions that nothing uses are switched off. They start by themselves when a website needs them.</p></div></div>
 
@@ -120,7 +129,7 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
   <li>Nginx compresses styles, scripts and data, not only pages, and takes more visitors at once.</li>
   <li>If memory still runs out, the system ends a PHP worker before the database.</li>
   <li>Settings that you made yourself in the files of PHP, MariaDB, Nginx, Redis or Linux stay as they are.</li>
-  <li>It never runs by itself. After you change the size of the server, come back here.</li>
+  <li>It never runs by itself, except the PHP limits at night if you turn that on. After you change the size of the server, come back here.</li>
 </ul></div></div>
 
 
@@ -176,7 +185,7 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
   <a data-cat="Websites" data-icon="globe" href="site-domain-harbour-bakery-example.html">harbour-bakery.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-mia-photos-example.html">mia-photos.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-oakandstone-example.html">oakandstone.example</a><a data-cat="Websites" data-icon="globe" href="site-domain-staging-oakandstone-example.html">staging.oakandstone.example</a>
 </div>
 
-<script nonce="O6vQmm0MH52StCMMPtQgTyIaAtwhTY5hqUbXQwaHFGo" src="assets/9bdeb032ae392646/panel.js"></script>
+<script nonce="_-z6f0to8H1xMTBr8peHfi-Jr0z2EVKJtP1xZFpCPKg" src="assets/9bdeb032ae392646/panel.js"></script>
 
 
 </body></html>
