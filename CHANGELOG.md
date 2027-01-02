@@ -25,6 +25,11 @@ What changes for you in each version. Releases before v0.26.0 are described on
   One switch on the page **Firewall**, or `sudo hostq tunnel on`, gives Nginx a door for
   cloudflared. hostQ still sees the real visitors in logs, limits and blocks, and no website
   on the server can use that door to pretend to be somebody else. Off until you turn it on.
+- **Git**, a new page for PHP, static, Node.js and Python websites. hostQ fetches the code
+  from GitHub, GitLab or another Git server, installs its packages with Composer, npm or
+  pip, and runs your own commands. It can look every two minutes for something new and put
+  it online by itself. If a step fails or the website then shows an error, the version from
+  before comes back. A private repository gets a key that can only read.
 
 ### Changed
 

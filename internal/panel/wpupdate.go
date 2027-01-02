@@ -200,14 +200,17 @@ func (a *App) siteHome(site Site, root string) string {
 	if u, err := a.ownAddress(site.Domain, wpValue(root, "option", "get", "home")); err == nil {
 		return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimRight(u.Path, "/") + "/"}).String()
 	}
-	scheme := "http"
-	if site.SSL {
-		scheme = "https"
-	}
-	return scheme + "://" + site.Domain + "/"
+	return site.home()
 }
 
-func (a *App) lookAtSite(site Site, home string) (looks []pageLook) {
+func (s Site) home() string {
+	if s.SSL {
+		return "https://" + s.Domain + "/"
+	}
+	return "http://" + s.Domain + "/"
+}
+
+func (a *App) lookAtSite(site Site, home string, more ...string) (looks []pageLook) {
 	u, err := url.Parse(home)
 	if err != nil {
 		return nil
@@ -218,7 +221,7 @@ func (a *App) lookAtSite(site Site, home string) (looks []pageLook) {
 		code = 0
 	}
 	looks = []pageLook{lookOf(home, code, body)}
-	for _, p := range append(pagesToCheck(home, body), home+"wp-login.php") {
+	for _, p := range append(pagesToCheck(home, body), more...) {
 		looks = append(looks, openPage(p, site.SSL))
 	}
 	return looks
@@ -592,7 +595,8 @@ func (a *App) safeUpdate(site Site, root string, customer bool, action, name str
 			r.Backup = path.Base(filepath.ToSlash(b[0].Path)) // less than an hour old
 		}
 	}
-	before := a.lookAtSite(site, a.siteHome(site, root))
+	home := a.siteHome(site, root)
+	before := a.lookAtSite(site, home, home+"wp-login.php")
 	if len(before) == 0 || !before[0].works() {
 		r.Unchecked = "its front page did not work before the update either"
 	}

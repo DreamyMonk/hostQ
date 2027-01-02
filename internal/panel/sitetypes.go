@@ -64,7 +64,7 @@ func (s Site) UsesPHP() bool { return s.App == "" && !s.NoPHP }
 func foreignPages(kind string) map[string]bool {
 	switch kind {
 	case typeWordPress:
-		return map[string]bool{"app": true}
+		return map[string]bool{"app": true, "git": true}
 	case typeStatic:
 		return map[string]bool{"app": true, "wordpress": true, "php": true, "cache": true, "database": true, "cron": true}
 	case typeNode, typePython:

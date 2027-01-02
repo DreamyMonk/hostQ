@@ -16,6 +16,8 @@ func parsePages() (*template.Template, error) {
 		"svcicon":    serviceIcon,
 		"humanBytes": humanSize,
 		"asroot":     distro.AsRoot,
+		"ago":        ago,
+		"sentence":   sentence,
 	})
 }
 

@@ -326,6 +326,9 @@ func (a *App) tellNews(now time.Time) error {
 	for k, p := range a.backupProblems(now) {
 		found[k] = p
 	}
+	for _, c := range a.gitTrouble() {
+		found["git "+c.Title] = problem{Title: c.Title, Text: system.Shorten(c.Text, 300), At: true}
+	}
 	for k, p := range attackProblems() {
 		found[k] = p
 	}

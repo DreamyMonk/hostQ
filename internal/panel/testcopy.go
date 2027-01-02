@@ -831,7 +831,7 @@ func (a *App) putLive(live string, data bool, seen int) (msg string, err error) 
 		return "", err
 	}
 	front := a.siteHome(to.site, to.root)
-	before, host := a.lookAtSite(to.site, front), to.site.Domain
+	before, host := a.lookAtSite(to.site, front, front+"wp-login.php"), to.site.Domain
 	if u, err := url.Parse(front); err == nil {
 		host = u.Hostname()
 	}

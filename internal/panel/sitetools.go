@@ -71,6 +71,8 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 		tab, work = "cache", a.redisTool
 	case strings.HasPrefix(action, "cf-"):
 		tab, work = "cloudflare", a.cfTool
+	case strings.HasPrefix(action, "git-"):
+		tab, work = "git", a.gitTool
 	case strings.HasPrefix(action, "web-"):
 		tab, work = "nginx", a.webTool
 	case strings.HasPrefix(action, "wp-"):

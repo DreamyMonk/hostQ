@@ -40,6 +40,7 @@ so that other providers accept its messages. A mail service does that better.
 - [Install](#install)
 - [Apache with Nginx](#apache-with-nginx)
 - [Node.js and Python apps](#nodejs-and-python-apps)
+- [Code from a Git repository](#code-from-a-git-repository)
 - [MariaDB](#mariadb)
 - [Updating hostQ](#updating-hostq)
 - [Security audit](#security-audit)
@@ -72,6 +73,7 @@ so that other providers accept its messages. A mail service does that better.
 | Apache | Optional, behind Nginx, for websites that need `.htaccess`. Each of them has its own |
 | Moving | Fetches websites from another server with hostQ, CloudPanel or ISPConfig. The old server is only read |
 | Node.js and Python | Optional, for websites that are an app |
+| Git | Optional, for websites whose code is in a repository |
 | ModSecurity | Optional, with a list of what it found and a button to allow it |
 | Redis | For websites that need it, each with its own that no other website can open. Off until you turn it on |
 | Protection | A Linux user for every website, no programs in uploads, limits on password guessing, and **Lock code** for WordPress |
@@ -232,6 +234,34 @@ A website that has only HTML and pictures can be of the type **Static files**: c
 under **Add website**, or press **Change type** on the overview of the website. When no
 website uses PHP any more, you can uninstall every version under **Services**.
 phpMyAdmin, WordPress and Laravel need PHP.
+
+## Code from a Git repository
+
+Open the website, then **Git**. It is there for PHP, static, Node.js and Python websites, and
+customers can use it too. WordPress has its own updates and does not have this page.
+
+1. Enter the address of the repository. For a private one, turn on **It is private**, and add
+   the key that hostQ shows to the repository as a deploy key without write access.
+2. Press **Deploy now**. If the website has files already, hostQ makes a backup first.
+3. Turn on **Deploy new versions by itself** if you like. hostQ then asks the repository
+   every two minutes. It needs no webhook, so this also works behind NAT or a tunnel.
+
+What happens in a deployment:
+
+- Files of the repository are put into `htdocs`. Files that it does not have, such as uploads
+  and `.env`, are never touched.
+- hostQ installs what `composer.json`, `package.json` or `requirements.txt` lists, and builds
+  a Node.js app that has a build step. Then it runs your own commands, for example
+  `php artisan migrate --force`.
+- If the code has a folder `public` with the front page, as Laravel does, visitors see only
+  that folder. You can also choose the folder yourself, for example `dist`.
+- hostQ opens some pages. If a step failed or a page that worked now shows an error, the
+  version from before comes back. Changes that your commands made to the database stay.
+- If somebody changed a file of the repository on the server, hostQ stops and shows which.
+
+Everything runs as the user of the website. The Git folder is outside of the website, so
+visitors cannot read the history of your code. The deploy key stays with root. Submodules and
+Git LFS are not fetched.
 
 ## MariaDB
 

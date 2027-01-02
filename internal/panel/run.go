@@ -126,6 +126,7 @@ func Main(version string) {
 	go func() { _ = app.emptyTrash() }()
 	go app.keepLocked()
 	go app.watchSiteRedis()
+	go app.watchGit()
 	go func() {
 		app.refreshSmartPlugins()
 		app.refreshSpeedPlugins()

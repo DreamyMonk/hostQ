@@ -935,6 +935,7 @@ func (a *App) serverTrouble(now time.Time) (bad []DoctorCheck, repaired []Repair
 	if why := a.alertsBroken(); why != "" {
 		bad = append(bad, DoctorCheck{Level: "bad", Title: "Alerts do not reach you", Text: why})
 	}
+	bad = append(bad, a.gitTrouble()...)
 	for _, rep := range a.loadHeal().List {
 		if rep.OK && now.Sub(rep.When) < 24*time.Hour {
 			repaired = append(repaired, rep)

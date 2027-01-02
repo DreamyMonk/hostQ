@@ -1,0 +1,53 @@
+{{/* The code of a website comes from a Git repository. Customers see it too. */}}
+{{define "t-git"}}{{$d := .Site.Domain}}{{$c := .Customer}}{{$type := .Site.Type}}{{with .Git}}
+{{if .Behind}}<div class="pk-alert info">{{icon "info"}}<div class="grow"><b>Git cannot be used here.</b> {{.Behind}}</div></div>
+{{else if .NoGit}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Git is not installed on this server.</b>{{if $c}} Ask your administrator to install it.{{end}}</div>
+  {{if not $c}}<form method="post" action="/site-tool" data-busy="Installing Git…"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="git-install">{{icon "download"}} Install Git</button></form>{{end}}</div>
+{{else if not .On}}
+<form method="post" action="/site-tool" class="card" data-busy="Connecting…"><input type="hidden" name="domain" value="{{$d}}">
+  <h3>Connect a repository</h3>
+  <p class="muted">hostQ fetches your code from GitHub, GitLab or any other Git server and puts it online. It can do that again by itself whenever you push something new.</p>
+  <div class="field"><label for="gt-repo">Address of the repository</label><input class="input mono" id="gt-repo" name="repo" required maxlength="300" placeholder="https://github.com/name/project" autocapitalize="none" autocomplete="off" spellcheck="false"></div>
+  <label class="pk-check" style="border:0"><input type="checkbox" name="private" value="1"> <span><b>It is private</b><br><span class="muted">hostQ makes a key that can only read this repository. You add it there in the next step.</span></span></label>
+  <div class="field"><label for="gt-branch">Branch</label><input class="input mono" id="gt-branch" name="branch" maxlength="200" placeholder="The usual one" autocapitalize="none" autocomplete="off" spellcheck="false"></div>
+  <button class="btn primary" name="action" value="git-connect">{{icon "branch"}} Connect</button></form>
+{{else}}
+{{if .Changed}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Files}} of the repository {{if eq (len .Changed) 1}}was{{else}}were{{end}} changed on the server.</b> A deployment would replace {{if eq (len .Changed) 1}}it{{else}}them{{end}}, so nothing was done. Put your changes into the repository, or replace them. hostQ makes a backup first.
+  <details style="margin-top:6px"><summary>Which files</summary><pre class="pk-log">{{range .Changed}}{{.}}
+{{end}}</pre></details></div>
+  <form method="post" action="/site-tool" data-busy="Deploying…" data-hint="This can take a few minutes. You can leave this page open." data-confirm="Replace the changed files with those of the repository?"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="force" value="1"><button class="btn" name="action" value="git-deploy">Replace them</button></form></div>
+{{else if .Err}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>{{if .GitState.Auto}}The new version did not get online by itself.{{else}}The last deployment did not work.{{end}}</b> {{sentence .Err}}</div></div>{{end}}
+{{if .CheckErr}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>hostQ cannot look for new versions.</b> {{sentence .CheckErr}}</div></div>{{end}}
+
+{{if and .NeedKey (not .Live.ID)}}<div class="card"><h3>1. Add this key to the repository</h3>
+  <p class="muted">It lets this website read the repository and nothing else. {{if .KeyPage}}<a href="{{.KeyPage}}" target="_blank" rel="noopener noreferrer">Open the page for keys</a>, paste it as a new deploy key and leave write access off.{{else}}Add it as a deploy key, or access key, in the settings of the repository. It needs no write access.{{end}}</p>
+  {{template "gitkey" .}}</div>{{end}}
+
+<div class="pk-box"><div class="pk-box-h">{{if .Live.ID}}Online now{{else}}{{if .NeedKey}}2. {{end}}Deploy for the first time{{end}}{{if .Live.ID}}<span class="state {{if .Err}}off{{else}}on{{end}}">{{.Live.Short}}</span>{{end}}</div>
+  <div class="pk-box-b">
+  {{if .Live.ID}}<p style="margin:0 0 4px"><b>{{.Live.Subject}}</b></p>
+    <p class="muted" style="margin:0 0 12px">{{.Live.Author}}, {{ago .Live.When}}. Branch <span class="mono">{{.Branch}}</span> of {{if .Page}}<a href="{{.Page}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}<span class="mono">{{.Repo}}</span>{{end}}. Last deployment {{ago .When}}.</p>
+  {{else}}<p class="muted" style="margin:0 0 12px">The code of <span class="mono">{{.Repo}}</span>{{if .Branch}}, branch {{.Branch}},{{end}} goes into the folder {{.Folder}}.{{if not .Blank}} Files of the same name are replaced, and all others stay. hostQ makes a backup first.{{end}}</p>{{end}}
+  {{range .Notes}}<p class="muted" style="margin:0 0 12px">{{.}}</p>{{end}}
+  <div class="actions">
+    <form method="post" action="/site-tool" data-busy="Deploying…" data-hint="This can take a few minutes. You can leave this page open."{{if and (not .Live.ID) (not .Blank)}} data-confirm="Put the code of the repository into {{$d}}? Files of the same name are replaced."{{end}}><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="git-deploy">{{icon "upload"}} Deploy now</button></form>
+    {{if .Prev.ID}}<form method="post" action="/site-tool" data-busy="Going back…" data-hint="This can take a few minutes. You can leave this page open." data-confirm="Go back to version {{.Prev.Short}}, {{.Prev.Subject}}? Only files go back, not the database."><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="git-back" title="{{.Prev.Subject}}">{{icon "clock"}} Back to {{.Prev.Short}}</button></form>{{end}}
+  </div>
+  {{if .Log}}<details style="margin-top:12px"{{if .Err}} open{{end}}><summary>What the last deployment wrote</summary><pre class="pk-log">{{.Log}}</pre></details>{{end}}
+  </div></div>
+
+<form method="post" action="/site-tool" class="card" data-busy="Saving…"><input type="hidden" name="domain" value="{{$d}}">
+  <h3>How it is deployed</h3>
+  <label class="pk-check" style="border:0"><input type="checkbox" name="auto" value="1"{{if .GitDeploy.Auto}} checked{{end}}> <span><b>Deploy new versions by itself</b><br><span class="muted">hostQ looks every two minutes whether you pushed something, after the first deployment. If the website then shows an error, the version from before comes back.</span></span></label>
+  <div class="row"><div class="field"><label for="gs-branch">Branch</label><input class="input mono" id="gs-branch" name="branch" value="{{.Branch}}" maxlength="200" placeholder="The usual one" autocapitalize="none" autocomplete="off" spellcheck="false"></div>
+  {{if .CanWeb}}<div class="field"><label for="gs-web">Folder that visitors see</label><input class="input mono" id="gs-web" name="web" value="{{.Web}}" maxlength="200" placeholder="{{if eq $type "php"}}found by itself{{else}}all of it{{end}}" autocapitalize="none" autocomplete="off" spellcheck="false"><span class="muted" style="font-size:13px">For example public, or dist for a website that is built.</span></div>{{else}}<input type="hidden" name="web" value="{{.Web}}">{{end}}</div>
+  <div class="field"><label for="gs-steps">Commands after each deployment</label><textarea class="input mono" id="gs-steps" name="steps" rows="4" spellcheck="false" autocapitalize="none" placeholder="{{if eq $type "php"}}php artisan migrate --force{{else if eq $type "python"}}python3 manage.py migrate --noinput{{else}}npm ci && npm run build{{end}}">{{.Steps}}</textarea>
+    <span class="muted" style="font-size:13px">One in each line. They run in the folder {{.Folder}} as the user of this website.{{if .Runs}} Before them hostQ runs {{range $i, $r := .Runs}}{{if $i}}, then {{end}}<span class="mono">{{$r}}</span>{{end}}.{{end}}</span></div>
+  <button class="btn primary" name="action" value="git-save">{{icon "check"}} Save</button></form>
+
+{{if and .NeedKey .Live.ID}}<details class="card"><summary>The key of this website</summary><p class="muted">The repository has to know it, with read access only.</p>{{template "gitkey" .}}</details>{{end}}
+<div class="card"><h3>Disconnect</h3><p class="muted">The files of the website stay. hostQ forgets the repository{{if .NeedKey}} and the key. Remove the key there too{{end}}.</p>
+  <form method="post" action="/site-tool" data-confirm="Disconnect the repository from {{$d}}? The website stays as it is."><input type="hidden" name="domain" value="{{$d}}"><button class="btn danger" name="action" value="git-off">Disconnect</button></form></div>
+{{end}}{{end}}{{end}}
+
+{{define "gitkey"}}{{if .Key}}<div class="mv-line"><code class="mono" style="overflow-wrap:anywhere">{{.Key}}</code>{{template "copy" (dict "T" .Key "N" "key")}}</div>{{else}}<p>The key could not be made. Look at the log of the panel.</p>{{end}}{{end}}

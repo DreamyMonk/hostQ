@@ -46,9 +46,10 @@ type SiteMeta struct {
 	Paused      bool   `json:"paused,omitempty"`
 	TrafficPass string `json:"trafficPass,omitempty"`
 	// A website can be an app, see siteapps.go, or have no program at all.
-	App   *SiteApp  `json:"app,omitempty"`
-	NoPHP bool      `json:"noPHP,omitempty"`
-	Test  *TestCopy `json:"test,omitempty"` // it is a copy of another website, see testcopy.go
+	App   *SiteApp   `json:"app,omitempty"`
+	NoPHP bool       `json:"noPHP,omitempty"`
+	Test  *TestCopy  `json:"test,omitempty"` // it is a copy of another website, see testcopy.go
+	Git   *GitDeploy `json:"git,omitempty"`  // where its code comes from, see gitdeploy.go
 	// Hidden are the hints on the overview that somebody closed for good.
 	Hidden  []string `json:"hidden,omitempty"`
 	Updated string   `json:"updated,omitempty"`

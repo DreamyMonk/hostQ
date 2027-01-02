@@ -467,7 +467,7 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 		_, toolErr := a.toolSite(c, site.Domain)
 		data["ToolsOK"] = toolErr == nil
 		switch tab {
-		case "app", "type", "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
+		case "app", "git", "type", "database", "wordpress", "php", "cron", "domains", "doctor", "security", "nginx", "cloudflare", "sftp":
 			if !c.Tools {
 				http.Redirect(w, r, "/site?domain="+site.Domain, http.StatusSeeOther)
 				return
@@ -480,6 +480,8 @@ func (a *App) customerPortal(w http.ResponseWriter, r *http.Request, c Customer)
 			switch tab {
 			case "app":
 				a.appTab(site, data)
+			case "git":
+				a.gitTab(site, data)
 			case "type":
 				a.typeTab(r, site, data)
 			case "database":

@@ -9,7 +9,7 @@ import (
 
 func TestPagesParse(t *testing.T) {
 	none := func(...interface{}) string { return "" }
-	pages, err := Parse(template.FuncMap{"has": none, "missing": none, "svcicon": none, "humanBytes": none, "asroot": none})
+	pages, err := Parse(template.FuncMap{"has": none, "missing": none, "svcicon": none, "humanBytes": none, "asroot": none, "ago": none, "sentence": none})
 	if err != nil {
 		t.Fatal(err)
 	}

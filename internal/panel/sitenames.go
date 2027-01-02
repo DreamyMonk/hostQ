@@ -116,6 +116,9 @@ func (a *App) deleteSite(site Site) (string, error) {
 	live := filepath.Join(a.cfg.NginxSitesDir, domain)
 	_ = os.Remove(live)
 	_ = os.Remove(live + ".prev")
+	if m, ok := a.loadSiteMeta(domain); ok {
+		a.dropGit(m)
+	}
 	a.removeSiteMeta(domain)
 	a.forgetCustomerSite(domain)
 	a.forgetMoved(domain)

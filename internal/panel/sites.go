@@ -343,6 +343,8 @@ func (a *App) siteManager(w http.ResponseWriter, r *http.Request) {
 		data["NeedEmail"] = !letsEncryptAccount()
 	case "app":
 		a.appTab(site, data)
+	case "git":
+		a.gitTab(site, data)
 	case "type":
 		a.typeTab(r, site, data)
 	case "php":

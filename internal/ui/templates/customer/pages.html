@@ -41,6 +41,7 @@ software; the tests check that. */}}
 {{template "sitehead" .}}
 {{if .NotReady}}<div class="pk-alert info">{{icon "info"}}<div class="grow"><b>Not available yet.</b> {{.NotReady}}.</div></div>
 {{else if eq $t "app"}}{{template "t-app" .}}
+{{else if eq $t "git"}}{{template "t-git" .}}
 {{else if eq $t "type"}}{{template "t-type" .}}
 {{else if eq $t "database"}}{{template "t-cdb" .}}
 {{else if eq $t "wordpress"}}{{template "t-wp" .}}

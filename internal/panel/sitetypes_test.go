@@ -26,9 +26,9 @@ var typeExamples = map[string]Site{
 func TestMenuFitsTheType(t *testing.T) {
 	want := map[string]string{
 		typeWordPress: "overview wordpress files database backups domains sftp cloudflare php cache cron nginx stats logs doctor security",
-		typePHP:       "overview files database backups domains sftp cloudflare php cache cron nginx stats logs doctor security",
-		typeStatic:    "overview files backups domains sftp cloudflare nginx stats logs doctor security",
-		typeNode:      "overview app files database backups domains sftp cloudflare cron nginx stats logs doctor security",
+		typePHP:       "overview files git database backups domains sftp cloudflare php cache cron nginx stats logs doctor security",
+		typeStatic:    "overview files git backups domains sftp cloudflare nginx stats logs doctor security",
+		typeNode:      "overview app files git database backups domains sftp cloudflare cron nginx stats logs doctor security",
 	}
 	want[typePython] = want[typeNode]
 	for kind, site := range typeExamples {

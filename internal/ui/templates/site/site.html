@@ -70,6 +70,8 @@ when "Customer" is set; the tests check that. */}}
 
 {{if eq .Tab "app"}}{{template "t-app" .}}{{end}}
 
+{{if eq .Tab "git"}}{{template "t-git" .}}{{end}}
+
 {{if eq .Tab "type"}}{{template "t-type" .}}{{end}}
 
 {{if and (eq .Tab "cache") (or .Site.App .Site.NoPHP)}}{{template "phponly" .}}{{else if eq .Tab "cache"}}
