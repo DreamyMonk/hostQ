@@ -3,7 +3,7 @@
 What changes for you in each version. Releases before v0.26.0 are described on
 [GitHub](https://github.com/DreamyMonk/hostQ/releases).
 
-## Next version
+## v0.29.0
 
 ### Added
 
@@ -32,10 +32,10 @@ What changes for you in each version. Releases before v0.26.0 are described on
   before comes back. A private repository gets a key that can only read.
 - **Export & import**, a new page for the administrator. It gives you the settings of all
   websites and customers in one file that you can read and compare. On another server,
-  hostQ makes the websites again from it. There are no passwords or keys in the file. When
-  your backups go to a storage, hostQ keeps the newest file there too, so a lost server can
-  be built again from the storage alone. As commands: `hostq settings export`, `check` and
-  `import`.
+  hostQ makes the websites again from it. hostQ puts no passwords or keys in the
+  file, but scheduled tasks are in it as you wrote them. When your backups go to a storage,
+  hostQ keeps the newest file there too, so a lost server can be built again from the
+  storage alone. As commands: `hostq settings export`, `check` and `import`.
 
 ### Changed
 

@@ -7,7 +7,7 @@
 # hostQ, and starts the installer of that release. Nothing else is contacted, and
 # nothing is reported to anybody.
 #
-#   HOSTQ_VERSION=v0.28.0    install this release instead of the latest
+#   HOSTQ_VERSION=v0.29.0    install this release instead of the latest
 #   HOSTQ_ASSUME_YES=true    do not ask
 #   The other settings of the installer work too:
 #   https://github.com/DreamyMonk/hostQ/blob/main/docs/GUIDE-TECHNICAL.md

@@ -32,7 +32,7 @@ It does not do email hosting, billing, Docker or several servers. Email is left
 out on purpose: a mail server needs more memory than a 1 GB server can spare, and daily care
 so that other providers accept its messages. A mail service does that better.
 
-**Current release:** `v0.28.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
+**Current release:** `v0.29.0` (beta) · [Release notes](https://github.com/DreamyMonk/hostQ/releases)
 
 - [Requirements](#requirements)
 - [What it does](#what-it-does)
@@ -382,7 +382,7 @@ to do one, or find a problem, please [report it privately](SECURITY.md#report-a-
 | Access tokens | hostQ has no public API and gives out no access tokens. Customers sign in, and see only their own websites |
 | Releases | Signed with a key that is not on GitHub. Install and update stop when a file was changed |
 
-Last checked on 27 December 2026, for v0.26.0. What is new in v0.27.0 and v0.28.0 was
+Last checked on 27 December 2026, for v0.26.0. What came after that was
 reviewed and tested while it was built.
 
 **For every change**, GitHub runs all tests, looks for known holes in the Go packages with
