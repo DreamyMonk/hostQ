@@ -280,6 +280,7 @@ func adminNav(updates, bad int) []NavGroup {
 			{Key: "updates", Name: "Updates", Icon: "refresh", Href: "/updates", Count: updates},
 			{Key: "alerts", Name: "Alerts", Icon: "mail", Href: "/alerts"},
 			{Key: "account", Name: "Account & Access", Icon: "key", Href: "/account"},
+			{Key: "export", Name: "Export & import", Icon: "archive", Href: "/export"},
 			{Key: "support", Name: "Send a report", Icon: "info", Href: "/support"},
 		}},
 	}

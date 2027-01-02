@@ -704,6 +704,8 @@ func (c *siteCopy) firstSettings(site Site) error {
 	if len(set.Extensions) > 0 {
 		if err := a.setSiteExtensions(site, set.Extensions); err != nil {
 			c.tell("Its extra PHP extensions are off: %s.", err)
+		} else if missing := a.missingExtensions(f.Domain, set.Extensions); len(missing) > 0 {
+			c.tell("It used the PHP extensions %s, which are not installed here.", system.Shorten(strings.Join(missing, ", "), 200))
 		}
 	}
 	if set.Apache {
@@ -723,9 +725,20 @@ func (c *siteCopy) firstSettings(site Site) error {
 		}
 	}
 	if set.Locked {
-		c.tell("Its code was locked. Lock it again when the move is done.")
+		c.tell("Its code was locked. Lock it again when everything is here.")
 	}
 	return nil
+}
+
+func (a *App) missingExtensions(domain string, want []string) (missing []string) {
+	m, _ := a.loadSiteMeta(domain)
+	_, loaded := phpExtFiles(m.php())
+	for _, name := range want {
+		if !loaded[name] && !hasWord(m.Extensions, name) {
+			missing = append(missing, name)
+		}
+	}
+	return missing
 }
 
 // app sets a website up as the app that it was. Without it, visitors could open the code

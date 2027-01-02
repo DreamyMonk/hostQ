@@ -74,6 +74,7 @@ its own when it can work without `App`.
 | Pages in general | `pages.go`, `nav.go`, `jobs.go`, `cache.go`, `activity.go`, `audit.go`, `welcome.go`, `slides.go` |
 | Websites | `sites.go`, `blanksite.go`, `visitorpages.go`, `sitemeta.go`, `sitenames.go`, `aliases.go`, `apache.go`, `apacherocky.go`, `siteapache.go`, `webrules.go`, `ssl.go`, `certrequest.go`, `sitetrash.go`, `pagestore.go`, `sitelogs.go`, `analytics.go`, `sitetools.go`, `sitecare.go`, `sitepicture.go` |
 | The type of a website (WordPress, PHP, static, Node.js, Python) and which pages it has | `sitetypes.go`, `nav.go` |
+| One file with the settings of all websites, and back | `settingsfile.go`; it uses the checks of `movingcopy.go` |
 | Code from a Git repository (the page Git) | `gitdeploy.go`; Git and all commands run as the user of the website, the deploy key stays with root |
 | Websites that are an app in Node.js or Python | `siteapps.go` (the service, its port, Nginx), `apptab.go` (the page App settings), `appruntimes.go` (installing Node.js and Python) |
 | Files of websites | `files.go`, `sitefiles.go`, `fileusers.go` |

@@ -52,6 +52,7 @@ func (app *App) routes() *http.ServeMux {
 	mux.HandleFunc("/security-updates", app.requireAuth(app.securityUpdates))
 	mux.HandleFunc("/security-setup", app.requireAuth(app.securitySetup))
 	mux.HandleFunc("/news", app.requireAuth(app.news))
+	mux.HandleFunc("/export", app.requireAuth(app.settingsPage))
 	mux.HandleFunc("/support", app.requireAuth(app.support))
 	mux.HandleFunc("/updates", app.requireAuth(app.panelUpdates))
 	mux.HandleFunc("/api/update", app.requireAuth(app.apiUpdate))

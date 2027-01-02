@@ -30,9 +30,18 @@ What changes for you in each version. Releases before v0.26.0 are described on
   pip, and runs your own commands. It can look every two minutes for something new and put
   it online by itself. If a step fails or the website then shows an error, the version from
   before comes back. A private repository gets a key that can only read.
+- **Export & import**, a new page for the administrator. It gives you the settings of all
+  websites and customers in one file that you can read and compare. On another server,
+  hostQ makes the websites again from it. There are no passwords or keys in the file. When
+  your backups go to a storage, hostQ keeps the newest file there too, so a lost server can
+  be built again from the storage alone. As commands: `hostq settings export`, `check` and
+  `import`.
 
 ### Changed
 
+- Restoring a backup on another server works without handwork. hostQ makes the database user
+  that WordPress or Laravel signs in with, when this server does not have it, and takes its
+  own starter page away. Before, WordPress showed "Error establishing a database connection".
 - When an update of WordPress fails, hostQ shows the reason and no longer only "No plugins
   updated".
 

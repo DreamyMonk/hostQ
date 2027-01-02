@@ -153,6 +153,12 @@ func (app *App) command(name string, args []string) {
 			fmt.Println(err)
 			os.Exit(1)
 		}
+	case "settings":
+		// The settings of all websites in one file, and back. Nothing that exists is changed.
+		if err := app.runSettingsCLI(args); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 	case "tunnel":
 		// Explicit only: websites through a Cloudflare Tunnel, without open ports.
 		if err := app.runTunnelCLI(args); err != nil {

@@ -155,13 +155,17 @@ func cronJobFrom(r *http.Request) (CronJob, error) {
 		Command:  cleanCronCommand(r.FormValue("command")),
 		Source:   "managed",
 	}
+	return job, checkCronJob(job)
+}
+
+func checkCronJob(job CronJob) error {
 	if job.Name == "" || job.Command == "" || job.Schedule == "" {
-		return job, errors.New("a task needs a name, a command, and a valid schedule. Minutes go from 0 to 59, hours 0 to 23, days 1 to 31, months 1 to 12, weekdays 0 to 7")
+		return errors.New("a task needs a name, a command, and a valid schedule. Minutes go from 0 to 59, hours 0 to 23, days 1 to 31, months 1 to 12, weekdays 0 to 7")
 	}
 	if len(strings.ReplaceAll(job.Command, "%", `\%`)) > maxCronCommand || len(job.Name) > 60 {
-		return job, errors.New("the command is too long. Put it in a script and run that")
+		return errors.New("the command is too long. Put it in a script and run that")
 	}
-	return job, nil
+	return nil
 }
 
 func (a *App) deleteCronJob(id string) error {

@@ -84,6 +84,7 @@ so that other providers accept its messages. A mail service does that better.
 | Site Doctor | Finds the usual WordPress and PHP problems and offers a button for each fix |
 | Customers | Logins for their own websites, with limits for disk space, traffic and number of websites |
 | Backups | On a schedule, with copies to S3, Cloudflare R2, Google Drive or OneDrive. After a restore, hostQ names the files that were not in the backup |
+| Settings in one file | Export all websites and customers, and make them again on another server |
 | phpMyAdmin | Only inside the panel, with its own Linux user, and signed in with one click |
 | Signed releases | The one-line install and updates accept only what was signed with a key that is not on GitHub |
 | Cloudflare | DNS, HTTPS mode, page caching and Under Attack mode for each website |
@@ -753,6 +754,29 @@ only its `public` folder.
 Run the `rclone authorize` command on your own computer, sign in, and paste the
 token it prints into hostQ.
 
+### Settings in one file
+
+**Export & import** in the Admin view gives you one file with the settings of all websites
+and customers: domains, PHP versions, apps, caches, web server rules, Git repositories,
+scheduled tasks and backup plans. You can read it, keep it in Git and compare it with an
+older one. It has no passwords, keys or certificates. Scheduled tasks and commands are in it
+as you wrote them, so look whether one of them has a password.
+
+When backups go to a storage, hostQ keeps the newest file there too, as
+`hostq-settings-<name of the server>.json`.
+
+To build a lost server again:
+
+1. Install hostQ on the new server, and on the page **Services** what your websites need.
+2. Add your storage on the page **Backup Storage**, with the same name as before.
+3. Open **Export & import** and choose the file. hostQ first shows what it would do. It makes
+   only websites that are not there yet, and never changes one that is.
+4. Restore each website on its page **Backups**. For every website, hostQ lists what is left
+   to do, such as the passwords of an app.
+
+`sudo hostq settings export file.json`, `check file.json` and `import file.json` do the same
+in a terminal.
+
 ## Moving websites to a new server
 
 Install hostQ on the new server, open **Websites → Move websites here** and type the
@@ -846,6 +870,7 @@ servers were of the same kind, in Bangalore, India.
 | `sudo hostq install-apache` | Add Apache behind Nginx |
 | `sudo hostq tune` | Size PHP, MariaDB, Nginx and Redis for this server's memory. `--check` only shows the plan, `--undo` goes back, `--night on` lets hostQ change the PHP limits of busy websites at night. [More](docs/PERFORMANCE.md) |
 | `sudo hostq tunnel [on, off]` | Turn the door for a Cloudflare Tunnel on or off. Without a word it shows what to enter at Cloudflare |
+| `sudo hostq settings export [file]` | All settings of the websites [in one file](#settings-in-one-file). `check` shows what a file would do, `import` makes the websites |
 | `sudo hostq add-swap [MB]` | Create a swap file (2048 MB) if the server has none. The panel has a button for this too, on Home and Monitoring |
 | `sudo hostq upgrade-mariadb` | Move to MariaDB 12.3 LTS |
 | `sudo hostq reset-password` | Print a new panel password if you forgot it |

@@ -360,8 +360,12 @@ func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 			}
 			base = filepath.Dir(site.Root)
 		}
+		blank := siteIsBlank(site.Root)
 		if err := a.restoreFiles(zr.File, base); err != nil {
 			return err
+		}
+		if first := filepath.Join(site.Root, "index.html"); blank && isBlankSitePage(first) && !hasName(zr.File, "files/"+manifest["webFolder"], "index.html") {
+			_ = siteuser.AsFileOwner(first, func() { _ = os.Remove(first) })
 		}
 	}
 	if mode == "full" && manifest["missing"] != "" {
@@ -381,6 +385,84 @@ func (a *App) restoreBackup(site Site, archivePath, mode string) error {
 		return fmt.Errorf("the database was not restored: %w", system.CommandError(out, err))
 	}
 	return nil
+}
+
+func hasName(files []*zip.File, folder, name string) bool {
+	want := path.Join(folder, name)
+	for _, f := range files {
+		if f.Name == want {
+			return true
+		}
+	}
+	return false
+}
+
+// loginAfterRestore is for a backup of another server. It brings a database, but the user
+// that the website signs in with never was on this one. A user that is here is left alone.
+func (a *App) loginAfterRestore(site Site, archivePath string) (note string) {
+	zr, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return ""
+	}
+	defer zr.Close()
+	dbs := strings.Fields(readManifest(zr.File)["databases"])
+	files := []string{filepath.Join(site.Root, ".env"), filepath.Join(a.backupBase(site.Root), ".env")}
+	if wp, ok := a.siteWP(site); ok {
+		files = []string{filepath.Join(wp, "wp-config.php"), filepath.Join(filepath.Dir(wp), "wp-config.php")}
+	}
+	for _, p := range files {
+		data, err := a.readSmall(p)
+		if err != nil {
+			continue
+		}
+		db, user, pass := dbLogin(string(data))
+		if !system.Has(dbs, db) || !dbNameRe.MatchString(db) || a.sharedWith(site.Domain, db) != "" {
+			continue
+		}
+		if here, err := dbUserExists(user); err != nil || here {
+			return ""
+		}
+		if !dbUserNameRe.MatchString(user) || systemDBUsers[strings.ToLower(user)] || pass == "" {
+			return ". The website signs in to its database as a user that this server does not have. Make one on its page Database, and enter it in the settings file of the website"
+		}
+		if _, err := runSQL(setUserSQL(user, pass) + grantSQL(db, user) + "FLUSH PRIVILEGES;"); err != nil {
+			return ". The database user of the website could not be made: " + err.Error()
+		}
+		a.rememberCred(user, pass, site.Domain)
+		if !a.ownsDatabase(site.Domain, db) {
+			_ = a.attachDBToSite(site.Domain, db)
+		}
+		return ". The database user of the website was missing on this server, and is here now"
+	}
+	return ""
+}
+
+// dbLogin reads the login of a database from a wp-config.php or .env. pass is empty when it
+// is written in a way that only PHP understands.
+func dbLogin(text string) (db, user, pass string) {
+	got := map[string]string{}
+	for _, m := range wpDBLineRe.FindAllStringSubmatchIndex(text, -1) {
+		quoted := text[m[3]:m[6]]
+		v := quoted[1 : len(quoted)-1]
+		if quoted[0] == '\'' {
+			v = strings.NewReplacer(`\\`, `\`, `\'`, `'`).Replace(v)
+		} else if strings.ContainsAny(v, `\$`) {
+			v = ""
+		}
+		got[text[m[4]:m[5]]] = v
+	}
+	for _, m := range envDBLineRe.FindAllStringSubmatchIndex(text, -1) {
+		v := strings.TrimSpace(text[m[3]:m[1]])
+		if n := len(v); n > 1 && (v[0] == '"' || v[0] == '\'') && v[n-1] == v[0] {
+			if v = v[1 : n-1]; v != "" && strings.ContainsAny(v, `\$`) && text[m[3]:m[1]][0] != '\'' {
+				v = ""
+			}
+		} else if strings.ContainsAny(v, " #$\"'\\") {
+			v = ""
+		}
+		got[map[string]string{"DATABASE": "NAME", "USERNAME": "USER", "PASSWORD": "PASSWORD"}[text[m[4]:m[5]]]] = v
+	}
+	return got["NAME"], got["USER"], got["PASSWORD"]
 }
 
 // notInBackup names the files that came after the backup. A restore leaves them:
@@ -640,5 +722,6 @@ func (a *App) runScheduledBackups() error {
 		fmt.Println("The previous backup run has not finished yet.")
 	}
 	a.copyWaiting()
+	a.settingsAway()
 	return nil
 }

@@ -79,7 +79,7 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 		}
 	case "policy":
 		load := strings.TrimSpace(r.FormValue("max_load"))
-		if n, err := strconv.ParseFloat(load, 64); err != nil || n <= 0 {
+		if !isLoad(load) {
 			load = ""
 		}
 		dest := r.FormValue("destination")
@@ -154,6 +154,9 @@ func (a *App) backupAction(w http.ResponseWriter, r *http.Request) {
 			a.audit("backup.restore", "failure", site.Domain+"/"+mode)
 		} else {
 			output = "Restore complete: " + mode
+			if mode != "files" {
+				output += a.loginAfterRestore(site, a.backupPath(site.Domain, name))
+			}
 			if mode != "database" {
 				output += a.notInBackup(site, a.backupPath(site.Domain, name))
 			}
@@ -299,6 +302,11 @@ func (a *App) pruneBackups(domain string, keep int) {
 	for _, b := range surplusBackups(a.listBackups(domain), keep) {
 		_ = os.Remove(b.Path)
 	}
+}
+
+func isLoad(s string) bool {
+	n, err := strconv.ParseFloat(s, 64)
+	return err == nil && n > 0 && n < 10000
 }
 
 func cleanBackupFrequency(value string) string {

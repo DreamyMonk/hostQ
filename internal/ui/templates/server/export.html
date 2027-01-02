@@ -1,0 +1,41 @@
+{{/* The settings of all websites in one file. */}}
+{{define "export"}}
+<div class="page-head"><div><h1>Export &amp; import</h1><p>The settings of all websites and customers in one file, and back from it on another server.</p></div></div>
+{{if .Error}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow">{{.Error}}</div></div>{{end}}
+{{with .Brought}}
+{{if .Sites}}<div class="pk-alert {{if eq .Made (len .Sites)}}info{{else}}warn{{end}}">{{icon "info"}}<div class="grow"><b>{{.Made}} of {{len .Sites}} website{{if gt (len .Sites) 1}}s{{end}} made.</b> Now bring their files and databases back. Each website has its backups on its page Backups, also those in your storage.</div></div>{{end}}
+{{if .People}}<div class="pk-box"><div class="pk-box-h">New passwords of your customers</div><div class="pk-box-b"><p class="muted" style="margin-top:0">They are shown only now.</p>
+  <table><thead><tr><th>Username</th><th>Password</th></tr></thead><tbody>{{range .People}}<tr><td><b>{{.Name}}</b></td><td>{{if .Password}}<span class="mono">{{.Password}}</span>{{template "copy" (dict "T" .Password "N" "password")}}{{end}}{{if .Err}}<div class="muted">{{.Err}}</div>{{end}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+{{range .Sites}}<div class="pk-box"><div class="pk-box-h"><a href="/site?domain={{.Domain}}">{{.Domain}}</a><span style="font-size:13px" class="state {{if .Err}}off{{else}}on{{end}}">{{if .Err}}Not complete{{else}}Made{{end}}</span></div>
+  {{if or .Err .Told}}<div class="pk-box-b">{{if .Err}}<p style="margin:0 0 8px">{{sentence .Err}}</p>{{end}}{{range .Told}}<p class="muted" style="margin:0 0 6px">{{.}}</p>{{end}}</div>{{end}}</div>{{end}}
+{{else}}{{with .Plan}}
+<form method="post" action="/export" data-busy="Making the websites…" data-hint="This can take a few minutes. You can leave this page open."><input type="hidden" name="text" value="{{$.Text}}">
+<div class="pk-box"><div class="pk-box-h">Settings of {{.From}}</div><div class="pk-box-b">
+  <p class="muted" style="margin-top:0">{{if .Made}}From {{.Made}}. {{end}}hostQ makes the websites that are not here yet, empty and with their settings. Scheduled tasks begin right away. Websites that are here stay as they are.</p>
+  {{if .Missing}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>Some websites need {{range $i, $m := .Missing}}{{if $i}}, {{end}}{{$m}}{{end}}.</b> Install that on the page <a href="/services">Services</a> first, and then choose the file again.</div></div>{{end}}
+  <table><thead><tr><th>Website</th><th>Type</th><th></th></tr></thead><tbody>{{range .Sites}}<tr><td>{{if .Not}}<span class="muted">{{.Domain}}</span>{{else}}<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="site" value="{{.Domain}}" checked> <b>{{.Domain}}</b></label>{{end}}</td><td class="muted">{{.Kind}}</td><td class="muted">{{if .Not}}{{.Not}}{{else}}{{with .Tasks}}{{len .}} tasks{{end}}{{end}}</td></tr>{{end}}</tbody></table>
+  {{if .People}}<label class="pk-check" style="border:0;margin-top:10px"><input type="checkbox" name="people" value="1" checked> <span><b>Make the customers too, and give them their websites</b><br><span class="muted">{{range $i, $p := .People}}{{if $i}}, {{end}}{{$p.Name}}{{if $p.Not}} ({{$p.Not}}){{end}}{{end}}. New ones get new passwords, which you see once.</span></span></label>{{end}}
+  <div class="actions" style="margin-top:12px"><button class="btn primary" name="action" value="import"{{if not (or .New .People)}} disabled{{end}}>{{icon "check"}} Make them here</button><a class="btn" href="/export">Cancel</a></div>
+</div></div></form>
+{{else}}
+<div class="pk-box"><div class="pk-box-h">Export</div><div class="pk-box-b">
+  <p style="margin-top:0">The file has the domains, PHP versions, apps, caches, web server rules, Git repositories, scheduled tasks and backup plans of {{.Count}} website{{if ne .Count 1}}s{{end}}, and your customers. You can read it, and compare it with an older one.</p>
+  <p class="muted">There are no passwords, keys or certificates in it, and no files or databases: those are in the backups. Scheduled tasks and commands are in it as you wrote them, so look whether one has a password.</p>
+  <p class="muted">If your backups go to a <a href="/backup-storage">storage</a>, hostQ keeps the newest file there too.</p>
+  <div class="actions"><a class="btn primary" href="/export?get=file" download>{{icon "download"}} Download the file</a></div></div></div>
+<form method="post" action="/export" class="pk-box" id="imp"><div class="pk-box-h">Import</div><div class="pk-box-b">
+  <p style="margin-top:0">Choose a file from another server. hostQ first shows what it would do.</p>
+  <div class="field"><label for="im-file">File</label><input class="input" type="file" id="im-file" accept=".json,application/json" required></div>
+  <textarea name="text" id="im-text" hidden></textarea>
+  <button class="btn" name="action" value="check" id="im-go" disabled>{{icon "upload"}} Look at it</button></div></form>
+<script>
+(function(){
+  var f=document.getElementById('im-file'), t=document.getElementById('im-text'), b=document.getElementById('im-go');
+  f.addEventListener('change',function(){
+    b.disabled=true; if(!f.files[0]) return;
+    var r=new FileReader(); r.onload=function(){ t.value=r.result; b.disabled=false; }; r.readAsText(f.files[0]);
+  });
+})();
+</script>
+{{end}}{{end}}
+{{end}}

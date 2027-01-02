@@ -3,7 +3,7 @@
 // are. Every link still works without this, and whatever is not a page of the panel
 // (downloads, phpMyAdmin, signing out) is left to the browser.
 var hqNonce=document.currentScript.nonce, hqBar=null, hqAsk=null, hqAt=location.pathname+location.search;
-var hqPages=/^\/(sites(\/add)?|move|site|backups|files|file-edit|databases|wordpress|php|ssl|cron|services|customers|account|audit|attacks|redis|monitoring|server-doctor|alerts|performance|firewall|backup-storage|security-updates|security-setup|support|updates)?$/;
+var hqPages=/^\/(sites(\/add)?|move|site|backups|files|file-edit|databases|wordpress|php|ssl|cron|services|customers|account|audit|attacks|redis|monitoring|server-doctor|alerts|performance|firewall|backup-storage|security-updates|security-setup|export|support|updates)?$/;
 
 function hqMine(u){ return u.origin===location.origin&&hqPages.test(u.pathname)&&!u.searchParams.has('download'); }
 

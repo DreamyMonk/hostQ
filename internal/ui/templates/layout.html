@@ -79,7 +79,7 @@ var hqOut=[], hqFull=false; function hqLeave(f){ hqOut.push(f); }
       {{else if eq .View "alerts"}}{{template "alerts" .}}
       {{else if eq .View "fileedit"}}{{template "fileedit" .}}
       {{else if eq .View "siteadd"}}{{template "siteadd" .}}{{else if eq .View "moving"}}{{template "moving" .}}
-      {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "support"}}{{template "support" .}}
+      {{else if eq .View "updates"}}{{template "updates" .}}{{else if eq .View "export"}}{{template "export" .}}{{else if eq .View "support"}}{{template "support" .}}
       {{else if eq .View "secsetup"}}{{template "secsetup" .}}
       {{else if eq .View "secupdates"}}{{template "secupdates" .}}
       {{else if eq .View "backupstorage"}}{{template "backupstorage" .}}
