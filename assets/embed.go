@@ -19,6 +19,9 @@ var (
 	//go:embed hostq-measure.php
 	MeasurePlugin string // is in a WordPress for some seconds to find slow plugins
 
+	//go:embed hostq-copy.php
+	CopyPlugin string // the WordPress plugin that keeps a test copy quiet
+
 	//go:embed hostq-lock.php
 	LockPlugin string // the WordPress plugin of websites with locked code
 )

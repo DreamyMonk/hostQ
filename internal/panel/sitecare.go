@@ -259,7 +259,7 @@ func askSite(host, uri string, https bool, timeout time.Duration) (code int, loc
 	if err != nil {
 		return 0, "", err
 	}
-	req.Header.Set("User-Agent", "hostQ")
+	asHostQ(req)
 	resp, err := client.Do(req)
 	if err != nil {
 		return 0, "", err

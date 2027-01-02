@@ -35,7 +35,7 @@ func (a *App) runWPCron(ask func(host, uri string, https bool, timeout time.Dura
 	}
 	defer atomic.StoreInt32(&wpCronBusy, 0)
 	for _, site := range a.listSites() {
-		if p := a.wpCronPath(site); p != "" && !a.notLiveYet(site.Domain) {
+		if p := a.wpCronPath(site); p != "" && !a.notLiveYet(site.Domain) && !a.isTestCopy(site.Domain) {
 			_, _, _ = ask(site.Domain, p, site.SSL, 20*time.Second)
 			asked++
 		}

@@ -67,6 +67,7 @@ so that other providers accept its messages. A mail service does that better.
 | Part | What you get |
 |---|---|
 | Websites | WordPress, Laravel or your own files, with free HTTPS, databases, PHP version, files, scheduled tasks and logs for each website |
+| WordPress | Updates that go back by themselves when they break the website, and test copies that you can put live |
 | Speed | A page cache for WordPress that clears only what changed, smaller pictures (WebP), and memory tuning for small servers |
 | Apache | Optional, behind Nginx, for websites that need `.htaccess`. Each of them has its own |
 | Moving | Fetches websites from another server with hostQ, CloudPanel or ISPConfig. The old server is only read |
@@ -627,6 +628,38 @@ that does not answer, redirect loops, database errors, PHP errors, plugins that
 crash, a stuck maintenance page, wrong addresses, broken permalinks, small upload
 limits, wrong file owners and a full disk. It explains what it found and offers a
 button for each fix. Checking changes nothing, and no fix runs without you.
+
+## WordPress: safe updates and test copies
+
+**Updates.** hostQ updates WordPress, plugins and themes one after the other. Before and
+after each, it opens the front page, up to four pages that the front page links to, and the
+page for signing in. If one of them fails now, the old version comes back and the next update
+goes on. **Update everything** also makes a backup first.
+
+hostQ cannot see everything: it does not fill in forms or pay for an order. Only files go
+back, and the database stays, because otherwise orders of the last minutes would be gone. Look at
+a shop yourself after a large update, or try it in a test copy first.
+
+**Test copy.** Under **WordPress, Test copy**, one button makes a second website with the
+same files and data, for example `staging.example.com`. Add a DNS record for that name. If it
+leads to your server already, hostQ also installs HTTPS. The copy
+
+- has its own Linux user and database, and asks every visitor for a password,
+- sends no emails, runs no planned tasks, and is closed for search engines,
+- takes no online payments in WooCommerce. Bank transfer, cheque and cash on delivery are
+  left for test orders.
+
+| Put it live | What changes on the live website |
+|---|---|
+| Only the code | WordPress, plugins and themes become those of the copy, and new pictures are added. Pages, orders, settings and all other files stay |
+| Everything | The database too, and the files that you changed in the copy. hostQ first tells you which orders, comments, users and pages would be lost, and refuses when new ones come meanwhile. It cannot count what plugins keep for themselves, such as form entries and bookings. Planned tasks stay those of the live website, so that nobody gets a bill twice |
+
+Both make a backup first. Visitors see a short note about maintenance until hostQ has looked at
+the website. If it does not work, hostQ restores the backup before it opens the website again.
+
+Settings for the server stay on each side: `wp-config.php`, and `.htaccess` and `.user.ini`
+at the top of the website. WordPress networks with several websites cannot be copied yet, and neither can a WordPress that
+shares its database with another website.
 
 ## Cloudflare
 

@@ -44,6 +44,41 @@
 <div class="pk-box"><div class="pk-box-h">Your choice</div>{{range .S.Switches}}<div class="doc-row"><div class="grow"><b>{{.Name}}</b><p>{{.Text}}</p></div>{{template "switch" (dict "To" "/site-tool" "D" $d "N" .Name "On" .On "A" (print "wp-speed-" .ID "-on") "B" (print "wp-speed-" .ID "-off"))}}</div>{{end}}</div>
 {{end}}
 
+{{define "wpcopy"}}{{$d := .D}}{{with .C}}
+{{if not .Name}}<div class="card" style="max-width:760px"><h3>Make a test copy</h3>
+  <p class="muted">A second website with the same files and data. Try updates, a new theme or a new plugin there. When you like the result, put it live. Until then, {{.Live}} does not change.</p>
+  <form method="post" action="/site-tool" data-busy="Making the test copy…" data-hint="hostQ copies all files and the database. A large website takes some minutes."><input type="hidden" name="domain" value="{{$d}}">
+    <div class="field"><label for="cp-n">Name of the copy</label><input class="input mono" id="cp-n" name="name" value="{{.Suggest}}" autocapitalize="none" autocomplete="off" required>
+      <span class="muted" style="font-size:13px">{{with .IPs}}This name has to lead to this server. Where you manage your domain, add an A record for it with {{index . 0}}.{{else}}This name has to lead to this server.{{end}}</span></div>
+    <button class="btn primary" name="action" value="wp-copy-make">{{icon "plus"}} Make the copy</button></form></div>
+<div class="pk-box" style="max-width:760px"><div class="pk-box-h">What is different in the copy</div><div class="pk-box-b"><p>It asks every visitor for a password, and search engines cannot see it.</p><p>It sends no emails, and planned tasks do not run. Customers never hear from it.</p><p style="margin-bottom:0">A shop in it takes no online payments. Only bank transfer, cheque and cash on delivery are left for test orders.</p></div></div>
+{{else}}
+<div class="pk-box"><div class="pk-box-h">{{.Name}}
+    {{if .Here}}{{if not .Gone}}<a class="btn mini" style="margin-left:auto" href="/site?domain={{.Live}}&tab=wordpress&part=copy">Open {{.Live}}</a>{{end}}{{else}}<a class="btn mini" style="margin-left:auto" href="/site?domain={{.Name}}&tab=wordpress">Manage the copy</a>{{end}}
+    <a class="btn mini primary" {{if and .Here .Gone}}style="margin-left:auto" {{end}}href="http{{if .SSL}}s{{end}}://{{.Name}}" target="_blank" rel="noopener">{{icon "external"}} Open</a></div>
+  <div class="pk-box-b"><p>The copy of {{.Live}} from {{.Test.When.Local.Format "2 Jan 2006, 15:04"}}.{{if not .Test.PutLive.IsZero}} It was last put live on {{.Test.PutLive.Local.Format "2 Jan 2006, 15:04"}}.{{end}} Your browser asks for this login when you open it:</p>
+  {{template "login-rows" (dict "User" .Test.User "Pass" .Test.Password)}}
+  <p class="muted" style="margin:10px 0 0">It sends no emails, runs no planned tasks and takes no online payments.</p></div></div>
+{{if not .DNS}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow"><b>{{.Name}} does not lead anywhere yet.</b> Where you manage your domain, add an A record for it{{with .IPs}} with {{index . 0}}{{end}}.</div></div>
+{{else if not .SSL}}<div class="pk-alert warn">{{icon "lock"}}<div class="grow"><b>The copy has no HTTPS yet.</b> Your browser would send its password unprotected.</div><a class="btn" href="/site?domain={{.Name}}&tab=ssl">Set up HTTPS</a></div>{{end}}
+{{if .Gone}}<div class="pk-alert info">{{icon "info"}}<div class="grow">{{.Live}} is no longer on this server, so there is nothing to put the copy into.</div></div>
+{{else}}<div class="pk-box"><div class="pk-box-h">Put it live</div>
+  <div class="doc-row"><div class="grow"><b>Only the code</b><p>WordPress, plugins and themes of {{.Live}} become those of the copy, and new pictures are added. Pages, orders and settings stay. Good for updates. A new plugin still has to be turned on in {{.Live}}.</p></div>
+    <form method="post" action="/site-tool" data-busy="Putting it live…" data-hint="hostQ makes a backup first. Then visitors see a short note about maintenance, until hostQ has checked the website." data-confirm="Put the code of the copy into {{.Live}}? hostQ makes a backup first, and puts it back if the website does not work afterwards."><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="wp-copy-code">Put the code live</button></form></div>
+  <div class="doc-row"><div class="grow"><b>Everything, with pages and settings</b><p>The database of the copy takes the place of the live one, and files you changed in the copy go along. Use this after you changed pages in the copy.{{if not .News.OK}} hostQ could not count what is new on {{.Live}}.{{else if .News.Total}} <b>Since the copy was made, {{.Live}} got {{.News}}. That would be lost.</b>{{else}} {{.Live}} got no new orders, comments, users or pages since the copy was made.{{end}} hostQ cannot count what plugins keep for themselves, such as form entries and bookings. That is replaced too.</p></div>
+    {{if .News.OK}}<form method="post" action="/site-tool" data-busy="Putting it live…" data-hint="hostQ makes a backup first. Visitors see a note about maintenance meanwhile." data-type-name="{{.Live}}" data-confirm="Replace everything on {{.Live}} with the copy?{{if .News.Total}} {{.News}} would be lost.{{end}} hostQ makes a backup first, and puts it back if the website does not work afterwards."><input type="hidden" name="typed"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="seen" value="{{.News.Total}}"><button class="btn{{if .News.Total}} danger{{end}}" name="action" value="wp-copy-all">Put everything live</button></form>{{end}}</div></div>{{end}}
+<div class="pk-box">
+  {{if not .Gone}}<div class="doc-row"><div class="grow"><b>Copy again</b><p>Throws away what you did in the copy, and starts with {{.Live}} as it is now.</p></div>
+    <form method="post" action="/site-tool" data-busy="Copying again…" data-hint="A large website takes some minutes." data-confirm="Copy {{.Live}} again? Everything you changed in {{.Name}} is lost."><input type="hidden" name="domain" value="{{$d}}"><button class="btn" name="action" value="wp-copy-again">{{icon "refresh"}} Copy again</button></form></div>{{end}}
+  <div class="doc-row"><div class="grow"><b>Delete the copy</b><p>With its files and its database.{{if not .Gone}} {{.Live}} stays as it is.{{end}}</p></div>
+    <form method="post" action="/site-tool" data-busy="Deleting…" data-confirm="Delete {{.Name}} with its files and its database? This cannot be undone."><input type="hidden" name="domain" value="{{$d}}"><button class="btn danger" name="action" value="wp-copy-delete">{{icon "trash"}} Delete</button></form></div></div>
+{{end}}{{end}}{{end}}
+
+{{define "wpupdated"}}{{if .Items}}<div class="pk-box"><div class="pk-box-h">Last updates<span class="muted" style="margin-left:auto;font-size:13px;font-weight:400">{{.When.Local.Format "2 Jan 2006, 15:04"}}</span></div>
+  {{range .Items}}<div class="doc-row"><div class="grow"><b>{{.Title}}</b><p>{{if eq .State "ok"}}{{.From}} to {{.To}}{{else if eq .State "back"}}Stays at {{.From}}. With {{.To}}, {{.Why}}.{{else}}Was not updated to {{.To}}: {{.Why}}{{end}}</p></div>
+    {{if eq .State "ok"}}<span class="badge ok">{{icon "check"}} updated</span>{{else if eq .State "back"}}<span class="badge warn">old version is back</span>{{else}}<span class="badge bad">failed</span>{{end}}</div>{{end}}
+  {{if or .Broken .Unchecked .Backup}}<div class="pk-box-b">{{if .Broken}}<p><b>The website did not work afterwards:</b> {{.Broken}}.</p>{{end}}{{if .Unchecked}}<p>hostQ could not tell if the website still works, because {{.Unchecked}}. Look at it yourself.</p>{{end}}{{if .Backup}}<p class="muted" style="margin-bottom:0">From before the updates there is the backup <span class="mono">{{.Backup}}</span>.</p>{{end}}</div>{{end}}</div>{{end}}{{end}}
+
 {{define "t-wp"}}{{$d := .Site.Domain}}{{$p := .Part}}{{if .Site.App}}{{template "phponly" .}}{{else}}
 {{if .WPPass}}{{template "secret" (dict "Title" (print "New WordPress password for " .WPUser) "User" .WPUser "Pass" .WPPass)}}{{end}}
 {{if .NoCLI}}<div class="pk-alert warn">{{icon "alert"}}<div class="grow">{{if .Customer}}WordPress tools are not installed on this server. Ask your administrator to enable them.{{else}}WP-CLI is not installed on this server, so hostQ cannot manage WordPress.{{end}}</div></div>{{end}}
@@ -52,7 +87,7 @@
     {{with $w.URL}}<span>{{.}}</span>{{end}}{{if $w.NewVersion}}<span class="badge warn">{{$w.NewVersion}} available</span>{{else if not $w.Broken}}<span class="badge ok">{{icon "check"}} newest version</span>{{end}}</div>
   <div class="actions">
     <form method="post" action="/site-action" target="_blank" rel="noopener"><input type="hidden" name="domain" value="{{$d}}"><button class="btn primary" name="action" value="wp-login">{{icon "external"}} Sign in</button></form>
-    {{if or $w.NewVersion $w.Updates}}<form method="post" action="/site-tool" data-busy="Updating…" data-hint="This can take a few minutes." data-confirm="Update WordPress, all plugins and all themes of {{$d}}? Make a backup first if this website matters to you."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="btn" name="action" value="wp-update-all">{{icon "download"}} Update everything</button></form>{{end}}
+    {{if or $w.NewVersion $w.Updates}}<form method="post" action="/site-tool" data-busy="Updating…" data-hint="hostQ updates one after the other and looks at the website each time. This can take some minutes." data-confirm="Update WordPress, all plugins and all themes of {{$d}}? hostQ makes a backup first and looks at the website after each update. What breaks it goes back to its old version."><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="btn" name="action" value="wp-update-all">{{icon "download"}} Update everything</button></form>{{end}}
     <form method="post" action="/site-tool" data-busy="Checking…"><input type="hidden" name="domain" value="{{$d}}"><input type="hidden" name="part" value="{{$p}}"><button class="iconbtn" name="action" value="wp-refresh" title="Check again" aria-label="Check again">{{icon "refresh"}}</button></form></div></div>
 {{if $w.Broken}}<div class="pk-alert bad">{{icon "alert"}}<div class="grow"><b>WordPress does not start.</b> A plugin or theme may be broken, or the database cannot be reached.</div><a class="btn" href="/site?domain={{$d}}&tab=doctor">Open Site Doctor</a></div>{{end}}
 <nav class="subtabs" aria-label="WordPress" style="padding-top:0">
@@ -60,9 +95,11 @@
   <a href="/site?domain={{$d}}&tab=wordpress&part=themes"{{if eq $p "themes"}} class="active" aria-current="page"{{end}}>Themes</a>
   <a href="/site?domain={{$d}}&tab=wordpress&part=users"{{if eq $p "users"}} class="active" aria-current="page"{{end}}>Users</a>
   <a href="/site?domain={{$d}}&tab=wordpress&part=tools"{{if eq $p "tools"}} class="active" aria-current="page"{{end}}>Tools</a>
-  <a href="/site?domain={{$d}}&tab=wordpress&part=speed"{{if eq $p "speed"}} class="active" aria-current="page"{{end}}>Speed</a></nav>
+  <a href="/site?domain={{$d}}&tab=wordpress&part=speed"{{if eq $p "speed"}} class="active" aria-current="page"{{end}}>Speed</a>
+  {{if not .Customer}}<a href="/site?domain={{$d}}&tab=wordpress&part=copy"{{if eq $p "copy"}} class="active" aria-current="page"{{end}}>Test copy</a>{{end}}</nav>
 {{if eq $p "speed"}}{{template "wpspeed" (dict "D" $d "S" .Speed "Customer" .Customer)}}
-{{else if eq $p "plugins"}}{{template "wpitems" (dict "Kind" "plugin" "Part" $p "D" $d "Items" $w.Plugins)}}
+{{else if eq $p "copy"}}{{template "wpcopy" (dict "D" $d "C" .Copy)}}
+{{else if eq $p "plugins"}}{{if .Updated.Trouble}}{{template "wpupdated" .Updated}}{{end}}{{template "wpitems" (dict "Kind" "plugin" "Part" $p "D" $d "Items" $w.Plugins)}}{{if not .Updated.Trouble}}{{template "wpupdated" .Updated}}{{end}}
 {{else if eq $p "themes"}}{{template "wpitems" (dict "Kind" "theme" "Part" $p "D" $d "Items" $w.Themes)}}
 {{else if eq $p "users"}}<div class="card" style="padding:0;overflow-x:auto"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>
   {{range $w.Users}}<tr><td><strong>{{.Login}}</strong></td><td class="muted">{{.Email}}</td><td>{{.Roles}}</td>

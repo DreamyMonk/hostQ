@@ -215,7 +215,7 @@ func addZipFolder(zw *zip.Writer, dir *siteuser.Dir, prefix string, app bool) er
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if name == webpFolder { // copies that hostQ makes again
+		if name == webpFolder || !app && name == ".maintenance" { // made again, or only for a moment
 			continue
 		}
 		if list := appPackages[name]; app && list != "" && system.PathTaken(filepath.Join(dir.Path, list)) {
@@ -455,6 +455,9 @@ func (a *App) restoreFiles(files []*zip.File, base string) error {
 	todo := []*zip.File{}
 	for _, f := range files {
 		if !strings.HasPrefix(f.Name, "files/") || f.Name == "files/" {
+			continue
+		}
+		if path.Base(f.Name) == ".maintenance" { // it would close the website
 			continue
 		}
 		// Every name is checked before the first file is written.

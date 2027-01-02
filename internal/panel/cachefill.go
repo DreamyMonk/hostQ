@@ -114,7 +114,7 @@ func localPage(address string, https bool) string {
 	if err != nil {
 		return ""
 	}
-	req.Header.Set("User-Agent", "hostQ")
+	asHostQ(req)
 	resp, err := client.Do(req) // asks for gzip by itself, like browsers do
 	if err != nil {
 		return ""

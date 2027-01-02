@@ -226,7 +226,7 @@ func (p *pictureAsker) get(ctx context.Context, u *url.URL, max int64) (body []b
 	if err != nil {
 		return nil, "", nil, err
 	}
-	req.Header.Set("User-Agent", "hostQ")
+	asHostQ(req)
 	resp, err := p.client.Do(req)
 	if err != nil {
 		return nil, "", nil, err

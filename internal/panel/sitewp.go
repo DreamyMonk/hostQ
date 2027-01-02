@@ -114,7 +114,7 @@ func (a *App) wpState(site Site) (WPState, bool) {
 		func() { s.Users = a.listWPUsers(root) },
 		func() {
 			s.URL = wpValue(root, "option", "get", "siteurl")
-			core = wpValue(root, "core", "check-update", "--field=version", "--format=json")
+			core = wpValue(root, "core", "check-update", "--force-check", "--field=version", "--format=json")
 		},
 	} {
 		wg.Add(1)
@@ -151,11 +151,16 @@ func (a *App) wpTab(site Site, data map[string]any) {
 		data["Speed"] = a.speedView(site, s.Path, data["Customer"] != nil)
 		return
 	}
+	if part == "copy" && ok && data["Customer"] == nil {
+		data["Copy"] = a.copyView(site)
+		return
+	}
 	if part != "themes" && part != "users" && part != "tools" {
 		part = "plugins"
 	}
 	data["Part"] = part
 	if ok {
+		data["Updated"] = a.loadUpdates(site.Domain)
 		data["WPHosts"] = a.siteHosts(site.Domain)
 	}
 }
@@ -181,10 +186,6 @@ func wpSteps(action, name string) (steps [][]string, msg string, grows bool, err
 	}
 	if kind == "" {
 		switch action {
-		case "wp-core-update":
-			return [][]string{{"core", "update"}, {"core", "update-db"}}, "WordPress is up to date.", true, nil
-		case "wp-update-all":
-			return [][]string{{"core", "update"}, {"core", "update-db"}, {"plugin", "update", "--all"}, {"theme", "update", "--all"}}, "WordPress, plugins and themes are up to date.", true, nil
 		case "wp-flush":
 			return [][]string{{"cache", "flush"}, wpForgetLinks}, "Cache and links refreshed.", false, nil
 		}
@@ -202,8 +203,6 @@ func wpSteps(action, name string) (steps [][]string, msg string, grows bool, err
 			steps[0] = append(steps[0], "--activate")
 		}
 		return steps, name + " installed.", true, nil
-	case "update":
-		return [][]string{{kind, "update", name}}, name + " updated.", true, nil
 	case "activate":
 		return [][]string{{kind, "activate", name}}, name + " is active.", false, nil
 	case "deactivate":
@@ -226,6 +225,9 @@ func (a *App) wpTool(r *http.Request, site Site, customer bool, action string) (
 	}
 	if action == "wp-install" {
 		return a.wpInstallTool(r, site)
+	}
+	if strings.HasPrefix(action, "wp-copy-") {
+		return a.copyTool(r, site, customer, action)
 	}
 	root, ok := a.siteWP(site)
 	if !ok {
@@ -256,6 +258,14 @@ func (a *App) wpTool(r *http.Request, site Site, customer bool, action string) (
 		return a.speedTool(site, root, customer, action)
 	}
 	name := r.FormValue("name")
+	switch action {
+	case "wp-update-all", "wp-core-update", "wp-plugin-update", "wp-theme-update":
+		if err := a.roomFor(site.Domain, 0); err != nil {
+			return res, err
+		}
+		msg, err := a.safeUpdate(site, root, customer, action, name)
+		return toolResult{msg: msg}, err
+	}
 	steps, msg, grows, err := wpSteps(action, name)
 	if err != nil {
 		return res, err

@@ -12,6 +12,20 @@ What changes for you in each version. Releases before v0.26.0 are described on
   which caches are off. **Clean** makes a backup and deletes expired data and old versions
   of pages. Three switches, all off, leave out the emoji script, make the requests of the
   admin area less frequent, and keep only 10 versions of a page.
+- **Safe WordPress updates.** hostQ updates WordPress, plugins and themes one after the
+  other, and opens some pages of the website after each. If an update breaks one, its old
+  version comes back and the others go on. **Update everything** makes a backup first. The
+  page then lists what was updated and what was taken back. This is for customers too.
+- **Test copy of a WordPress website.** One button makes a second website with the same
+  files and data, behind a password. It sends no emails, runs no planned tasks and takes no
+  online payments. What works there you put live: only the code, or everything with pages and
+  settings. hostQ makes a backup first, tells you which orders, comments and users would be
+  lost, and puts the website back if it does not work afterwards. Only for the administrator.
+
+### Changed
+
+- When an update of WordPress fails, hostQ shows the reason and no longer only "No plugins
+  updated".
 
 ## v0.28.0
 

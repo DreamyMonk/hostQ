@@ -5,7 +5,7 @@
     <div class="site-row">
       <a class="shot-link" href="/site?domain={{.Domain}}" tabindex="-1" aria-hidden="true">{{template "picture" .}}</a>
       <div class="site-name"><a href="/site?domain={{.Domain}}">{{.Domain}}</a>
-        <div class="site-sub">{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}<span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span>{{with .SizeHuman}}<span>{{.}}</span>{{end}}</div></div>
+        <div class="site-sub">{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}<span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span>{{with .TestOf}}<span class="badge info">Test copy of {{.}}</span>{{end}}{{with .SizeHuman}}<span>{{.}}</span>{{end}}</div></div>
       <span class="c-hide">{{template "sslstate" .}}</span>
       <a class="iconbtn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener" title="Open {{.Domain}}" aria-label="Open {{.Domain}}">{{icon "external"}}</a>
       <button type="button" class="twist" aria-expanded="false" title="Tools" aria-label="Tools for {{.Domain}}">{{icon "chevron"}}</button>

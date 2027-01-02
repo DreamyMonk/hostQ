@@ -23,7 +23,7 @@ when "Customer" is set; the tests check that. */}}
 {{define "siteid"}}<div class="pk-site-head">
   {{template "favicon" .}}
   <div class="id"><h1>{{.Domain}}</h1>
-    <div>{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}<span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span>{{template "sslstate" .}}</div></div>
+    <div>{{if .Enabled}}<span class="state on">Active</span>{{else}}<span class="state off">Suspended</span>{{end}}<span class="site-type">{{icon .TypeIcon}}{{.TypeName}}</span>{{if .TestOf}}<a class="badge info" href="/site?domain={{.Domain}}&tab=wordpress&part=copy">Test copy of {{.TestOf}}</a>{{end}}{{template "sslstate" .}}</div></div>
   <a class="btn" href="http{{if .SSL}}s{{end}}://{{.Domain}}" target="_blank" rel="noopener">{{icon "external"}} Open website</a>
 </div>{{end}}
 

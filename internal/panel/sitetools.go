@@ -33,6 +33,7 @@ func (a *App) siteTool(w http.ResponseWriter, r *http.Request) {
 type toolResult struct {
 	msg  string
 	note map[string]string // passwords, shown once
+	site string            // where to go on, when this website is gone
 }
 
 // runSiteTool does the work. The caller has checked that the website may be used.
@@ -84,6 +85,10 @@ func (a *App) runSiteTool(w http.ResponseWriter, r *http.Request, site Site, cus
 		back += "&part=" + v
 	} else if strings.HasPrefix(action, "wp-speed-") {
 		back += "&part=speed"
+	} else if strings.HasPrefix(action, "wp-copy-") {
+		if back += "&part=copy"; res.site != "" {
+			back = "/site?domain=" + queryEscape(res.site) + "&tab=wordpress&part=copy"
+		}
 	}
 	who, status := site.Domain, "success"
 	if c, ok := customerOf(r); ok {

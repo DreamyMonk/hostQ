@@ -268,7 +268,7 @@ var speedAsk = func(address string, https bool, token string) (int, string, erro
 	if err != nil {
 		return 0, "", err
 	}
-	req.Header.Set("User-Agent", "hostQ")
+	asHostQ(req)
 	req.Header.Set("X-Hostq-Measure", token)
 	resp, err := client.Do(req)
 	if err != nil {

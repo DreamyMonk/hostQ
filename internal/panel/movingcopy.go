@@ -512,11 +512,15 @@ func (c *siteCopy) database(site Site, old oldserver.Database, db string) (chang
 
 var dbUserNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
-// load reads a database as a user who can open only this one. The program runs as
-// the website, because a dump can also hold commands for the program itself.
 func (c *siteCopy) load(site Site, from, db, user, password string) error {
-	cmd := exec.CommandContext(c.ctx, mysqlBin(), "--batch", "--default-character-set=utf8mb4", "--max-allowed-packet=1G", "-u", user, db)
-	cmd.Dir = filepath.Join(c.a.cfg.WebRoot, site.Domain)
+	return c.a.loadDatabase(c.ctx, site.Domain, db, user, password, func(w io.Writer) error { return c.server.Dump(c.ctx, from, w) })
+}
+
+// loadDatabase reads a database as a user who can open only this one. The program runs
+// as the website, because a dump can also hold commands for the program itself.
+func (a *App) loadDatabase(ctx context.Context, domain, db, user, password string, dump func(io.Writer) error) error {
+	cmd := exec.CommandContext(ctx, mysqlBin(), "--batch", "--default-character-set=utf8mb4", "--max-allowed-packet=1G", "-u", user, db)
+	cmd.Dir = filepath.Join(a.cfg.WebRoot, domain)
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "HOME=/nonexistent", "MYSQL_PWD=" + password, "LANG=C.UTF-8"}
 	if !siteuser.AsWebUser(cmd) {
 		return siteuser.ErrNoWebUser
@@ -531,7 +535,7 @@ func (c *siteCopy) load(site Site, from, db, user, password string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	dumpErr := c.server.Dump(c.ctx, from, in)
+	dumpErr := dump(in)
 	if dumpErr != nil {
 		_ = cmd.Process.Kill() // half a database must not look like a whole one
 	}

@@ -814,6 +814,9 @@ func (a *App) listSites() []Site {
 			HeroHue: hue, HeroLetter: letter,
 		})
 		last := &sites[len(sites)-1]
+		if kept.Test != nil {
+			last.TestOf = kept.Test.Of
+		}
 		if kept.App != nil {
 			last.App = kept.App.name()
 		}
@@ -1114,7 +1117,7 @@ func (a *App) renderSite(m SiteMeta, hasSSL, ssl6 bool) string {
 		acme = acmeRules(otherwise)
 	}
 	accessLog := a.keepSession() + acme + limits + fmt.Sprintf("    access_log /var/log/nginx/%s.access.log combined;\n    error_log /var/log/nginx/%s.error.log;\n", domain, domain)
-	accessLog += dotRule
+	accessLog += dotRule + a.testLines(m)
 	web := a.loadWebRules(domain)
 	accessLog += guardRules(m, web, extra+own) + filterLines(web, extra+own) + wafLines(web, domain)
 	php := "unix:" + phpSocket(phpVersion, m.User)

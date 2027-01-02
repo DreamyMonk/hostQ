@@ -41,6 +41,14 @@ func TestMain(m *testing.M) {
 					fmt.Println(answer[1:])
 					os.Exit(1)
 				}
+				if p, text, ok := strings.Cut(answer, "\n"); ok && strings.HasPrefix(p, ">") {
+					_ = os.WriteFile(p[1:], []byte(text), 0644)
+					continue
+				}
+				if strings.HasPrefix(answer, "@") {
+					b, _ := os.ReadFile(answer[1:])
+					answer = string(b)
+				}
 				fmt.Println(answer)
 			}
 		}
@@ -50,7 +58,8 @@ func TestMain(m *testing.M) {
 }
 
 // fakeWP puts a WP-CLI in the PATH that answers from a list. An answer that
-// starts with ! is an error. calls returns what it was asked.
+// starts with ! is an error, one with @ is the text of that file, and one with > puts
+// its other lines into that file. calls returns what it was asked.
 func fakeWP(t *testing.T, answers map[string]string) (calls func() string) {
 	t.Helper()
 	dir := t.TempDir()

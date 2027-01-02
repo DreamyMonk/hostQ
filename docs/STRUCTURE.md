@@ -82,6 +82,7 @@ its own when it can work without `App`.
 | Speed | `smartcache.go`, `cachehint.go`, `wpspeed.go`, `cachefill.go`, `adverts.go`, `staticzip.go`, `webp.go`, `redis.go`, `siteredis.go`, `keystore.go`, `tuneapply.go`, `tuner_ui.go`, `phplimits.go`, `swap.go` |
 | Nginx settings without accidents | `nginxsafe.go`, `configstore.go`, `deploylog.go`, `maintenance.go` |
 | PHP, WordPress, Laravel | `php.go`, `phpdefault.go`, `phpservice.go`, `uploadlimit.go`, `phpext.go`, `phppolicy.go`, `phpextrocky.go`, `phpini.go`, `wordpress.go`, `sitewp.go`, `wpcron.go`, `malfix.go`, `laravel.go` |
+| WordPress: safe updates and test copies | `wpupdate.go`, `testcopy.go`, `copytree.go`, `ownlook.go` (how hostQ gets into a closed website) |
 | Databases | `databases.go`, `sitedb.go`, `dblink.go`, `creds.go`, `mariadb.go`, `pma.go`, `pmauser.go` |
 | Backups, scheduled tasks | `backups.go`, `sitebackup.go`, `backupkeep.go`, `backupstorage.go`, `offsite.go`, `rclone.go`, `cron.go` |
 | Customers | `customers.go`, `managers.go`, `customertools.go`, `customersite.go`, `limits.go` |

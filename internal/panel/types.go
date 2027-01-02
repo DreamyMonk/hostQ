@@ -43,6 +43,7 @@ type Site struct {
 	// everywhere (site cards, manager hero) without recomputing in templates.
 	HeroHue    int    // stable 0-359 hue derived from the domain
 	HeroLetter string // uppercase first character of the domain
+	TestOf     string // the live website, when this is a test copy
 	Managers   string // who manages it, only on the administrator's pages
 }
 

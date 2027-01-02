@@ -46,6 +46,7 @@ func Main(version string) {
 	app.tpl = template.Must(parsePages())
 
 	app.ensureSessionSecret()
+	app.loadLookSecret()
 	crashes.file = filepath.Join(app.cfg.DataDir, "crashes.json")
 	if group, _ := os.ReadFile("/proc/self/cgroup"); allowNotify(string(group)) {
 		time.Sleep(time.Minute) // systemd starts it again long before this ends
@@ -127,6 +128,7 @@ func Main(version string) {
 	go func() {
 		app.refreshSmartPlugins()
 		app.refreshSpeedPlugins()
+		app.dropUndo()
 		app.watchSmart()
 	}()
 
